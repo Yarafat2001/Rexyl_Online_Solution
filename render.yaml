@@ -1,0 +1,72 @@
+services:
+  - type: web
+    name: rexyl-sourcing-desk
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: >-
+      npm ci &&
+      npm run build &&
+      node -e "const fs = require('node:fs'); fs.mkdirSync('.next/standalone/public', { recursive: true }); fs.cpSync('public/images', '.next/standalone/public/images', { recursive: true }); fs.cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });"
+    preDeployCommand: npm run db:migrate && npm run db:seed
+    startCommand: node .next/standalone/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.19.0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rexyl-sourcing-db
+          property: connectionString
+      - key: APP_URL
+        fromService:
+          type: web
+          name: rexyl-sourcing-desk
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SEED_STAFF_PASSWORD
+        generateValue: true
+      - key: ASSISTANT_ENABLED
+        value: "true"
+      - key: CRM_ENABLED
+        value: "true"
+      - key: ATTACHMENTS_ENABLED
+        value: "false"
+
+  - type: worker
+    name: rexyl-outbox-worker
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: npm ci
+    startCommand: npm run worker
+    envVars:
+      - key: NODE_VERSION
+        value: "22.19.0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rexyl-sourcing-db
+          property: connectionString
+      - key: APP_URL
+        fromService:
+          type: web
+          name: rexyl-sourcing-desk
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: SESSION_SECRET
+        fromService:
+          type: web
+          name: rexyl-sourcing-desk
+          envVarKey: SESSION_SECRET
+      - key: WORKER_POLL_MS
+        value: "5000"
+      - key: WORKER_BATCH_SIZE
+        value: "20"
+
+databases:
+  - name: rexyl-sourcing-db
+    databaseName: rexyl
+    user: rexyl
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17"

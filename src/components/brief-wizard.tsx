@@ -361,17 +361,21 @@ export function BriefWizard({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ confirm: true, privacyConsent: true, marketingConsent: form.marketing }),
       });
-      const data = (await response.json()) as { brief: Brief } | { error: { message: string } };
+      const data = (await response.json()) as { brief: Brief; token: string } | { error: { message: string } };
       if (!response.ok || "error" in data) {
         setState("error");
         setMessage("error" in data ? data.error.message : "We could not submit your brief. Your draft is preserved.");
         return;
       }
       setBrief(data.brief);
+      setToken(data.token);
       setState("submitted");
       trackEvent("inquiry_form_submit", { category: form.category || undefined });
       if (typeof window !== "undefined") {
         window.localStorage.removeItem("rexyl_draft_token");
+        const url = new URL(window.location.href);
+        url.searchParams.delete("draft");
+        window.history.replaceState({}, "", url.toString());
       }
     } catch {
       setState("error");

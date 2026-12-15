@@ -43,11 +43,11 @@ export const site = {
   },
   hero: {
     eyebrow: approved("Apparel sourcing · Bangladesh"),
-    leadTitle: "A clear way to make sourcing",
+    leadTitle: "Let’s make your next collection",
     emphasisWord: "happen.",
-    sub: "Before sharing specifications, know how we work. We turn your requirement into a named brief, clarify only what is missing, and confirm every decision in writing.",
-    primaryCta: "Start your sourcing brief",
-    secondaryCta: "See how we communicate",
+    sub: "Looking for the right apparel manufacturing partner in Bangladesh? Rexyl helps coordinate your sourcing and production journey.",
+    primaryCta: "Start an inquiry",
+    secondaryCta: "Explore products",
     trust: [
       "One accountable contact",
       "Every step confirmed in writing",

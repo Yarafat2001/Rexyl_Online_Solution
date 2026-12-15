@@ -40,7 +40,7 @@ export default async function DeskDashboard({
   const canViewValue = can(staff.role, "value.read");
 
   return (
-    <>
+    <div className="desk-dashboard">
       <div className="desk-head">
         <div>
           <p className="eyebrow" style={{ marginBottom: 4 }}>Rexyl Sourcing Desk</p>
@@ -202,6 +202,6 @@ export default async function DeskDashboard({
           </div>
         </aside>
       </div>
-    </>
+    </div>
   );
 }

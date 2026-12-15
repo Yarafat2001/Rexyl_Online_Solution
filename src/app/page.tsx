@@ -1,470 +1,348 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
-import { CapabilityRecommender } from "@/components/capability-recommender";
 import { AssistantPanel } from "@/components/assistant-panel";
 import { RexylMark } from "@/components/brand-logo";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
 
+const homeCategories = [
+  ...site.capabilities.cards,
+  {
+    code: "OTHER",
+    name: "Workwear & Other",
+    examples: "Workwear, uniforms and multi-category programmes",
+    image: "/images/hero-atelier.jpg",
+    imageAlt: "Apparel inspection and coordination at Rexyl Textile Limited",
+  },
+] as const;
+
+function ArrowIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+      <path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function getHomeCategory(index: number) {
+  const category = homeCategories[index];
+  if (!category) throw new RangeError("Homepage category selection is out of range.");
+  return category;
+}
+
 export default function HomePage() {
-  const router = useRouter();
-  const [heroInput, setHeroInput] = useState("");
+  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMounted, setChatMounted] = useState(false);
+  const chatLauncherRef = useRef<HTMLButtonElement>(null);
+  const heroSlide = getHomeCategory(activeHeroSlide);
 
-  function handleHeroSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const query = heroInput.trim();
-    if (!query) {
-      router.push("/brief");
-      return;
-    }
-    // Route to brief pre-filled with notes
-    router.push(`/brief?notes=${encodeURIComponent(query)}`);
+  function openChat() {
+    setChatMounted(true);
+    setChatOpen(true);
   }
 
-  function handleChipClick(chipText: string, targetCategory?: string) {
-    if (targetCategory) {
-      router.push(`/brief?category=${targetCategory}`);
-    } else {
-      router.push(`/brief?notes=${encodeURIComponent(chipText)}`);
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+    chatLauncherRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") closeChat();
     }
-  }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [chatOpen, closeChat]);
 
   return (
-    <>
+    <div className="public-home">
       <SiteHeader />
       <main id="main">
-        {/* ------------------------------------------------------------ 1. Hero */}
-        <section className="hero">
-          <div className="container hero-grid">
-            <div>
-              <div className="k">{site.hero.eyebrow.value}</div>
-              <h1>
-                {site.hero.leadTitle}{" "}
-                <span className="r it">{site.hero.emphasisWord}</span>
+        <section className="home-hero" id="home">
+          <div className="container home-hero-grid">
+            <div className="home-hero-copy">
+              <p className="home-eyebrow">{site.hero.eyebrow.value}</p>
+              <h1 className="home-hero-title">
+                <span>Let’s make</span>
+                <span>your next</span>
+                <span>collection</span>
+                <em>happen.</em>
               </h1>
-              <p className="s">{site.hero.sub}</p>
-
-              {/* Formal Communication Channel Lead Bar */}
-              <dl className="formal-intake-bar" aria-label="Rexyl Formal Communication Channel">
-                <div>
-                  <dt>01 · Brief Intake</dt>
-                  <dd>Structured requirements &amp; tech packs</dd>
-                </div>
-                <div>
-                  <dt>02 · Written Qualification</dt>
-                  <dd>No unverified claims; verified in writing</dd>
-                </div>
-                <div>
-                  <dt>03 · Named Oversight</dt>
-                  <dd>Dedicated coordinator &amp; status tracking</dd>
-                </div>
-              </dl>
-              <div style={{ marginBottom: 20 }}>
-                <Link
-                  href="/how-we-communicate"
-                  className="small"
-                  style={{ color: "var(--red)", fontWeight: 700, textDecoration: "none" }}
-                >
-                  Read the 6-stage communication standard →
-                </Link>
-              </div>
-
-              {/* Conversational Intake Bar (.cv) */}
-              <form className="cv" onSubmit={handleHeroSubmit} role="search" aria-label="Quick sourcing intake">
-                <input
-                  id="hi"
-                  value={heroInput}
-                  onChange={(e) => setHeroInput(e.target.value)}
-                  placeholder="I need 5,000 cotton polo shirts..."
-                  aria-label="Tell us what you need"
-                  autoComplete="off"
-                />
-                <button type="submit">Tell us what you need</button>
-              </form>
-
-              {/* Prototype Prompt Chips (.chips) */}
-              <div className="chips" id="hc" style={{ marginTop: 12, marginBottom: 24 }}>
-                <button type="button" onClick={() => handleChipClick("Knitwear sourcing", "KNITS")}>
-                  Knitwear sourcing
-                </button>
-                <button type="button" onClick={() => handleChipClick("Denim collection", "DENIM")}>
-                  Denim collection
-                </button>
-                <button type="button" onClick={() => handleChipClick("Workwear", "OTHER")}>
-                  Workwear
-                </button>
-                <button type="button" onClick={() => router.push("/brief?fabric=REXYL")}>
-                  Imported fabrics
-                </button>
-                <button type="button" onClick={() => handleChipClick("I have a tech pack")}>
-                  I have a tech pack
-                </button>
-                <button type="button" onClick={() => router.push("/#ask")}>
-                  Ask our Dhaka Desk
-                </button>
-              </div>
-
-              <div className="hero-actions" style={{ marginTop: 8 }}>
-                <Link href="/brief" className="btn btn-primary">
-                  {site.hero.primaryCta}
-                </Link>
-                <a href="#products" className="btn">
-                  Explore Products
-                </a>
-              </div>
-            </div>
-
-            <div className="vis" id="vis">
-              <img
-                src="/images/hero-atelier.jpg"
-                alt="Apparel fabric inspection and garment coordination at Rexyl Textile Limited in Dhaka"
-              />
-              <div className="hero-frame-badge">
-                <RexylMark size={22} />
-                <div>
-                  <strong style={{ display: "block", fontSize: "0.85rem", lineHeight: 1.2 }}>
-                    Dhaka Desk · Road-12, Baridhara
-                  </strong>
-                  <span className="small muted" style={{ fontSize: "0.76rem" }}>
-                    One named coordinator per brief
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Running Category Marquee (.mq) */}
-          <div className="mq" aria-hidden="true">
-            <div>
-              <span>KNITS</span>
-              <span>·</span>
-              <span>WOVEN</span>
-              <span>·</span>
-              <span>DENIM</span>
-              <span>·</span>
-              <span>SWEATERS</span>
-              <span>·</span>
-              <span>WORKWEAR</span>
-              <span>·</span>
-              <span>IMPORTED FABRICS</span>
-              <span>·</span>
-              <span>TRANSPARENT COSTING</span>
-              <span>·</span>
-              <span>DHAKA COORDINATION DESK</span>
-              <span>·</span>
-              <span>GROUNDED DOCUMENTATION</span>
-              <span>·</span>
-              <span>KNITS</span>
-              <span>·</span>
-              <span>WOVEN</span>
-              <span>·</span>
-              <span>DENIM</span>
-              <span>·</span>
-              <span>SWEATERS</span>
-              <span>·</span>
-              <span>WORKWEAR</span>
-              <span>·</span>
-              <span>IMPORTED FABRICS</span>
-              <span>·</span>
-              <span>TRANSPARENT COSTING</span>
-              <span>·</span>
-              <span>DHAKA COORDINATION DESK</span>
-            </div>
-          </div>
-        </section>
-
-        {/* ------------------------------------------------ 2. Discover Products */}
-        <section id="products">
-          <div className="container">
-            <div className="k">Discover</div>
-            <h2>
-              What are you looking to <span className="it">make?</span>
-            </h2>
-            <p style={{ color: "#555", marginBottom: 28, maxWidth: "56ch" }}>
-              Select a core category to launch your structured brief, or use the recommendation search to route specific fabrics.
-            </p>
-
-            {/* Prototype Staggered Category Cards (.pd) */}
-            <div className="pd" id="pd" style={{ marginBottom: 36 }}>
-              <Link href="/brief?category=KNITS" className="pc">
-                <img src="/images/cat-knits.jpg" alt="Knits sourcing at Rexyl" />
-                <div className="in2">
-                  <span className="pd-badge">01 · Knits</span>
-                  <h3>Knits</h3>
-                  <p>T-shirts, polo shirts, hoodies, sweatshirts, fleece and activewear.</p>
-                </div>
-              </Link>
-
-              <Link href="/brief?category=WOVEN" className="pc">
-                <img src="/images/cat-woven.jpg" alt="Woven garments sourcing at Rexyl" />
-                <div className="in2">
-                  <span className="pd-badge">02 · Woven</span>
-                  <h3>Woven</h3>
-                  <p>Casual and dress shirts, chinos, shorts, blazers and tailored trousers.</p>
-                </div>
-              </Link>
-
-              <Link href="/brief?category=DENIM" className="pc">
-                <img src="/images/cat-denim.jpg" alt="Denim apparel sourcing at Rexyl" />
-                <div className="in2">
-                  <span className="pd-badge">03 · Denim</span>
-                  <h3>Denim</h3>
-                  <p>Jeans, denim jackets, skirts and overshirts in rigid or stretch denim.</p>
-                </div>
-              </Link>
-
-              <Link href="/brief?category=SWEATERS" className="pc">
-                <img src="/images/cat-sweaters.jpg" alt="Sweaters and knitwear sourcing at Rexyl" />
-                <div className="in2">
-                  <span className="pd-badge">04 · Sweaters</span>
-                  <h3>Sweaters</h3>
-                  <p>Fine and heavy gauge knitwear: cotton, acrylic, wool blends and cashmere.</p>
-                </div>
-              </Link>
-
-              <Link href="/brief?category=OTHER" className="pc">
-                <img src="/images/hero-atelier.jpg" alt="Workwear and custom apparel sourcing at Rexyl" />
-                <div className="in2">
-                  <span className="pd-badge">05 · Custom</span>
-                  <h3>Workwear &amp; Other</h3>
-                  <p>Industrial uniforms, hospitality apparel, protective wear and mixed programmes.</p>
-                </div>
-              </Link>
-            </div>
-
-            {/* Interactive Search & Recommendation Tool */}
-            <div style={{ marginTop: 20 }}>
-              <CapabilityRecommender />
-            </div>
-          </div>
-        </section>
-
-        {/* ------------------------- 3. Single Scoped Message Chatbot (#ask) in .dk */}
-        <section className="dk" id="ask">
-          <div className="container cg">
-            <div>
-              <div className="k" style={{ color: "#ff727c" }}>Interact</div>
-              <h2 style={{ color: "#ffffff", marginBottom: 14 }}>
-                Every order starts with a <span className="it" style={{ color: "#ff727c" }}>conversation.</span>
-              </h2>
-              <p className="s">
-                Answer a few questions in your own words. We’ll turn them into a sourcing brief and carry it directly into your written inquiry.
+              <p className="home-hero-sub">
+                {site.hero.sub}
               </p>
-
-              <div
-                style={{
-                  borderLeft: "3px solid var(--red)",
-                  paddingLeft: 16,
-                  margin: "24px 0",
-                  color: "#d5d2c8",
-                  fontSize: "0.88rem",
-                  lineHeight: 1.6,
-                }}
-              >
-                <strong style={{ color: "#ffffff", display: "block", marginBottom: 4 }}>
-                  Strictly Grounded Governance
-                </strong>
-                The assistant answers only from approved Rexyl documentation. We do not publish unverified prices, MOQs, lead times or partner factory names online. All commercial terms are confirmed in writing.
-              </div>
-
-              <dl
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "110px 1fr",
-                  gap: "6px 12px",
-                  fontSize: "0.84rem",
-                  color: "#bbb",
-                  marginBottom: 24,
-                }}
-              >
-                <dt style={{ color: "#888" }}>Desk location</dt>
-                <dd style={{ margin: 0, color: "#fff" }}>Baridhara, Gulshan, Dhaka-1212</dd>
-                <dt style={{ color: "#888" }}>Working hours</dt>
-                <dd style={{ margin: 0, color: "#fff" }}>Mon–Sat, 8 am–5 pm (Bangladesh time)</dd>
-                <dt style={{ color: "#888" }}>Desk inquiry</dt>
-                <dd style={{ margin: 0, color: "#fff" }}>{site.email}</dd>
-              </dl>
-
-              <div className="row" style={{ gap: 12 }}>
+              <p className="home-hero-promise">One named coordinator. Clear written steps.</p>
+              <div className="home-hero-actions">
                 <Link href="/brief" className="btn btn-primary">
+                  Start an inquiry <ArrowIcon />
+                </Link>
+                <Link href="/capabilities" className="btn btn-ghost">
+                  Explore products
+                </Link>
+              </div>
+            </div>
+
+            <div className="home-hero-visual">
+              <div className="home-gallery-media">
+                <img
+                  key={heroSlide.image}
+                  className="home-gallery-photo"
+                  src={heroSlide.image}
+                  alt={heroSlide.imageAlt}
+                  fetchPriority="high"
+                />
+                <div className="home-gallery-label" aria-live="polite">
+                  <span>Bangladesh sourcing</span>
+                  <strong>{heroSlide.name}</strong>
+                </div>
+                <Link
+                  href={`/brief?category=${heroSlide.code}`}
+                  className="home-gallery-action"
+                  aria-label={`Discuss ${heroSlide.name} sourcing`}
+                >
+                  <ArrowIcon />
+                </Link>
+              </div>
+              <div className="home-gallery-controls" role="group" aria-label="Preview product categories">
+                {homeCategories.map((category, index) => (
+                  <button
+                    key={category.code}
+                    type="button"
+                    aria-pressed={activeHeroSlide === index}
+                    aria-label={`Preview ${category.name}`}
+                    onClick={() => setActiveHeroSlide(index)}
+                  >
+                    {category.name === "Workwear & Other" ? "Workwear" : category.name}
+                  </button>
+                ))}
+              </div>
+              <div className="home-gallery-caption">
+                <span>{heroSlide.examples}</span>
+                <Link href={`/brief?category=${heroSlide.code}`}>
+                  Discuss this category <ArrowIcon />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="home-proofline" aria-label="Rexyl sourcing standards">
+          <ul className="container">
+            {site.hero.trust.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+
+        <section id="products" className="home-section home-products">
+          <div className="container">
+            <div className="home-section-heading">
+              <div>
+                <p className="k">Discover</p>
+                <h2>What are you looking to make?</h2>
+                <p>Choose a category to start a written inquiry. A Rexyl coordinator reviews every requirement.</p>
+              </div>
+              <Link href="/capabilities" className="home-text-link">
+                View all capabilities <ArrowIcon />
+              </Link>
+            </div>
+
+            <div className="pd home-category-grid">
+              {homeCategories.map((category, index) => (
+                <Link
+                  key={category.code}
+                  href={`/brief?category=${category.code}`}
+                  className="pc"
+                  aria-label={`Start an inquiry about ${category.name}`}
+                >
+                  <img src={category.image} alt={category.imageAlt} loading="lazy" />
+                  <div className="in2">
+                    <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
+                    <h3>{category.name}</h3>
+                    <p>{category.examples}</p>
+                    <span className="home-card-action">Start an inquiry <ArrowIcon /></span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="dk home-chat" id="ask">
+          <div className="container home-chat-layout">
+            <div className="home-chat-copy">
+              <p className="home-kicker">Ask Rexyl</p>
+              <h2>Questions about sourcing? <span>Let’s talk.</span></h2>
+              <p>
+                Ask about product categories, our written brief process, materials or office details.
+                The assistant checks approved Rexyl information and points you to a coordinator for order-specific questions.
+              </p>
+              <div className="home-chat-actions">
+                <button className="btn btn-primary" type="button" onClick={openChat}>
+                  Open the chat <ArrowIcon />
+                </button>
+                <Link href="/brief" className="btn btn-ghost">
                   Start a sourcing brief
                 </Link>
-                <a
-                  href={`mailto:${site.email}`}
-                  className="btn btn-dark"
-                  style={{ border: "1px solid rgba(255,255,255,0.25)" }}
-                >
-                  Email Dhaka desk
-                </a>
               </div>
+              <p className="home-chat-note">{site.assistant.footnote}</p>
             </div>
-
-            {/* Exactly ONE message-style chatbot */}
-            <div>
-              <AssistantPanel suggestions={site.assistant.suggestions} source="homepage_section" />
-            </div>
-          </div>
-        </section>
-
-        {/* -------------------------------------------------- 4. Why Rexyl Triad */}
-        <section id="why">
-          <div className="container">
-            <div className="k">Why Rexyl</div>
-            <h2>
-              One partner on the ground. <span className="it">Three reasons</span> to work together.
-            </h2>
-
-            <div className="y3">
+            <div className="home-chat-card">
+              <div className="home-chat-card-mark"><RexylMark size={26} /></div>
               <div>
-                <b>1</b>
-                <h3>Local Manufacturing Access</h3>
-                <p>Direct coordination with suitable, audited apparel manufacturing partners across Bangladesh.</p>
+                <strong>Ask Rexyl</strong>
+                <p>Clear answers from approved company information, with a direct route to your sourcing brief.</p>
               </div>
-              <div>
-                <b>2</b>
-                <h3>Transparent Costing</h3>
-                <p>A translucent costing approach built to be open and traceable for international buyers.</p>
-              </div>
-              <div>
-                <b>3</b>
-                <h3>Production Oversight</h3>
-                <p>Rigorous inline quality follow-through led from Dhaka until goods are cleared and delivered.</p>
-              </div>
+              <button type="button" onClick={openChat} aria-label="Open chat from this section">
+                Ask a question <ArrowIcon />
+              </button>
             </div>
           </div>
         </section>
 
-        {/* ------------------------------------------------ 5. Materials Section */}
-        <section className="mat" id="materials">
+        <section className="home-section home-process" id="how">
           <div className="container">
-            <div className="k">Materials</div>
-            <h2>
-              Imported fabrics. Imported raw materials.{" "}
-              <span className="it r">Coordinated with your order.</span>
-            </h2>
+            <div className="home-section-heading">
+              <div>
+                <p className="k">How we work</p>
+                <h2>One clear process, from brief to follow-through.</h2>
+              </div>
+              <Link href="/how-we-communicate" className="home-text-link">
+                See the communication standard <ArrowIcon />
+              </Link>
+            </div>
+            <ol className="home-process-steps">
+              {site.howWeWork.steps.map((step) => (
+                <li key={step.n}>
+                  <span>{step.n}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
+        <section className="home-section home-why" id="why">
+          <div className="container">
+            <div className="home-section-heading">
+              <div>
+                <p className="k">Why Rexyl</p>
+                <h2>{site.why.title}</h2>
+              </div>
+            </div>
+            <div className="home-why-grid">
+              {site.why.reasons.map((reason) => (
+                <article key={reason.n}>
+                  <span>{reason.n}</span>
+                  <h3>{reason.title}</h3>
+                  <p>{reason.body}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="mat home-section home-materials" id="materials">
+          <div className="container">
+            <div className="home-section-heading">
+              <div>
+                <p className="k">{site.materials.kicker}</p>
+                <h2>{site.materials.title}</h2>
+                <p>{site.materials.body}</p>
+              </div>
+              <Link href="/materials" className="home-text-link">
+                Materials &amp; trims <ArrowIcon />
+              </Link>
+            </div>
             <div className="mg">
-              <div className="mc" role="region" aria-label="Imported clothing fabrics">
-                <b>01</b>
-                <h3>Imported clothing fabrics</h3>
-                <p>
-                  Fabrics sourced from outside Bangladesh to match your specification, coordinated with your manufacturing partner.
-                </p>
-                <Link href="/brief?fabric=REXYL" style={{ color: "var(--red)", fontWeight: 700, fontSize: "0.85rem", textDecoration: "none" }}>
-                  Ask about fabrics →
+              {site.materials.cards.map((card, index) => (
+                <Link key={card.number} href="/brief?fabric=REXYL" className="mc">
+                  <span className="home-material-number">0{index + 1}</span>
+                  <h3>{card.title}</h3>
+                  <p>{card.body}</p>
+                  <span className="home-material-link">Discuss this in your brief <ArrowIcon /></span>
                 </Link>
-              </div>
-              <div className="mc" role="region" aria-label="Imported raw materials">
-                <b>02</b>
-                <h3>Imported raw materials</h3>
-                <p>
-                  Raw materials sourced to your requirements and aligned with your costing and production plan.
-                </p>
-                <Link href="/brief?fabric=REXYL" style={{ color: "var(--red)", fontWeight: 700, fontSize: "0.85rem", textDecoration: "none" }}>
-                  Ask about raw materials →
-                </Link>
-              </div>
+              ))}
             </div>
-
-            <p className="note" style={{ marginTop: 22 }}>
-              Material availability depends on your requirements and partner assessment. Rexyl does not quote materials, prices or lead times without a confirmed brief.
-            </p>
+            <p className="note">{site.standard.callout}</p>
           </div>
         </section>
 
-        {/* ----------------------------- 6. Leadership & Dhaka Business Details */}
-        <section style={{ background: "var(--paper)", borderTop: "1px solid var(--line)" }}>
-          <div className="container">
-            <div className="k">Leadership &amp; Presence</div>
-            <div className="bd" style={{ marginTop: 20 }}>
-              <div className="l">
-                <blockquote style={{ fontStyle: "italic", fontSize: "1.08rem", lineHeight: 1.6, color: "var(--ink)", margin: "0 0 16px" }}>
-                  “{site.director.quote}”
-                </blockquote>
-                <p style={{ fontWeight: 700, margin: "0 0 2px" }}>{site.director.name}</p>
-                <p className="small muted" style={{ margin: "0 0 20px" }}>{site.director.role}</p>
-
-                <h3 style={{ fontSize: "1.1rem", marginBottom: 10, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
-                  Business details
-                </h3>
-                <dl style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "6px 12px", fontSize: "0.85rem", margin: 0 }}>
-                  <dt className="muted">Company</dt>
-                  <dd style={{ margin: 0, fontWeight: 600 }}>Rexyl Textile Limited</dd>
-                  <dt className="muted">Managing Director</dt>
-                  <dd style={{ margin: 0 }}>{site.director.name}</dd>
-                  <dt className="muted">Dhaka Office</dt>
-                  <dd style={{ margin: 0 }}>{site.address}</dd>
-                  <dt className="muted">Hours</dt>
-                  <dd style={{ margin: 0 }}>{site.hours}</dd>
-                  <dt className="muted">Phone</dt>
-                  <dd style={{ margin: 0 }}><a href={`tel:${site.phone.replace(/\s+/g, "")}`}>{site.phone}</a></dd>
-                  <dt className="muted">Inquiries</dt>
-                  <dd style={{ margin: 0 }}><a href={`mailto:${site.email}`}>{site.email}</a></dd>
-                  <dt className="muted">Focus markets</dt>
-                  <dd style={{ margin: 0 }}>{site.markets.join(", ")}</dd>
-                </dl>
-              </div>
-
-              <div className="r2">
-                <h3>Need information for your supplier review?</h3>
-                <p>
-                  Tell us what you need to verify, and the Rexyl team will respond directly in writing with audited company documentation.
-                </p>
-                <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
-                  <Link
-                    href="/brief?notes=Supplier+compliance+review+request"
-                    className="btn btn-primary btn-sm"
-                  >
-                    Request company verification
-                  </Link>
-                  <Link href="/about" className="btn btn-sm">
-                    About Rexyl &amp; Operations
-                  </Link>
-                  <Link href="/login" className="btn btn-ghost btn-sm" style={{ color: "var(--red)", fontWeight: 700 }}>
-                    Staff Desk Portal (CRM) →
-                  </Link>
-                </div>
-              </div>
+        <section className="home-section home-about" id="about">
+          <div className="container home-about-grid">
+            <div className="home-about-story">
+              <p className="k">About Rexyl</p>
+              <blockquote>“{site.director.quote}”</blockquote>
+              <p className="home-director-name">{site.director.name}</p>
+              <p className="home-director-role">{site.director.role}</p>
+              <Link href="/about" className="home-text-link">
+                About Rexyl &amp; our operations <ArrowIcon />
+              </Link>
+            </div>
+            <div className="home-contact">
+              <h2>Dhaka desk</h2>
+              <dl>
+                <dt>Office</dt><dd>{site.address}</dd>
+                <dt>Hours</dt><dd>{site.hours}</dd>
+                <dt>Email</dt><dd><a href={`mailto:${site.email}`}>{site.email}</a></dd>
+                <dt>Phone</dt><dd><a href={`tel:${site.phone.replace(/\s+/g, "")}`}>{site.phone}</a></dd>
+              </dl>
             </div>
           </div>
         </section>
 
-        {/* ------------------------------------------------ 7. Crimson Band CTA */}
-        <section className="band">
-          <div className="container between" style={{ gap: 24, flexWrap: "wrap" }}>
+        <section className="band home-cta" id="inquiry">
+          <div className="container home-cta-inner">
             <div>
-              <h2 style={{ margin: "0 0 8px", color: "#ffffff" }}>
-                Have a product in mind? <span className="it">Let’s talk.</span>
-              </h2>
-              <p style={{ margin: 0, color: "#ffe5e7", fontSize: "1.05rem" }}>
-                Start a four-minute sourcing brief or sign in to the coordinator desk.
-              </p>
+              <h2>{site.finalCta.title}</h2>
+              <p>{site.finalCta.sub}</p>
             </div>
-            <div className="row" style={{ gap: 12 }}>
-              <Link
-                href="/brief"
-                className="btn"
-                style={{ background: "#ffffff", color: "var(--red)", borderColor: "#ffffff", fontWeight: 700 }}
-              >
-                Start a sourcing brief
+            <div className="home-cta-actions">
+              <Link href="/brief" className="btn btn-wh">
+                {site.finalCta.button} <ArrowIcon />
               </Link>
-              <Link
-                href="/login"
-                className="btn btn-dark"
-                style={{ background: "var(--ink)", borderColor: "var(--ink)", color: "#ffffff" }}
-              >
-                Staff Desk Login
-              </Link>
+              <a href={`mailto:${site.email}`} className="btn btn-dark">Email the desk</a>
             </div>
           </div>
         </section>
       </main>
+
       <SiteFooter />
+      <button
+        ref={chatLauncherRef}
+        type="button"
+        className="home-chat-launcher"
+        aria-label={chatOpen ? "Close Ask Rexyl chat" : "Open Ask Rexyl chat"}
+        aria-expanded={chatOpen}
+        aria-controls="home-chat-panel"
+        onClick={() => (chatOpen ? closeChat() : openChat())}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
+          <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M8 11h8M8 14.5h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+        <span>Ask Rexyl</span>
+      </button>
+      <div
+        id="home-chat-panel"
+        className={`home-chat-window ${chatOpen ? "is-open" : "is-closing"}`}
+        hidden={!chatMounted}
+        aria-hidden={!chatOpen}
+        inert={!chatOpen}
+      >
+        {chatMounted ? (
+          <AssistantPanel
+            suggestions={site.assistant.suggestions}
+            source="homepage_widget"
+            onClose={closeChat}
+          />
+        ) : null}
+      </div>
       <AnalyticsPing event="page_view" />
-    </>
+    </div>
   );
 }

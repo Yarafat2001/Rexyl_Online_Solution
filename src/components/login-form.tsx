@@ -58,7 +58,7 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form className="login-form" onSubmit={submit} noValidate>
       {isMemoryAdapter ? (
         <div style={{ marginBottom: 18, padding: 12, background: "var(--paper)", border: "1px solid var(--line)" }}>
           <div className="between" style={{ marginBottom: 6 }}>
@@ -67,7 +67,7 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
             </span>
             <span className="small muted" style={{ fontSize: "0.72rem" }}>Password: ChangeMe!2026</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          <div className="demo-role-grid">
             {DEMO_ROLES.map((r) => (
               <button
                 key={r.role}

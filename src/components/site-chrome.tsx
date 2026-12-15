@@ -2,11 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { site } from "@/content/site";
 import { RexylLogo } from "@/components/brand-logo";
 
 export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+  const links = [
+    { label: "Home", href: "/" },
+    { label: "Products", href: "/capabilities" },
+    { label: "How We Work", href: "/how-we-communicate" },
+    { label: "Materials", href: "/materials" },
+    { label: "About", href: "/about" },
+  ];
 
   return (
     <header className="site-header">
@@ -14,27 +23,36 @@ export function SiteHeader() {
         <Link href="/" className="brand" aria-label={`${site.name} home`}>
           <RexylLogo variant="dark" height={36} />
         </Link>
-        <nav className={`nav ${mobileOpen ? "open" : ""}`} aria-label="Primary">
-          <Link href="/#products" onClick={() => setMobileOpen(false)}>Products</Link>
-          <Link href="/how-we-communicate" onClick={() => setMobileOpen(false)}>How We Work</Link>
-          <Link href="/#materials" onClick={() => setMobileOpen(false)}>Materials</Link>
-          <Link href="/about" onClick={() => setMobileOpen(false)}>About</Link>
-          <Link href="/desk" onClick={() => setMobileOpen(false)}>Staff Desk</Link>
+        <nav id="primary-nav" className={`nav ${mobileOpen ? "open" : ""}`} aria-label="Primary">
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={pathname === link.href ? "is-current" : undefined}
+              aria-current={pathname === link.href ? "page" : undefined}
+              onClick={() => setMobileOpen(false)}
+            >
+              {link.label}
+            </Link>
+          ))}
         </nav>
         <div className="nav-cta">
-          <Link href="/#ask" className="btn btn-ghost btn-sm" onClick={() => setMobileOpen(false)}>
-            Ask Rexyl
-          </Link>
           <Link href="/brief" className="btn btn-primary btn-sm" onClick={() => setMobileOpen(false)}>
-            Start a Brief
+            Start an inquiry
           </Link>
           <button
             type="button"
             className="mobile-toggle"
-            aria-label="Toggle navigation menu"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="primary-nav"
             onClick={() => setMobileOpen((o) => !o)}
           >
-            {mobileOpen ? "✕" : "☰"}
+            <span className={`menu-icon${mobileOpen ? " is-open" : ""}`} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
           </button>
         </div>
       </div>
@@ -59,9 +77,9 @@ export function SiteFooter() {
           </div>
           <div>
             <h4>Explore</h4>
-            <Link href="/#products">Products &amp; Sourcing</Link>
+            <Link href="/capabilities">Products &amp; Sourcing</Link>
             <Link href="/how-we-communicate">Communication Standard</Link>
-            <Link href="/#materials">Imported Materials</Link>
+            <Link href="/materials">Imported Materials</Link>
             <Link href="/about">About Rexyl &amp; MD</Link>
           </div>
           <div>

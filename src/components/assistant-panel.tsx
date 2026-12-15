@@ -19,9 +19,11 @@ const WELCOME_MESSAGE: ChatMessage = {
 export function AssistantPanel({
   suggestions,
   source = "homepage_section",
+  onClose,
 }: {
   suggestions: readonly string[];
   source?: string;
+  onClose?: () => void;
 }) {
   const [question, setQuestion] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -41,6 +43,10 @@ export function AssistantPanel({
       threadRef.current.scrollTop = threadRef.current.scrollHeight;
     }
   }, [messages, loading]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
   async function sendQuestion(raw: string) {
     const trimmed = raw.trim();
@@ -128,13 +134,21 @@ export function AssistantPanel({
             <small>Approved Rexyl knowledge only · grounded replies</small>
           </div>
         </div>
-        <Link
-          href={suggestedCategory ? `/brief?category=${suggestedCategory}` : "/brief"}
-          className="btn btn-primary btn-sm"
-          style={{ padding: "6px 12px", fontSize: "0.76rem" }}
-        >
-          Start a brief
-        </Link>
+        <div className="cp-actions">
+          <Link
+            href={suggestedCategory ? `/brief?category=${suggestedCategory}` : "/brief"}
+            className="btn btn-primary btn-sm"
+          >
+            Start a brief
+          </Link>
+          {onClose ? (
+            <button type="button" className="cp-close" onClick={onClose} aria-label="Close chat">
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+                <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div ref={threadRef} className="cm" aria-live="polite" aria-relevant="additions">
@@ -210,8 +224,8 @@ export function AssistantPanel({
           autoComplete="off"
           disabled={loading}
         />
-        <button type="submit" disabled={loading} aria-label="Send message">
-          {loading ? "…" : "→"}
+        <button type="submit" disabled={loading} aria-label={loading ? "Sending message" : "Send message"}>
+          {loading ? "Sending…" : "Send"}
         </button>
       </form>
 

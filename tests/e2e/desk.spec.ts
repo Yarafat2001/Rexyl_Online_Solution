@@ -52,37 +52,37 @@ test("a buyer brief reaches the desk and a coordinator can work it", async ({ pa
   await page.selectOption("#ownerId", coordinatorId!);
   await page.fill("#assign-reason", "Browser test: self-assigned for review.");
   await page.getByRole("button", { name: "Assign owner" }).click();
-  await expect(page.getByRole("status")).toContainText(/assigned/i);
-  await expect(page.getByRole("status")).not.toContainText(/could not/i);
+  await expect(page.locator(".callout-ok")).toContainText(/assigned/i);
+  await expect(page.locator(".callout-danger")).toHaveCount(0);
 
   // SUBMITTED → TRIAGE → UNDER_REVIEW, with a written reason each time.
   await page.selectOption("#to", "TRIAGE");
   await page.fill("#reason", "Completeness and spam screened.");
   await page.getByRole("button", { name: "Record transition" }).click();
-  await expect(page.getByRole("status")).toContainText(/moved .* to triage/i);
+  await expect(page.locator(".callout-ok")).toContainText(/moved .* to triage/i);
 
   await page.selectOption("#to", "UNDER_REVIEW");
   await page.fill("#reason", "Owner assigned and the brief is complete.");
   await page.getByRole("button", { name: "Record transition" }).click();
-  await expect(page.getByRole("status")).toContainText(/moved .* to under review/i);
+  await expect(page.locator(".callout-ok")).toContainText(/moved .* to under review/i);
 
   // Internal note.
   await page.fill("#activity-subject", "Intro call completed");
   await page.fill("#activity-body", "Confirmed the buyer's spring drop and the three-colour range.");
   await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("status")).toContainText(/note added/i);
+  await expect(page.locator(".callout-ok")).toContainText(/note added/i);
   await expect(page.getByText("Intro call completed")).toBeVisible();
 
   // Written reply, queued for email.
   await page.fill("#reply-body", "Thank you for the brief. We are reviewing capability and will write again with next steps.");
   await page.getByRole("button", { name: "Queue reply" }).click();
-  await expect(page.getByRole("status")).toContainText(/reply queued/i);
+  await expect(page.locator(".callout-ok")).toContainText(/reply queued/i);
   await expect(page.getByText(/Thank you for the brief/)).toBeVisible();
 
   // Task creation.
   await page.fill("#task-title", "Confirm fabric availability");
   await page.getByRole("button", { name: "Create task" }).click();
-  await expect(page.getByRole("status")).toContainText(/task created/i);
+  await expect(page.locator(".callout-ok")).toContainText(/task created/i);
   await expect(page.getByText("Confirm fabric availability")).toBeVisible();
 });
 
@@ -112,7 +112,45 @@ test("a buyer can complete the four-step brief wizard", async ({ page }) => {
   const statusLink = page.getByRole("link", { name: "View brief status" });
   await expect(statusLink).toBeVisible();
   await statusLink.click();
-  await expect(page.getByText("Submitted", { exact: false }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/status\//, { timeout: 30_000 });
+  await expect(page.locator(".timeline")).toContainText("Submitted");
+});
+
+test("demo role quick-fill signs staff into the CRM", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: /coordinator: business/i }).click();
+  await expect(page.locator("#email")).toHaveValue("coordinator@rexyl.net");
+  await expect(page.locator("#password")).toHaveValue("ChangeMe!2026");
+  await page.getByRole("button", { name: /sign in to the desk/i }).click();
+  await expect(page).toHaveURL(/\/desk$/);
+  await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening),/ })).toBeVisible();
+  await expect(page.locator(".desk-grid")).not.toContainText(/\d+\.\d+%/);
+});
+
+test("the homepage uses distinct public routes and provides an accessible Ask Rexyl chat", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/capabilities");
+  await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Preview Denim" }).click();
+  await expect(page.locator("#home").getByRole("img", { name: "Indigo selvedge denim fabric bolts and washed denim jeans" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Discuss this category" })).toHaveAttribute("href", "/brief?category=DENIM");
+
+  await page.getByRole("button", { name: "Open Ask Rexyl chat" }).click();
+  const assistant = page.getByRole("region", { name: "Ask Rexyl message assistant" });
+  await expect(assistant).toBeVisible();
+  await expect(page.getByLabel("Ask Rexyl a question")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(assistant).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Ask Rexyl chat" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Open Ask Rexyl chat" }).click();
+  await expect(assistant).toBeVisible();
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(assistant).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Ask Rexyl chat" })).toBeFocused();
 });
 
 test("public pages render", async ({ request }) => {

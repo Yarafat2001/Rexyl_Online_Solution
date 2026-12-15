@@ -89,11 +89,12 @@ export function Callout({ tone = "warn", title, children }: { tone?: Tone; title
 
 export function Progress({ value, label }: { value: number; label?: string }) {
   const clamped = Math.max(0, Math.min(100, value));
+  const displayValue = Math.round(clamped);
   return (
     <div>
       <div className="between small" style={{ marginBottom: 4 }}>
         <span>{label ?? "Completeness"}</span>
-        <span className="muted num">{clamped}%</span>
+        <span className="muted num">{displayValue}%</span>
       </div>
       <div
         role="progressbar"

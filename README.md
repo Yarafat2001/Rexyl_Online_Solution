@@ -212,3 +212,15 @@ See [`.env.example`](.env.example). The important ones:
 | `SEED_STAFF_PASSWORD` | Password used by `db:seed`. |
 | `REDIS_URL` | Optional shared rate limiting. |
 | `WORKER_POLL_MS`, `WORKER_BATCH_SIZE`, `WORKER_ID` | Worker tuning. |
+
+## 10. Deploy to Render
+
+The root [`render.yaml`](render.yaml) is a Render Blueprint for the Next.js web app, PostgreSQL
+database, and outbox worker. In Render, create a new Blueprint from this repository and review the
+selected paid plans before confirming. The web service runs migrations and seeds demo staff/data
+before deployment; Render generates the session and staff passwords. Use `md@rexyl.net` with the
+`SEED_STAFF_PASSWORD` value from the Render dashboard to sign in.
+
+The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
+It intentionally does not publish the reference PDF or HTML files under `public/assets/aistudio`.
+Email delivery is logged until an email provider and its credentials are configured in Render.

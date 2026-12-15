@@ -23,9 +23,9 @@ export default async function LoginPage() {
   const isMemory = repo.kind === "memory";
 
   return (
-    <main id="main" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "30px 20px", background: "var(--paper)" }}>
-      <div style={{ width: "100%", maxWidth: 860 }}>
-        <div style={{ marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+    <main className="login-page" id="main">
+      <div className="login-wrap">
+        <div className="login-header">
           <Link href="/" className="brand">
             <RexylLogo variant="dark" height={36} />
           </Link>
@@ -34,9 +34,9 @@ export default async function LoginPage() {
           </Link>
         </div>
 
-        <div className="grid grid-2" style={{ gap: 24, alignItems: "start" }}>
+        <div className="login-grid">
           {/* Left: Sign In Card */}
-          <div className="card card-accent" style={{ padding: 28 }}>
+          <div className="card login-panel">
             <p className="eyebrow" style={{ marginBottom: 8 }}>Internal Desk Access</p>
             <h1 style={{ fontSize: "1.6rem", marginBottom: 6 }}>Sign in to Rexyl CRM</h1>
             <p className="small muted" style={{ marginBottom: 18 }}>
@@ -48,7 +48,7 @@ export default async function LoginPage() {
           </div>
 
           {/* Right: BRD Role Architecture Directory */}
-          <div className="card" style={{ padding: 26, background: "var(--surface)" }}>
+          <div className="card login-panel login-roles">
             <div className="between" style={{ marginBottom: 8 }}>
               <p className="eyebrow" style={{ margin: 0 }}>BRD Access Directory</p>
               <Badge tone="brand">BRD v1.0 MVP</Badge>
@@ -93,7 +93,7 @@ export default async function LoginPage() {
           </div>
         </div>
 
-        <p className="small muted" style={{ textAlign: "center", marginTop: 22 }}>
+        <p className="small muted login-footnote">
           {site.name} · Every desk interaction is strictly attributed and audited.
         </p>
       </div>
