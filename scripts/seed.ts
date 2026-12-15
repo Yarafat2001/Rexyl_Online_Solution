@@ -413,5 +413,5 @@ try {
   await sql.end({ timeout: 5 });
 }
 
-log(`complete. Sign in with coordinator@rexyl.net and the SEED_STAFF_PASSWORD value (default ${password}).`);
+log("complete. Sign in with coordinator@rexyl.net using the configured SEED_STAFF_PASSWORD; existing accounts keep their current passwords.");
 process.exit(0);
