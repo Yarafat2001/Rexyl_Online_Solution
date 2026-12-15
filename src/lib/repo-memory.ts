@@ -163,6 +163,11 @@ export class MemoryRepository implements Repository {
     return found ? this.publicStaff(found) : null;
   }
 
+  async getStaffCredentials(email: string): Promise<{ staff: StaffUser; passwordHash: string } | null> {
+    const found = this.state.staff.find((s) => s.email.toLowerCase() === email.trim().toLowerCase() && s.isActive);
+    return found ? { staff: this.publicStaff(found), passwordHash: found.passwordHash } : null;
+  }
+
   async getStaffPasswordHash(email: string): Promise<string | null> {
     const found = this.state.staff.find((s) => s.email.toLowerCase() === email.trim().toLowerCase() && s.isActive);
     return found?.passwordHash ?? null;
@@ -236,6 +241,13 @@ export class MemoryRepository implements Repository {
   async setStaffLogin(id: string): Promise<void> {
     const staff = this.state.staff.find((s) => s.id === id);
     if (staff) staff.lastLoginAt = now();
+  }
+
+  async recordStaffLogin(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
+    const staff = this.state.staff.find((s) => s.id === input.staffUserId && s.isActive);
+    if (!staff) throw new Error("Staff user not found.");
+    staff.lastLoginAt = now();
+    await this.createSession(input);
   }
 
   async createSession(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
@@ -927,6 +939,16 @@ export class MemoryRepository implements Repository {
         assigneeName: this.state.staff.find((s) => s.id === t.assigneeId)?.fullName ?? null,
         briefReference: this.state.briefs.find((b) => b.id === t.briefId)?.reference ?? null,
       }));
+  }
+
+  async countOverdueTasks(assigneeId: string): Promise<number> {
+    const nowMs = Date.now();
+    return this.state.tasks.filter((task) =>
+      task.assigneeId === assigneeId &&
+      (task.status === "OPEN" || task.status === "IN_PROGRESS") &&
+      task.dueAt !== null &&
+      new Date(task.dueAt).getTime() < nowMs
+    ).length;
   }
 
   async createTask(input: NewTask & { createdBy: string }): Promise<Task> {

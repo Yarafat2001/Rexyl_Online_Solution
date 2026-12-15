@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { hashIp, hashPassword, randomToken, sha256, verifyPassword } from "@/lib/crypto";
 import { signBriefToken, verifyBriefToken, login } from "@/lib/auth";
-import { resetRepo } from "@/lib/repo-index";
+import { getRepo, resetRepo } from "@/lib/repo-index";
 
 beforeEach(() => {
   resetRepo();
@@ -60,6 +60,11 @@ describe("staff login", () => {
     const result = await login("coordinator@rexyl.net", "ChangeMe!2026");
     expect(result?.staff).toMatchObject({ email: "coordinator@rexyl.net", role: "COORDINATOR" });
     expect(result?.token).toBeTruthy();
+    const repo = await getRepo();
+    expect(await repo.getSession(sha256(result!.token))).toMatchObject({
+      staff: { email: "coordinator@rexyl.net" },
+    });
+    expect((await repo.listAuditLogs()).some((entry) => entry.action === "staff.login")).toBe(true);
   });
 
   it("lower-cases the email and rejects a bad password", async () => {

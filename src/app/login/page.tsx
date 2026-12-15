@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import { RexylLogo } from "@/components/brand-logo";
 import { currentStaff } from "@/lib/auth";
+import { config } from "@/lib/config";
 import { getRepo } from "@/lib/repo-index";
 import { ROLE_DIRECTORY } from "@/domain/permissions";
 import { Badge } from "@/components/ui";
@@ -19,8 +20,7 @@ export default async function LoginPage() {
   const staff = await currentStaff();
   if (staff) redirect("/desk");
 
-  const repo = await getRepo();
-  const isMemory = repo.kind === "memory";
+  const isMemory = config.isProduction ? false : (await getRepo()).kind === "memory";
 
   return (
     <main className="login-page" id="main">

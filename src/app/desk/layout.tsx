@@ -11,8 +11,7 @@ import { site } from "@/content/site";
 export default async function DeskLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
   const repo = await getRepo();
-  const tasks = can(staff.role, "task.read") ? await repo.listTasks({ assigneeId: staff.id }) : [];
-  const overdue = tasks.filter((t) => (t.status === "OPEN" || t.status === "IN_PROGRESS") && t.dueAt && new Date(t.dueAt).getTime() < Date.now()).length;
+  const overdue = can(staff.role, "task.read") ? await repo.countOverdueTasks(staff.id) : 0;
 
   const items: DeskNavItem[] = [];
   if (can(staff.role, "brief.read")) items.push({ href: "/desk", label: "Dashboard", exact: true });

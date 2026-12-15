@@ -227,6 +227,16 @@ export class PostgresRepository implements Repository {
     return rows[0] ? mapStaff(rows[0]) : null;
   }
 
+  async getStaffCredentials(email: string): Promise<{ staff: StaffUser; passwordHash: string } | null> {
+    const rows = await this.sql`
+      select * from staff_users
+      where email = ${email.trim().toLowerCase()} and deleted_at is null and is_active
+      limit 1
+    `;
+    const row = rows[0];
+    return row ? { staff: mapStaff(row), passwordHash: String(row.password_hash) } : null;
+  }
+
   async getStaffPasswordHash(email: string): Promise<string | null> {
     const rows = await this.sql`
       select password_hash from staff_users
@@ -310,6 +320,22 @@ export class PostgresRepository implements Repository {
 
   async setStaffLogin(id: string): Promise<void> {
     await this.sql`update staff_users set last_login_at = now() where id = ${id}`;
+  }
+
+  async recordStaffLogin(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
+    const rows = await this.sql`
+      with active_staff as (
+        update staff_users
+        set last_login_at = now()
+        where id = ${input.staffUserId} and deleted_at is null and is_active
+        returning id
+      )
+      insert into staff_sessions (staff_user_id, token_hash, expires_at, ip_hash, user_agent)
+      select id, ${input.tokenHash}, ${input.expiresAt}, ${input.ipHash ?? null}, ${input.userAgent ?? null}
+      from active_staff
+      returning staff_user_id
+    `;
+    if (!rows[0]) throw new Error("Staff user is no longer active.");
   }
 
   async createSession(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
@@ -1084,6 +1110,17 @@ export class PostgresRepository implements Repository {
       assigneeName: r.assignee_name ?? null, briefReference: r.brief_reference ?? null,
       dueAt: iso(r.due_at), completedAt: iso(r.completed_at), createdAt: isoRequired(r.created_at),
     }));
+  }
+
+  async countOverdueTasks(assigneeId: string): Promise<number> {
+    const rows = await this.sql`
+      select count(*)::int as count
+      from tasks
+      where assignee_id = ${assigneeId}
+        and status in ('OPEN', 'IN_PROGRESS')
+        and due_at < now()
+    `;
+    return Number(rows[0]?.count ?? 0);
   }
 
   async createTask(input: NewTask & { createdBy: string }): Promise<Task> {

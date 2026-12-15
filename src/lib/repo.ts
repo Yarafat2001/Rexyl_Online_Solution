@@ -116,6 +116,7 @@ export interface Repository {
 
   /* ---------------------------------------------------------------- staff */
   findStaffByEmail(email: string): Promise<StaffUser | null>;
+  getStaffCredentials(email: string): Promise<{ staff: StaffUser; passwordHash: string } | null>;
   getStaffPasswordHash(email: string): Promise<string | null>;
   getStaff(id: string): Promise<StaffUser | null>;
   listStaff(): Promise<StaffUser[]>;
@@ -123,6 +124,7 @@ export interface Repository {
   createStaff(input: { email: string; fullName: string; role: StaffRole; passwordHash: string }): Promise<StaffUser>;
   setStaffPasswordHash(id: string, passwordHash: string): Promise<void>;
   updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser>;
+  recordStaffLogin(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void>;
   setStaffLogin(id: string): Promise<void>;
   createSession(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void>;
   getSession(tokenHash: string): Promise<{ session: SessionRecord; staff: StaffUser } | null>;
@@ -165,6 +167,7 @@ export interface Repository {
   listActivities(filter: { briefId?: string; companyId?: string; contactId?: string; limit?: number }): Promise<Activity[]>;
   createActivity(input: NewActivity & { ownerId: string }): Promise<Activity>;
   listTasks(filter: { assigneeId?: string; status?: TaskStatus; briefId?: string; companyId?: string; limit?: number }): Promise<Task[]>;
+  countOverdueTasks(assigneeId: string): Promise<number>;
   createTask(input: NewTask & { createdBy: string }): Promise<Task>;
   updateTask(id: string, patch: { status?: TaskStatus; assigneeId?: string | null; dueAt?: string | null; priority?: Priority }): Promise<Task>;
 

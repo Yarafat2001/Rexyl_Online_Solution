@@ -20,23 +20,21 @@ function secret(): Uint8Array {
 
 export async function login(email: string, password: string): Promise<{ staff: StaffUser; token: string } | null> {
   const repo = await getRepo();
-  const hash = await repo.getStaffPasswordHash(email);
-  if (!hash) {
+  const credentials = await repo.getStaffCredentials(email);
+  if (!credentials) {
     // Equalise timing a little even when the account does not exist.
     await verifyPassword(password, "scrypt$16384$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAA==");
     return null;
   }
-  const valid = await verifyPassword(password, hash);
+  const valid = await verifyPassword(password, credentials.passwordHash);
   if (!valid) return null;
-  const staff = await repo.findStaffByEmail(email);
-  if (!staff) return null;
+  const staff = credentials.staff;
   const token = randomToken(32);
-  await repo.createSession({
+  await repo.recordStaffLogin({
     tokenHash: sha256(token),
     staffUserId: staff.id,
     expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
   });
-  await repo.setStaffLogin(staff.id);
   await repo.audit({ actorType: "staff", actorId: staff.id, action: "staff.login", entityType: "STAFF", entityId: staff.id });
   return { staff, token };
 }

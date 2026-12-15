@@ -77,6 +77,36 @@ describe("memory repository", () => {
     expect(await repo.getSession("old-session")).toBeNull();
   });
 
+  it("counts only overdue open tasks assigned to the requested staff member", async () => {
+    const repo = new MemoryRepository();
+    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+    const dueAt = new Date(Date.now() - 60_000).toISOString();
+    const before = await repo.countOverdueTasks(coordinator!.id);
+
+    await repo.createTask({
+      title: "Overdue coordinator task",
+      createdBy: coordinator!.id,
+      assigneeId: coordinator!.id,
+      dueAt,
+    });
+    const completed = await repo.createTask({
+      title: "Completed coordinator task",
+      createdBy: coordinator!.id,
+      assigneeId: coordinator!.id,
+      dueAt,
+    });
+    await repo.updateTask(completed.id, { status: "DONE" });
+    await repo.createTask({
+      title: "Overdue lead task",
+      createdBy: lead!.id,
+      assigneeId: lead!.id,
+      dueAt,
+    });
+
+    expect(await repo.countOverdueTasks(coordinator!.id)).toBe(before + 1);
+  });
+
   it("refuses submission without privacy consent", async () => {
     const repo = new MemoryRepository();
     const draft = await repo.createDraft(payload);
