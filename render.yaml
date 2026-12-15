@@ -7,8 +7,10 @@ services:
     buildCommand: >-
       npm ci &&
       npm run build &&
-      node -e "const fs = require('node:fs'); fs.mkdirSync('.next/standalone/public', { recursive: true }); fs.cpSync('public/images', '.next/standalone/public/images', { recursive: true }); fs.cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });"
-    startCommand: npm run db:migrate && npm run db:seed && HOSTNAME=0.0.0.0 node .next/standalone/server.js
+      node -e "const fs = require('node:fs'); fs.mkdirSync('.next/standalone/public', { recursive: true }); fs.cpSync('public/images', '.next/standalone/public/images', { recursive: true }); fs.cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });" &&
+      npm run db:migrate &&
+      npm run db:seed
+    startCommand: HOSTNAME=0.0.0.0 node .next/standalone/server.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
