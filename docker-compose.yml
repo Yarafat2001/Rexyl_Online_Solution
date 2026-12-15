@@ -1,0 +1,31 @@
+# Local PostgreSQL for the Rexyl Sourcing Desk.
+#
+#   docker compose up -d
+#   npm run db:migrate
+#   npm run db:seed
+#
+# The image includes pgvector, which the knowledge-base schema requires. This is
+# a development database: the password is deliberately simple and the port is
+# bound to localhost only. Production uses a managed Postgres with PITR.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: rexyl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rexyl
+      POSTGRES_PASSWORD: rexyl
+      POSTGRES_DB: rexyl
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - rexyl-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rexyl -d rexyl"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  rexyl-pgdata:

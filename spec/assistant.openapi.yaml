@@ -1,0 +1,415 @@
+openapi: 3.1.0
+info:
+  title: Rexyl Grounded Assistant API
+  version: 1.0.0
+  description: |
+    Buyer-facing assistant endpoints (BRD FR-05) and staff knowledge management.
+
+    Rules:
+    - Answers are grounded in approved knowledge and must carry citations.
+    - Commercial questions return a fixed fallback; no price/MOQ/lead-time/certification output.
+    - Handoff only prefills a draft brief; it never submits.
+    - The assistant is non-critical: if these endpoints fail, the site and brief must still work.
+servers:
+  - url: https://rexyl.net/api/v1
+tags:
+  - name: Assistant
+  - name: Knowledge
+  - name: Admin
+paths:
+  /assistant/sessions:
+    post:
+      tags: [Assistant]
+      summary: Start an anonymous assistant session
+      operationId: createAssistantSession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, turnstileToken]
+              properties:
+                source:
+                  type: string
+                  enum: [homepage_section, header_link, footer_link, brief_help]
+                locale:
+                  type: string
+                  default: en
+                turnstileToken:
+                  type: string
+      responses:
+        '201':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionId, sessionToken, greeting, scope, turnsRemaining]
+                properties:
+                  sessionId:
+                    type: string
+                    format: uuid
+                  sessionToken:
+                    type: string
+                  greeting:
+                    type: string
+                  scope:
+                    type: array
+                    items:
+                      type: string
+                  turnsRemaining:
+                    type: integer
+        '429':
+          description: Rate limited
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+
+  /assistant/sessions/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      summary: Ask a question and receive a grounded answer
+      operationId: postAssistantMessage
+      security:
+        - assistantSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  minLength: 2
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Answer, citations and optional fallback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantAnswer'
+        '409':
+          description: Turn limit reached or session expired
+        '429':
+          description: Rate limited or budget exceeded
+        '503':
+          description: Provider unavailable; client shows the static FAQ
+
+  /assistant/sessions/{id}/handoff:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      summary: Carry suggested fields into a draft brief
+      operationId: handoffAssistant
+      security:
+        - assistantSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accepted:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '201':
+          description: Draft created or updated with editable suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [briefId, draftToken, suggestions]
+                properties:
+                  briefId:
+                    type: string
+                    format: uuid
+                  draftToken:
+                    type: string
+                  suggestions:
+                    type: object
+                    additionalProperties: true
+
+  /assistant/sessions/{id}/feedback:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      summary: Rate an answer
+      operationId: rateAssistantAnswer
+      security:
+        - assistantSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId, rating]
+              properties:
+                messageId:
+                  type: string
+                  format: uuid
+                rating:
+                  type: integer
+                  minimum: -1
+                  maximum: 1
+                comment:
+                  type: string
+                  maxLength: 500
+      responses:
+        '201':
+          description: Feedback recorded
+
+  /admin/knowledge/sources:
+    get:
+      tags: [Knowledge, Admin]
+      summary: List knowledge sources
+      operationId: listKnowledgeSources
+      security:
+        - staffSession: []
+      responses:
+        '200':
+          description: Sources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeSource'
+    post:
+      tags: [Knowledge, Admin]
+      summary: Create or update a draft source
+      operationId: upsertKnowledgeSource
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeSourceInput'
+      responses:
+        '201':
+          description: Draft saved
+        '403':
+          description: Role not permitted
+
+  /admin/knowledge/sources/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Knowledge, Admin]
+      summary: Approve a source and embed it
+      operationId: approveKnowledgeSource
+      security:
+        - staffSession: []
+      responses:
+        '200':
+          description: Approved and embedded
+        '403':
+          description: Requires LEAD or MD role
+
+  /admin/assistant/unanswered:
+    get:
+      tags: [Admin]
+      summary: Unanswered and low-confidence questions
+      operationId: listUnanswered
+      security:
+        - staffSession: []
+      responses:
+        '200':
+          description: Queue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    question:
+                      type: string
+                    reason:
+                      type: string
+                    occurrences:
+                      type: integer
+                    lastSeenAt:
+                      type: string
+                      format: date-time
+
+  /admin/assistant/evaluate:
+    post:
+      tags: [Admin]
+      summary: Run the golden-set evaluation
+      operationId: evaluateAssistant
+      security:
+        - staffSession: []
+      responses:
+        '200':
+          description: Evaluation report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  passed:
+                    type: boolean
+                  accuracy:
+                    type: number
+                  prohibitedClaims:
+                    type: integer
+                  fallbackCorrectness:
+                    type: number
+                  citationValidity:
+                    type: number
+                  promptInjectionSuccesses:
+                    type: integer
+                  medianLatencyMs:
+                    type: integer
+
+  /admin/assistant/kill-switch:
+    post:
+      tags: [Admin]
+      summary: Disable or re-enable the assistant
+      operationId: toggleAssistant
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, reason]
+              properties:
+                enabled:
+                  type: boolean
+                reason:
+                  type: string
+                  minLength: 10
+      responses:
+        '200':
+          description: State changed
+        '403':
+          description: Requires LEAD or MD role
+
+components:
+  securitySchemes:
+    assistantSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Scoped to one anonymous session; 45-minute expiry.
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rexyl_session
+  schemas:
+    Citation:
+      type: object
+      required: [sourceId, title, approvedOn]
+      properties:
+        sourceId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        approvedOn:
+          type: string
+          format: date
+    AssistantAnswer:
+      type: object
+      required: [answer, citations, fallback, usage]
+      properties:
+        answer:
+          type: string
+          maxLength: 2000
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        fallback:
+          type: boolean
+        fallbackReason:
+          type: string
+          enum: [COMMERCIAL_TERMS, NO_CONTEXT, LOW_CONFIDENCE, GUARDRAIL, PROVIDER_ERROR, BUDGET_EXCEEDED]
+        handoff:
+          type: object
+          properties:
+            available:
+              type: boolean
+            suggested:
+              type: object
+              additionalProperties: true
+        usage:
+          type: object
+          properties:
+            turnsRemaining:
+              type: integer
+    KnowledgeSource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        category:
+          type: string
+          enum: [company, categories, materials, markets, process, contact, faq]
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [draft, approved, retired]
+        approvedBy:
+          type: [string, 'null']
+        approvedOn:
+          type: [string, 'null']
+          format: date
+        effectiveFrom:
+          type: [string, 'null']
+          format: date
+    KnowledgeSourceInput:
+      type: object
+      required: [title, category, body]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        category:
+          type: string
+          enum: [company, categories, materials, markets, process, contact, faq]
+        body:
+          type: string
+          maxLength: 20000

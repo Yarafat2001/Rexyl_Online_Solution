@@ -1,0 +1,988 @@
+openapi: 3.1.0
+info:
+  title: Rexyl Sourcing Desk API
+  version: 1.0.0
+  description: |
+    Buyer intake and sourcing coordination API.
+
+    Conventions:
+    - JSON only; errors use `application/problem+json`.
+    - Buyer routes authenticate with a scoped draft token, not an account.
+    - `POST /briefs/{id}/submit` requires `Idempotency-Key` and `If-Match`.
+    - Admin routes require a staff session with MFA and a role.
+    - The API never returns price, MOQ, lead time, capacity or certification commitments.
+servers:
+  - url: https://rexyl.net/api/v1
+    description: Production
+  - url: https://staging.rexyl.net/api/v1
+    description: Staging
+tags:
+  - name: Buyer
+  - name: Admin
+  - name: System
+security:
+  - draftToken: []
+
+paths:
+  /briefs:
+    post:
+      tags: [Buyer]
+      summary: Create a draft brief
+      operationId: createBrief
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, turnstileToken]
+              properties:
+                source:
+                  type: string
+                  enum: [homepage_cta, capability_finder, materials, footer, direct]
+                locale:
+                  type: string
+                  default: en
+                category:
+                  $ref: '#/components/schemas/Category'
+                turnstileToken:
+                  type: string
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefCreated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /briefs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    get:
+      tags: [Buyer]
+      summary: Read a draft or submitted brief (buyer view)
+      operationId: getBrief
+      responses:
+        '200':
+          description: Brief
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brief'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Buyer]
+      summary: Autosave draft
+      operationId: updateBrief
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefUpdate'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefSaveResult'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /briefs/{id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+      - $ref: '#/components/parameters/IfMatch'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      tags: [Buyer]
+      summary: Submit the brief
+      description: |
+        Persists the brief, writes version 1, records the stage event and queues the
+        acknowledgment. Repeating the request with the same Idempotency-Key returns the
+        original response and creates nothing new.
+      operationId: submitBrief
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitRequest'
+      responses:
+        '202':
+          description: Accepted and persisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitResult'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /briefs/{id}/attachments/presign:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Buyer]
+      summary: Get a presigned upload URL
+      operationId: presignAttachment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, mime, sizeBytes]
+              properties:
+                filename:
+                  type: string
+                  maxLength: 200
+                mime:
+                  type: string
+                  enum:
+                    - application/pdf
+                    - image/png
+                    - image/jpeg
+                    - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+                    - application/zip
+                sizeBytes:
+                  type: integer
+                  maximum: 15728640
+      responses:
+        '200':
+          description: Upload target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignResult'
+        '413':
+          description: File too large
+
+  /briefs/{id}/attachments/complete:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Buyer]
+      summary: Confirm an upload and queue the scan
+      operationId: completeAttachment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storageKey, filename, mime, sizeBytes]
+              properties:
+                storageKey:
+                  type: string
+                filename:
+                  type: string
+                mime:
+                  type: string
+                sizeBytes:
+                  type: integer
+      responses:
+        '201':
+          description: Attachment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attachment'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /briefs/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Buyer]
+      summary: Reply to a missing-information request
+      operationId: postBuyerMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  minLength: 2
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Message recorded
+        '409':
+          description: Brief is not in a replyable stage
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /briefs/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Buyer]
+      summary: Withdraw the brief before commitment
+      operationId: withdrawBrief
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stage:
+                    type: string
+                    const: WITHDRAWN
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /status/{token}:
+    get:
+      tags: [Buyer]
+      summary: Read-only brief status for the buyer
+      operationId: getStatus
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /capability-match:
+    post:
+      tags: [Buyer]
+      summary: Deterministic capability recommendation
+      description: |
+        Returns supported categories and a short rationale. It does not quote price,
+        MOQ, lead time or capacity, and it does not collect contact details.
+      operationId: capabilityMatch
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turnstileToken]
+              properties:
+                description:
+                  type: string
+                  maxLength: 1000
+                category:
+                  $ref: '#/components/schemas/Category'
+                quantityBand:
+                  $ref: '#/components/schemas/QuantityBand'
+                destinationCountry:
+                  type: string
+                  pattern: '^[A-Z]{2}$'
+                turnstileToken:
+                  type: string
+      responses:
+        '200':
+          description: Recommendation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories, rationale]
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Category'
+                  rationale:
+                    type: string
+                    maxLength: 300
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /admin/briefs:
+    get:
+      tags: [Admin]
+      summary: List briefs for the desk
+      operationId: listAdminBriefs
+      security:
+        - staffSession: []
+      parameters:
+        - name: stage
+          in: query
+          schema:
+            type: string
+        - name: owner
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sla
+          in: query
+          schema:
+            type: string
+            enum: [ok, at_risk, breached]
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: Page of briefs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BriefSummary'
+                  nextCursor:
+                    type: [string, 'null']
+
+  /admin/briefs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    get:
+      tags: [Admin]
+      summary: Brief detail with versions, events, files and messages
+      operationId: getAdminBrief
+      security:
+        - staffSession: []
+      responses:
+        '200':
+          description: Detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/briefs/{id}/transition:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Admin]
+      summary: Advance or close a brief
+      operationId: transitionBrief
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionRequest'
+      responses:
+        '200':
+          description: Transitioned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stage:
+                    type: string
+                  eventId:
+                    type: string
+                    format: uuid
+                  notificationsQueued:
+                    type: array
+                    items:
+                      type: string
+        '403':
+          description: Role not permitted
+        '422':
+          description: Transition guard failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /admin/briefs/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Admin]
+      summary: Assign or reassign the owner
+      operationId: assignBrief
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerId, reason]
+              properties:
+                ownerId:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  minLength: 10
+      responses:
+        '200':
+          description: Assigned
+
+  /admin/briefs/{id}/request-info:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Admin]
+      summary: Request specific missing information
+      operationId: requestInfo
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questions]
+              properties:
+                questions:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 300
+      responses:
+        '200':
+          description: Brief moved to NEEDS_INFO
+
+  /admin/briefs/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/BriefId'
+    post:
+      tags: [Admin]
+      summary: Send a templated or edited reply
+      operationId: sendStaffMessage
+      security:
+        - staffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateKey]
+              properties:
+                templateKey:
+                  type: string
+                  enum: [T1, T2, T3, T4]
+                overrides:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        '201':
+          description: Queued for delivery
+        '403':
+          description: Approval required for edited replies
+
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness and dependency readiness
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok, degraded]
+                  checks:
+                    type: object
+                    additionalProperties:
+                      type: string
+        '503':
+          description: Dependency unavailable
+
+components:
+  securitySchemes:
+    draftToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HMAC-signed, scoped to one brief; 30-day expiry.
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rexyl_session
+      description: Staff session with MFA; 8h idle, 12h absolute.
+
+  parameters:
+    BriefId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Current brief version as a quoted ETag, e.g. `"4"`.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    NotFound:
+      description: Not found, or the token does not scope to this resource
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationError:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    VersionConflict:
+      description: Optimistic concurrency conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: Dependency unavailable; safe to retry
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    Category:
+      type: string
+      enum: [knits, woven, denim, sweaters, workwear, other]
+    QuantityBand:
+      type: string
+      enum: [under_1000, 1000_5000, 5000_20000, 20000_plus, not_sure]
+    TimelineBand:
+      type: string
+      enum: [within_3_months, 3_6_months, 6_plus_months, flexible]
+    MaterialsNeed:
+      type: string
+      enum: [imported_fabrics, imported_raw_materials, both, not_sure]
+    TechPackStatus:
+      type: string
+      enum: [yes_tech_pack, reference_only, not_yet]
+
+    Contact:
+      type: object
+      required: [fullName, email, companyName, countryCode, buyerType]
+      properties:
+        fullName:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        companyName:
+          type: string
+          maxLength: 160
+        countryCode:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        buyerType:
+          type: string
+          enum:
+            - apparel_brand
+            - fashion_retailer
+            - importer
+            - wholesaler
+            - sourcing_company
+            - promotional_buyer
+            - other
+        primaryMarket:
+          type: string
+          maxLength: 80
+        roleTitle:
+          type: string
+          maxLength: 120
+
+    Requirements:
+      type: object
+      properties:
+        category:
+          $ref: '#/components/schemas/Category'
+        description:
+          type: string
+          minLength: 20
+          maxLength: 4000
+        materialsNeed:
+          $ref: '#/components/schemas/MaterialsNeed'
+        quantityBand:
+          $ref: '#/components/schemas/QuantityBand'
+        quantityEstimate:
+          type: integer
+          minimum: 1
+        timelineBand:
+          $ref: '#/components/schemas/TimelineBand'
+        techPackStatus:
+          $ref: '#/components/schemas/TechPackStatus'
+        destinationCountry:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        complianceStandards:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            maxLength: 80
+        notes:
+          type: string
+          maxLength: 4000
+
+    BriefUpdate:
+      type: object
+      properties:
+        contact:
+          $ref: '#/components/schemas/Contact'
+        requirements:
+          $ref: '#/components/schemas/Requirements'
+
+    SubmitRequest:
+      type: object
+      required: [consent, turnstileToken]
+      properties:
+        consent:
+          type: object
+          required: [type, textVersion, granted]
+          properties:
+            type:
+              type: string
+              enum: [privacy, marketing]
+            textVersion:
+              type: string
+            granted:
+              type: boolean
+              const: true
+        turnstileToken:
+          type: string
+
+    BriefCreated:
+      type: object
+      required: [id, reference, draftToken, version, stage, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+          example: RX-2026-000123
+        draftToken:
+          type: string
+        version:
+          type: integer
+        stage:
+          type: string
+          const: DRAFT
+        expiresAt:
+          type: string
+          format: date-time
+
+    BriefSaveResult:
+      type: object
+      required: [version, completenessScore, missing]
+      properties:
+        version:
+          type: integer
+        completenessScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        missing:
+          type: array
+          items:
+            type: string
+
+    SubmitResult:
+      type: object
+      required: [reference, stage, slaDueAt, statusUrl]
+      properties:
+        reference:
+          type: string
+        stage:
+          type: string
+          const: SUBMITTED
+        owner:
+          type: object
+          properties:
+            name:
+              type: string
+            role:
+              type: string
+        slaDueAt:
+          type: string
+          format: date-time
+        statusUrl:
+          type: string
+          format: uri
+
+    Brief:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        stage:
+          type: string
+        version:
+          type: integer
+        contact:
+          $ref: '#/components/schemas/Contact'
+        requirements:
+          $ref: '#/components/schemas/Requirements'
+        completenessScore:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: [string, 'null']
+          format: date-time
+
+    BriefSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        companyName:
+          type: string
+        countryCode:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        stage:
+          type: string
+        completenessScore:
+          type: integer
+        ownerName:
+          type: [string, 'null']
+        slaDueAt:
+          type: [string, 'null']
+          format: date-time
+        slaState:
+          type: string
+          enum: [ok, at_risk, breached]
+
+    BriefDetail:
+      allOf:
+        - $ref: '#/components/schemas/Brief'
+        - type: object
+          properties:
+            versions:
+              type: array
+              items:
+                type: object
+                properties:
+                  version:
+                    type: integer
+                  createdAt:
+                    type: string
+                    format: date-time
+                  createdByType:
+                    type: string
+            attachments:
+              type: array
+              items:
+                $ref: '#/components/schemas/Attachment'
+            events:
+              type: array
+              items:
+                type: object
+                properties:
+                  from:
+                    type: string
+                  to:
+                    type: string
+                  actorType:
+                    type: string
+                  reason:
+                    type: [string, 'null']
+                  createdAt:
+                    type: string
+                    format: date-time
+            messages:
+              type: array
+              items:
+                type: object
+                properties:
+                  direction:
+                    type: string
+                  body:
+                    type: string
+                  sentAt:
+                    type: [string, 'null']
+                    format: date-time
+
+    Attachment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        mime:
+          type: string
+        sizeBytes:
+          type: integer
+        scanStatus:
+          type: string
+          enum: [PENDING, CLEAN, INFECTED, FAILED]
+
+    PresignResult:
+      type: object
+      required: [uploadUrl, storageKey, expiresAt]
+      properties:
+        uploadUrl:
+          type: string
+          format: uri
+        storageKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    BriefStatus:
+      type: object
+      required: [reference, stage, stageExplanation]
+      properties:
+        reference:
+          type: string
+        stage:
+          type: string
+        stageExplanation:
+          type: string
+        ownerName:
+          type: [string, 'null']
+        responseDueAt:
+          type: [string, 'null']
+          format: date-time
+        openQuestions:
+          type: array
+          items:
+            type: string
+
+    TransitionRequest:
+      type: object
+      required: [to, reason]
+      properties:
+        to:
+          type: string
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 1000
+        decision:
+          type: string
+          enum: [PROCEED, NEEDS_INFO, DECLINE]
+        declineReason:
+          type: string
+          enum: [capability, quantity, market, timing, compliance, commercial, other]
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+              message:
+                type: string

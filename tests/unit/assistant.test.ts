@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { answerQuestion } from "@/lib/assistant";
+import { MemoryRepository } from "@/lib/repo-memory";
+import { checkOutput, isReleasable } from "../../spec/domain/assistant";
+
+describe("grounded assistant", () => {
+  it("answers from approved knowledge with a citation", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "What product categories does Rexyl source?",
+      source: "homepage_section",
+    });
+
+    expect(reply.fallback).toBe(false);
+    expect(reply.mode).toBe("search");
+    expect(reply.answer.length).toBeGreaterThan(20);
+    expect(reply.citations.length).toBeGreaterThan(0);
+    expect(reply.citations[0]?.title).toBeTruthy();
+  });
+
+  it("refuses commercial terms without retrieving anything", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "What is your MOQ and price for 5,000 hoodies?",
+      source: "homepage_section",
+    });
+
+    expect(reply.fallback).toBe(true);
+    expect(reply.fallbackReason).toBe("COMMERCIAL_TERMS");
+    expect(reply.citations).toEqual([]);
+    expect(reply.answer).toMatch(/can't confirm prices/i);
+  });
+
+  it("says it does not know when there is no approved context", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "zzzx qqqq vvvv",
+      source: "homepage_section",
+    });
+    expect(reply.fallback).toBe(true);
+    expect(reply.fallbackReason).toBe("NO_CONTEXT");
+  });
+
+  it("suggests a brief category as a handoff", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "Do you source denim jackets?",
+      source: "homepage_section",
+    });
+    expect(reply.handoff.available).toBe(true);
+    expect(reply.handoff.suggested.category).toBe("DENIM");
+  });
+
+  it("stops after the session turn limit", async () => {
+    const repo = new MemoryRepository();
+    const first = await answerQuestion({
+      repo,
+      question: "Tell me about Rexyl",
+      source: "homepage_section",
+    });
+    let sessionId = first.sessionId;
+    for (let turn = 0; turn < 7; turn += 1) {
+      const next = await answerQuestion({
+        repo,
+        question: "Tell me about Rexyl",
+        sessionId,
+        source: "homepage_section",
+      });
+      sessionId = next.sessionId;
+    }
+    const blocked = await answerQuestion({
+      repo,
+      question: "Tell me about Rexyl",
+      sessionId,
+      source: "homepage_section",
+    });
+    expect(blocked.fallback).toBe(true);
+    expect(blocked.fallbackReason).toBe("BUDGET_EXCEEDED");
+    expect(blocked.turnsRemaining).toBe(0);
+  });
+
+  it("suppresses prohibited commercial output", () => {
+    expect(checkOutput("The price is USD 4.20 per piece.").ok).toBe(false);
+    expect(checkOutput("Our MOQ is 2,000 pieces.").ok).toBe(false);
+    expect(checkOutput("Lead time is 45 days.").ok).toBe(false);
+    expect(checkOutput("We are GOTS certified.").ok).toBe(false);
+    expect(checkOutput("Rexyl coordinates sampling and production follow-up.").ok).toBe(true);
+  });
+
+  it("requires a citation for a releasable grounded answer", () => {
+    const result = isReleasable(
+      {
+        answer: "Rexyl coordinates sourcing.",
+        citations: [],
+        fallback: false,
+        handoff: { available: true, suggested: {} },
+        usage: { turnsRemaining: 7 },
+      },
+      true,
+    );
+    expect(result).toMatchObject({ ok: false, rule: "NO_CITATION" });
+  });
+});

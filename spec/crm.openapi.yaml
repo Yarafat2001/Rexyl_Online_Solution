@@ -1,0 +1,985 @@
+openapi: 3.1.0
+info:
+  title: Rexyl Desk CRM API
+  version: 1.0.0
+  description: |
+    Internal CRM surface for the Rexyl admin desk (docs/10, docs/11).
+
+    Conventions
+    - All routes are staff-only: session cookie + MFA + role permission.
+    - Errors use `application/problem+json`.
+    - `commercial_stage` is read-only everywhere. It is derived from the brief
+      state machine; attempts to set it are ignored.
+    - `estimated_value` is internal forecast data and is omitted for roles
+      without the `value.read` permission.
+    - Deletes are soft; merges are explicit and audited.
+servers:
+  - url: https://rexyl.net/api/v1
+tags:
+  - name: Companies
+  - name: Contacts
+  - name: Activities
+  - name: Tasks
+  - name: Campaigns
+  - name: Pipeline
+  - name: Views
+  - name: Reports
+  - name: Notifications
+  - name: Audit
+  - name: Privacy
+security:
+  - staffSession: []
+paths:
+  /admin/companies:
+    get:
+      tags: [Companies]
+      summary: List accounts
+      operationId: listCompanies
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: q
+          in: query
+          description: Trigram search on name or domain
+          schema: { type: string, maxLength: 120 }
+        - name: country
+          in: query
+          schema: { type: string, pattern: '^[A-Z]{2}$' }
+        - name: ownerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: hasOpenBriefs
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Company' }
+                  total: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Companies]
+      summary: Create an account
+      operationId: createCompany
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '409':
+          description: Domain already exists (returns the existing id)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/companies/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Companies]
+      summary: Account 360
+      operationId: getCompany
+      responses:
+        '200':
+          description: Account with aggregates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Companies]
+      summary: Update an account
+      operationId: updateCompany
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyPatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/companies/{id}/merge:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Companies]
+      summary: Merge another account into this one
+      operationId: mergeCompany
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergeRequest' }
+      responses:
+        '200':
+          description: Merge applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MergeResult' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/contacts:
+    get:
+      tags: [Contacts]
+      summary: List people
+      operationId: listContacts
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: companyId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Contacts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Contact' }
+                  total: { type: integer }
+    post:
+      tags: [Contacts]
+      summary: Create a contact
+      operationId: createContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '409':
+          description: Contact already exists for this company
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/contacts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Contacts]
+      summary: Contact detail
+      operationId: getContact
+      responses:
+        '200':
+          description: Contact with company, briefs and activity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Contacts]
+      summary: Update a contact
+      operationId: updateContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactPatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/contacts/{id}/merge:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Contacts]
+      summary: Merge another contact into this one
+      operationId: mergeContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergeRequest' }
+      responses:
+        '200':
+          description: Merge applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MergeResult' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/contacts/duplicates:
+    get:
+      tags: [Contacts]
+      summary: Cross-account duplicate review
+      operationId: listContactDuplicates
+      responses:
+        '200':
+          description: Duplicate groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [email, occurrences, contactIds]
+                  properties:
+                    email: { type: string, format: email }
+                    occurrences: { type: integer }
+                    contactIds:
+                      type: array
+                      items: { type: string, format: uuid }
+                    companyIds:
+                      type: array
+                      items: { type: string, format: uuid }
+
+  /admin/briefs/{id}/activities:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Activities]
+      summary: Log an interaction on a brief
+      operationId: logActivity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityInput' }
+      responses:
+        '201':
+          description: Logged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Activity' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks
+      operationId: listTasks
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: assigneeId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, IN_PROGRESS, DONE, CANCELLED]
+        - name: dueBefore
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Task' }
+                  total: { type: integer }
+    post:
+      tags: [Tasks]
+      summary: Create a task
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/tasks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Tasks]
+      summary: Update a task (status, assignee, due date)
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/campaigns:
+    get:
+      tags: [Campaigns]
+      summary: List campaigns
+      operationId: listCampaigns
+      responses:
+        '200':
+          description: Campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Campaign' }
+    post:
+      tags: [Campaigns]
+      summary: Create a campaign
+      operationId: createCampaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /admin/pipeline:
+    get:
+      tags: [Pipeline]
+      summary: Pipeline board and weighted forecast
+      operationId: getPipeline
+      responses:
+        '200':
+          description: Stages with counts and values
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PipelineStageSummary' }
+
+  /admin/reports/funnel:
+    get:
+      tags: [Reports]
+      summary: Stage conversion and time in stage
+      operationId: getFunnelReport
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Funnel
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FunnelReport' }
+
+  /admin/reports/sla:
+    get:
+      tags: [Reports]
+      summary: SLA compliance
+      operationId: getSlaReport
+      responses:
+        '200':
+          description: SLA summary and breaches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlaReport' }
+
+  /admin/reports/sources:
+    get:
+      tags: [Reports]
+      summary: Qualified briefs and cost by campaign channel
+      operationId: getSourceReport
+      responses:
+        '200':
+          description: Source ROI
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SourceReportRow' }
+
+  /admin/views:
+    get:
+      tags: [Views]
+      summary: List saved views (own plus shared)
+      operationId: listSavedViews
+      responses:
+        '200':
+          description: Views
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SavedView' }
+    post:
+      tags: [Views]
+      summary: Create a saved view
+      operationId: createSavedView
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedViewInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedView' }
+
+  /admin/views/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Views]
+      summary: Delete a saved view
+      operationId: deleteSavedView
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/notifications:
+    get:
+      tags: [Notifications]
+      summary: Unread notifications for the current user
+      operationId: listNotifications
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+
+  /admin/notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      operationId: readNotification
+      responses:
+        '204': { description: Marked }
+
+  /admin/audit:
+    get:
+      tags: [Audit]
+      summary: Read audit entries
+      operationId: listAudit
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: entityType
+          in: query
+          schema: { $ref: '#/components/schemas/RecordType' }
+        - name: entityId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Audit entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/erasure-requests:
+    get:
+      tags: [Privacy]
+      summary: List erasure requests
+      operationId: listErasureRequests
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ErasureRequest' }
+    post:
+      tags: [Privacy]
+      summary: Record an erasure request
+      operationId: createErasureRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subjectEmail]
+              properties:
+                subjectEmail: { type: string, format: email }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErasureRequest' }
+
+components:
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rexyl_session
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+  responses:
+    Forbidden:
+      description: Role or permission denied
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Validation:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    RecordType:
+      type: string
+      enum: [COMPANY, CONTACT, BRIEF, ACTIVITY, TASK, CAMPAIGN, KB_SOURCE]
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        requestId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              message: { type: string }
+    CompanyInput:
+      type: object
+      required: [name, countryCode]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 200 }
+        legalName: { type: [string, 'null'] }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        website: { type: [string, 'null'], format: uri }
+        domain: { type: [string, 'null'], maxLength: 253 }
+        industry: { type: [string, 'null'] }
+        sizeBand:
+          type: [string, 'null']
+          enum: ['1-10', '11-50', '51-200', '201-1000', '1000+', null]
+        ownerId: { type: [string, 'null'], format: uuid }
+        tags:
+          type: array
+          items: { type: string }
+        attributes:
+          type: object
+          additionalProperties: true
+    Company:
+      allOf:
+        - $ref: '#/components/schemas/CompanyInput'
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    CompanyDetail:
+      allOf:
+        - $ref: '#/components/schemas/Company'
+        - type: object
+          properties:
+            contactCount: { type: integer }
+            briefCount: { type: integer }
+            qualifiedCount: { type: integer }
+            openPipelineValue: { type: [number, 'null'] }
+            lastActivityAt: { type: [string, 'null'], format: date-time }
+            contacts:
+              type: array
+              items: { $ref: '#/components/schemas/Contact' }
+            openBriefs:
+              type: array
+              items: { $ref: '#/components/schemas/BriefSummary' }
+    ContactInput:
+      type: object
+      required: [fullName, email]
+      properties:
+        companyId: { type: [string, 'null'], format: uuid }
+        fullName: { type: string, minLength: 2, maxLength: 200 }
+        email: { type: string, format: email }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        roleTitle: { type: [string, 'null'], maxLength: 120 }
+        preferredLanguage: { type: [string, 'null'], pattern: '^[a-z]{2}$' }
+        timezone: { type: [string, 'null'], maxLength: 64 }
+        isPrimary: { type: boolean, default: false }
+        tags:
+          type: array
+          items: { type: string }
+        attributes:
+          type: object
+          additionalProperties: true
+    Contact:
+      allOf:
+        - $ref: '#/components/schemas/ContactInput'
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            emailVerifiedAt: { type: [string, 'null'], format: date-time }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    ContactDetail:
+      allOf:
+        - $ref: '#/components/schemas/Contact'
+        - type: object
+          properties:
+            company: { $ref: '#/components/schemas/Company' }
+            briefs:
+              type: array
+              items: { $ref: '#/components/schemas/BriefSummary' }
+            lastActivityAt: { type: [string, 'null'], format: date-time }
+    BriefSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        stage: { type: string }
+        commercialStage: { type: string }
+        ownerId: { type: [string, 'null'], format: uuid }
+        slaDueAt: { type: [string, 'null'], format: date-time }
+        nextActionAt: { type: [string, 'null'], format: date-time }
+    CompanyPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 200 }
+        legalName: { type: [string, 'null'] }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        website: { type: [string, 'null'], format: uri }
+        domain: { type: [string, 'null'], maxLength: 253 }
+        industry: { type: [string, 'null'] }
+        sizeBand:
+          type: [string, 'null']
+          enum: ['1-10', '11-50', '51-200', '201-1000', '1000+', null]
+        ownerId: { type: [string, 'null'], format: uuid }
+        tags:
+          type: array
+          items: { type: string }
+        attributes:
+          type: object
+          additionalProperties: true
+    ContactPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        companyId: { type: [string, 'null'], format: uuid }
+        fullName: { type: string, minLength: 2, maxLength: 200 }
+        email: { type: string, format: email }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        roleTitle: { type: [string, 'null'], maxLength: 120 }
+        preferredLanguage: { type: [string, 'null'], pattern: '^[a-z]{2}$' }
+        timezone: { type: [string, 'null'], maxLength: 64 }
+        isPrimary: { type: boolean }
+        tags:
+          type: array
+          items: { type: string }
+        attributes:
+          type: object
+          additionalProperties: true
+    MergeRequest:
+      type: object
+      required: [mergedId, fieldDecisions]
+      properties:
+        mergedId: { type: string, format: uuid }
+        fieldDecisions:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [KEEP_SURVIVOR, KEEP_MERGED]
+    MergeResult:
+      type: object
+      required: [survivorId, mergedId, repointed]
+      properties:
+        survivorId: { type: string, format: uuid }
+        mergedId: { type: string, format: uuid }
+        repointed:
+          type: object
+          additionalProperties: { type: integer }
+    ActivityInput:
+      type: object
+      required: [type, occurredAt]
+      properties:
+        type:
+          type: string
+          enum: [CALL, EMAIL, MEETING, NOTE, WHATSAPP, LINKEDIN, SAMPLE]
+        direction:
+          type: string
+          enum: [INBOUND, OUTBOUND, INTERNAL]
+          default: INTERNAL
+        visibility:
+          type: string
+          enum: [TEAM, PRIVATE]
+          default: TEAM
+        subject: { type: [string, 'null'], maxLength: 200 }
+        body: { type: [string, 'null'], maxLength: 20000 }
+        occurredAt: { type: string, format: date-time }
+        durationMinutes: { type: [integer, 'null'], minimum: 0, maximum: 1440 }
+        companyId: { type: [string, 'null'], format: uuid }
+        contactId: { type: [string, 'null'], format: uuid }
+    Activity:
+      allOf:
+        - $ref: '#/components/schemas/ActivityInput'
+        - type: object
+          required: [id, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            briefId: { type: [string, 'null'], format: uuid }
+            ownerId: { type: [string, 'null'], format: uuid }
+            createdAt: { type: string, format: date-time }
+    TaskInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        priority:
+          type: string
+          enum: [LOW, NORMAL, HIGH, URGENT]
+          default: NORMAL
+        briefId: { type: [string, 'null'], format: uuid }
+        companyId: { type: [string, 'null'], format: uuid }
+        contactId: { type: [string, 'null'], format: uuid }
+        assigneeId: { type: [string, 'null'], format: uuid }
+        dueAt: { type: [string, 'null'], format: date-time }
+        reminderAt: { type: [string, 'null'], format: date-time }
+    TaskUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [OPEN, IN_PROGRESS, DONE, CANCELLED]
+        assigneeId: { type: [string, 'null'], format: uuid }
+        dueAt: { type: [string, 'null'], format: date-time }
+        priority:
+          type: string
+          enum: [LOW, NORMAL, HIGH, URGENT]
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/TaskInput'
+        - type: object
+          required: [id, status, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [OPEN, IN_PROGRESS, DONE, CANCELLED] }
+            completedAt: { type: [string, 'null'], format: date-time }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    CampaignInput:
+      type: object
+      required: [name, channel]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 160 }
+        channel:
+          type: string
+          enum: [LINKEDIN, EMAIL, REFERRAL, ORGANIC_SEARCH, PAID_SEARCH, EVENT, OUTBOUND, OTHER]
+        status:
+          type: string
+          enum: [PLANNED, ACTIVE, PAUSED, COMPLETED]
+        utmSource: { type: [string, 'null'] }
+        utmMedium: { type: [string, 'null'] }
+        utmCampaign: { type: [string, 'null'] }
+        audience: { type: [string, 'null'] }
+        ownerId: { type: [string, 'null'], format: uuid }
+        budgetAmount: { type: [number, 'null'], minimum: 0 }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$' }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+    Campaign:
+      allOf:
+        - $ref: '#/components/schemas/CampaignInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+    PipelineStageSummary:
+      type: object
+      required: [code, label, probability, briefCount, totalValue, weightedValue]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        sortOrder: { type: integer }
+        probability: { type: integer }
+        isWon: { type: boolean }
+        isLost: { type: boolean }
+        briefCount: { type: integer }
+        totalValue: { type: number }
+        weightedValue: { type: number }
+    FunnelReport:
+      type: object
+      required: [stages]
+      properties:
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, entered, medianHoursInStage]
+            properties:
+              stage: { type: string }
+              entered: { type: integer }
+              convertedToNext: { type: [integer, 'null'] }
+              medianHoursInStage: { type: [number, 'null'] }
+    SlaReport:
+      type: object
+      required: [required, met, breached]
+      properties:
+        required: { type: integer }
+        met: { type: integer }
+        breached: { type: integer }
+        compliancePct: { type: number }
+        byOwner:
+          type: array
+          items:
+            type: object
+            properties:
+              ownerId: { type: string, format: uuid }
+              required: { type: integer }
+              met: { type: integer }
+    SourceReportRow:
+      type: object
+      required: [channel, briefs, qualified]
+      properties:
+        channel: { type: string }
+        campaignId: { type: [string, 'null'], format: uuid }
+        briefs: { type: integer }
+        qualified: { type: integer }
+        qualifiedRatePct: { type: number }
+        spend: { type: [number, 'null'] }
+        costPerQualified: { type: [number, 'null'] }
+    SavedViewInput:
+      type: object
+      required: [name, entity]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        entity:
+          type: string
+          enum: [BRIEF, COMPANY, CONTACT, TASK]
+        filters: { type: object, additionalProperties: true }
+        sort:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              direction: { type: string, enum: [asc, desc] }
+        columns:
+          type: array
+          items: { type: string }
+        isShared: { type: boolean, default: false }
+    SavedView:
+      allOf:
+        - $ref: '#/components/schemas/SavedViewInput'
+        - type: object
+          required: [id, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+    Notification:
+      type: object
+      required: [id, type, title, createdAt, read]
+      properties:
+        id: { type: string, format: uuid }
+        type:
+          type: string
+          enum: [BRIEF_NEW, BRIEF_ASSIGNED, BRIEF_NEEDS_INFO, BRIEF_REPLIED, SLA_AT_RISK, SLA_BREACHED, TASK_DUE, MENTION, SYSTEM]
+        title: { type: string }
+        body: { type: [string, 'null'] }
+        entityType: { $ref: '#/components/schemas/RecordType' }
+        entityId: { type: [string, 'null'], format: uuid }
+        actionUrl: { type: [string, 'null'] }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AuditEntry:
+      type: object
+      required: [id, actorType, action, entityType, createdAt]
+      properties:
+        id: { type: integer }
+        actorType: { type: string, enum: [BUYER, STAFF, SYSTEM] }
+        actorId: { type: [string, 'null'], format: uuid }
+        action: { type: string }
+        entityType: { $ref: '#/components/schemas/RecordType' }
+        entityId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    ErasureRequest:
+      type: object
+      required: [id, subjectEmail, status, requestedAt, dueAt]
+      properties:
+        id: { type: string, format: uuid }
+        subjectEmail: { type: string, format: email }
+        contactId: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [RECEIVED, IN_PROGRESS, COMPLETED, REJECTED] }
+        requestedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }

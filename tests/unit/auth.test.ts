@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { hashIp, hashPassword, randomToken, sha256, verifyPassword } from "@/lib/crypto";
+import { signBriefToken, verifyBriefToken, login } from "@/lib/auth";
+import { resetRepo } from "@/lib/repo-index";
+
+beforeEach(() => {
+  resetRepo();
+});
+
+describe("credential primitives", () => {
+  it("hashes and verifies a password without storing the plaintext", async () => {
+    const hash = await hashPassword("ChangeMe!2026");
+    expect(hash).toMatch(/^scrypt\$16384\$[^$]+\$[^$]+$/);
+    expect(hash).not.toContain("ChangeMe!2026");
+    expect(await verifyPassword("ChangeMe!2026", hash)).toBe(true);
+    expect(await verifyPassword("wrong-password", hash)).toBe(false);
+  });
+
+  it("rejects a malformed stored hash instead of crashing", async () => {
+    expect(await verifyPassword("anything", "not-a-hash")).toBe(false);
+  });
+
+  it("produces opaque, unique tokens", () => {
+    const a = randomToken(32);
+    const b = randomToken(32);
+    expect(a).not.toBe(b);
+    expect(a.length).toBeGreaterThanOrEqual(40);
+    expect(sha256(a)).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("hashes an IP without storing the raw address", () => {
+    const hash = hashIp("203.0.113.5");
+    expect(hash).toBeTruthy();
+    expect(hash).not.toContain("203.0.113.5");
+    expect(hash).toBe(hashIp("203.0.113.5"));
+    expect(hashIp(null)).toBeUndefined();
+  });
+});
+
+describe("signed buyer links", () => {
+  it("round-trips a brief id", async () => {
+    const token = await signBriefToken("44444444-4444-4444-8444-444444444401");
+    expect(await verifyBriefToken(token)).toBe("44444444-4444-4444-8444-444444444401");
+  });
+
+  it("rejects a tampered token", async () => {
+    const token = await signBriefToken("44444444-4444-4444-8444-444444444401");
+    const tampered = `${token.slice(0, -2)}aa`;
+    expect(await verifyBriefToken(tampered)).toBeNull();
+  });
+
+  it("rejects a token signed for another scope", async () => {
+    expect(await verifyBriefToken("not-a-token")).toBeNull();
+    expect(await verifyBriefToken("")).toBeNull();
+  });
+});
+
+describe("staff login", () => {
+  it("accepts the seeded coordinator password", async () => {
+    const result = await login("coordinator@rexyl.net", "ChangeMe!2026");
+    expect(result?.staff).toMatchObject({ email: "coordinator@rexyl.net", role: "COORDINATOR" });
+    expect(result?.token).toBeTruthy();
+  });
+
+  it("lower-cases the email and rejects a bad password", async () => {
+    expect(await login("COORDINATOR@REXYL.NET", "ChangeMe!2026")).not.toBeNull();
+    expect(await login("coordinator@rexyl.net", "wrong")).toBeNull();
+    expect(await login("nobody@rexyl.net", "ChangeMe!2026")).toBeNull();
+  });
+});

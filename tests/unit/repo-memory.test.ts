@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRepository } from "@/lib/repo-memory";
+import type { NewBriefInput } from "@/lib/repo";
+
+const payload: NewBriefInput = {
+  company: { name: "Test Buyer AB", website: "test-buyer.example", countryCode: "SE" },
+  contact: { fullName: "Test Buyer", email: "buyer@test-buyer.example", roleTitle: "Sourcing Manager" },
+  requirements: {
+    category: "KNITS",
+    quantityBand: "1000_5000",
+    destinationCountry: "SE",
+    timeline: "STANDARD",
+    fabricSourcing: "REXYL",
+    techPackReady: true,
+    sampleRequired: true,
+    notes: "A complete test requirement used to exercise the repository contract.",
+  },
+  source: "Test",
+};
+
+async function submitted(repo: MemoryRepository) {
+  const draft = await repo.createDraft(payload);
+  await repo.recordConsent({ briefId: draft.id, type: "PRIVACY", textVersion: "2026-01", granted: true });
+  return repo.submitBrief(draft.id, {});
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("memory repository", () => {
+  it("seeds a working desk", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const staff = await repo.listStaff();
+    expect(staff.length).toBeGreaterThanOrEqual(4);
+    expect(await repo.findStaffByEmail("coordinator@rexyl.net")).toMatchObject({ role: "COORDINATOR" });
+    expect((await repo.listBriefs({ limit: 100 })).total).toBeGreaterThan(0);
+    expect((await repo.listApprovedSources()).length).toBeGreaterThan(0);
+  });
+
+  it("refuses submission without privacy consent", async () => {
+    const repo = new MemoryRepository();
+    const draft = await repo.createDraft(payload);
+    await expect(repo.submitBrief(draft.id, {})).rejects.toThrow(/consent/i);
+  });
+
+  it("submits a complete draft and records the event, notification and outbox", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+
+    expect(brief.stage).toBe("SUBMITTED");
+    expect(brief.commercialStage).toBe("NEW");
+    expect(brief.submittedAt).toBeTruthy();
+    expect(brief.slaDueAt).toBeTruthy();
+    expect(brief.completenessScore).toBe(100);
+
+    const events = await repo.listStageEvents(brief.id);
+    expect(events[0]).toMatchObject({ fromStage: "DRAFT", toStage: "SUBMITTED", actorType: "BUYER" });
+
+    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const notifications = await repo.listNotifications(coordinator!.id);
+    expect(notifications.some((n) => n.type === "BRIEF_NEW")).toBe(true);
+
+    const claimed = await repo.claimOutbox(10, "test");
+    expect(claimed.map((event) => event.eventType)).toContain("email.brief_acknowledgment");
+  });
+
+  it("rejects a second submission", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    await expect(repo.submitBrief(brief.id, {})).rejects.toThrow(/already been submitted/i);
+  });
+
+  it("moves a brief through review with a named owner and survives guards", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+
+    await repo.assignBrief({ id: brief.id, ownerId: lead!.id, actorId: lead!.id, reason: "Test assignment." });
+    await repo.transitionBrief({ id: brief.id, to: "TRIAGE", actorType: "staff", actorId: lead!.id, reason: "Completeness checked." });
+
+    await expect(
+      repo.transitionBrief({
+        id: brief.id,
+        to: "QUALIFIED",
+        actorType: "staff",
+        actorId: lead!.id,
+        reason: "Skipping review.",
+      }),
+    ).rejects.toThrow(/Cannot move/);
+
+    const reviewed = await repo.transitionBrief({
+      id: brief.id,
+      to: "UNDER_REVIEW",
+      actorType: "staff",
+      actorId: lead!.id,
+      reason: "Queued for qualification.",
+    });
+    expect(reviewed.slaDueAt).toBeTruthy();
+
+    const qualified = await repo.transitionBrief({
+      id: brief.id,
+      to: "QUALIFIED",
+      actorType: "staff",
+      actorId: lead!.id,
+      reason: "Capability confirmed.",
+      extras: { decision: "PROCEED", estimatedValue: 44_000 },
+    });
+    expect(qualified.stage).toBe("QUALIFIED");
+    expect(qualified.commercialStage).toBe("QUALIFIED");
+    expect(qualified.estimatedValue).toBe(44_000);
+
+    const pipeline = await repo.pipeline();
+    const row = pipeline.find((entry) => entry.code === "QUALIFIED");
+    expect(row?.briefCount).toBeGreaterThanOrEqual(1);
+    expect(row?.weightedValue).toBeGreaterThan(0);
+  });
+
+  it("requires a decline reason category", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+    await repo.assignBrief({ id: brief.id, ownerId: lead!.id, actorId: lead!.id, reason: "Test assignment." });
+    await repo.transitionBrief({ id: brief.id, to: "TRIAGE", actorType: "staff", actorId: lead!.id, reason: "Completeness checked." });
+    await repo.transitionBrief({ id: brief.id, to: "UNDER_REVIEW", actorType: "staff", actorId: lead!.id, reason: "Queued for review." });
+
+    await expect(
+      repo.transitionBrief({
+        id: brief.id,
+        to: "DECLINED",
+        actorType: "staff",
+        actorId: lead!.id,
+        reason: "Not a fit.",
+        extras: { decision: "DECLINE" },
+      }),
+    ).rejects.toThrow(/decline reason/i);
+
+    const declined = await repo.transitionBrief({
+      id: brief.id,
+      to: "DECLINED",
+      actorType: "staff",
+      actorId: lead!.id,
+      reason: "Outside our capability.",
+      extras: { decision: "DECLINE", declineReason: "CAPABILITY_MISMATCH" },
+    });
+    expect(declined.stage).toBe("DECLINED");
+    expect(declined.declineReason).toBe("CAPABILITY_MISMATCH");
+    expect(declined.closedAt).toBeTruthy();
+    expect(declined.slaDueAt).toBeNull();
+  });
+
+  it("lets a buyer withdraw and refuses a second withdrawal", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    const withdrawn = await repo.transitionBrief({
+      id: brief.id,
+      to: "WITHDRAWN",
+      actorType: "buyer",
+      reason: "Buyer withdrew.",
+    });
+    expect(withdrawn.stage).toBe("WITHDRAWN");
+    await expect(
+      repo.transitionBrief({ id: brief.id, to: "WITHDRAWN", actorType: "buyer", reason: "Again." }),
+    ).rejects.toThrow(/Cannot move/);
+  });
+
+  it("stores messages and updates their delivery status", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    const message = await repo.addMessage({
+      briefId: brief.id,
+      direction: "OUTBOUND",
+      authorType: "STAFF",
+      subject: "A reply",
+      bodyText: "A written reply to the buyer.",
+    });
+    expect(message.deliveryStatus).toBe("QUEUED");
+    await repo.markMessageStatus(message.id, "SENT");
+    const messages = await repo.listMessages(brief.id);
+    expect(messages.find((m) => m.id === message.id)).toMatchObject({ deliveryStatus: "SENT" });
+    expect(messages.find((m) => m.id === message.id)?.sentAt).toBeTruthy();
+  });
+
+  it("deduplicates consent and notifications", async () => {
+    const repo = new MemoryRepository();
+    const brief = await submitted(repo);
+    await repo.recordConsent({ briefId: brief.id, type: "PRIVACY", textVersion: "2026-01", granted: true });
+    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    await repo.createNotification({
+      staffUserId: staff!.id,
+      type: "BRIEF_NEW",
+      title: "Duplicate",
+      dedupeKey: `brief-new:${brief.id}`,
+    });
+    const notifications = await repo.listNotifications(staff!.id);
+    expect(notifications.filter((n) => n.title === "Duplicate")).toHaveLength(0);
+  });
+
+  it("idempotency records expire", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T06:00:00.000Z"));
+    const repo = new MemoryRepository();
+    await repo.putIdempotency({
+      scope: "briefs.create",
+      key: "abc",
+      requestHash: "hash",
+      responseStatus: 201,
+      responseBody: { ok: true },
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(await repo.getIdempotency("briefs.create", "abc")).toMatchObject({ responseStatus: 201 });
+    vi.advanceTimersByTime(61_000);
+    expect(await repo.getIdempotency("briefs.create", "abc")).toBeNull();
+  });
+
+  it("dead-letters an event after the fifth failed attempt", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T06:00:00.000Z"));
+    const repo = new MemoryRepository();
+    await repo.enqueue({
+      eventType: "test.failure",
+      payload: { n: 1 },
+      dedupeKey: "failure-1",
+      aggregateType: "TEST",
+    });
+
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const claimed = await repo.claimOutbox(1, "test");
+      expect(claimed, `attempt ${attempt}`).toHaveLength(1);
+      await repo.failOutbox(claimed[0]!.id, "Provider unavailable");
+      vi.advanceTimersByTime(400_000);
+    }
+
+    const after = await repo.claimOutbox(10, "test");
+    expect(after).toHaveLength(0);
+  });
+});
