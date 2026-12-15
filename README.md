@@ -219,8 +219,9 @@ The root [`render.yaml`](render.yaml) is a free Render Blueprint for the Next.js
 for `DATABASE_URL` instead of creating a database, so you can connect an existing free Render
 PostgreSQL database (Render allows one active free database per workspace). Only use a database
 that is safe to share with this test app: the web service runs migrations and seeds demo staff/data
-when it starts. Render generates the session and staff passwords. Use `md@rexyl.net` with the
-`SEED_STAFF_PASSWORD` value from the Render dashboard to sign in.
+when it starts. Existing staff accounts are reused without changing their passwords; newly created
+accounts use `SEED_STAFF_PASSWORD`. Sign in as `md@rexyl.net` with its existing password if the
+account was already present.
 
 The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
 It intentionally does not publish the reference PDF or HTML files under `public/assets/aistudio`.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRepository } from "@/lib/repo-memory";
+import { ensureSeedStaffAccount } from "@/lib/seed-staff";
 import type { NewBriefInput } from "@/lib/repo";
 
 const payload: NewBriefInput = {
@@ -37,6 +38,22 @@ describe("memory repository", () => {
     expect(await repo.findStaffByEmail("coordinator@rexyl.net")).toMatchObject({ role: "COORDINATOR" });
     expect((await repo.listBriefs({ limit: 100 })).total).toBeGreaterThan(0);
     expect((await repo.listApprovedSources()).length).toBeGreaterThan(0);
+  });
+
+  it("reuses existing staff during seeding without replacing credentials", async () => {
+    const repo = new MemoryRepository();
+    const original = await repo.findStaffByEmail("md@rexyl.net");
+    const originalHash = await repo.getStaffPasswordHash("md@rexyl.net");
+
+    const ensured = await ensureSeedStaffAccount(repo, {
+      email: "MD@rexyl.net",
+      fullName: "Replacement name",
+      role: "COORDINATOR",
+      passwordHash: "replacement-hash",
+    });
+
+    expect(ensured).toMatchObject({ id: original?.id, role: "MD" });
+    expect(await repo.getStaffPasswordHash("md@rexyl.net")).toBe(originalHash);
   });
 
   it("refuses submission without privacy consent", async () => {

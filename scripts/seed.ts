@@ -2,7 +2,8 @@
 /**
  * Seed a PostgreSQL deployment with staff, accounts, briefs and approved
  * knowledge. Safe to re-run:
- *   • staff and companies are upserted by their natural keys in the adapter;
+ *   • existing staff accounts are reused by email without changing credentials;
+ *   • companies are upserted by their natural keys in the adapter;
  *   • demo briefs are only created when the database has no briefs at all;
  *   • knowledge sources are inserted per (slug, version) and never overwritten.
  *
@@ -19,6 +20,7 @@ import type { Stage } from "../src/domain/stages";
 import type { Requirements } from "../src/domain/brief";
 import type { TransitionExtras } from "../src/lib/repo";
 import type { StaffUser } from "../src/lib/types";
+import { ensureSeedStaffAccount } from "../src/lib/seed-staff";
 
 for (const file of [".env.local", ".env"]) {
   try {
@@ -60,7 +62,7 @@ const staffInput = [
 
 const staff = new Map<string, StaffUser>();
 for (const input of staffInput) {
-  const user = await repo.createStaff({ ...input, passwordHash });
+  const user = await ensureSeedStaffAccount(repo, { ...input, passwordHash });
   staff.set(input.email, user);
   log(`staff ${user.email} (${user.role})`);
 }
