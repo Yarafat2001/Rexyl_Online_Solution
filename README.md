@@ -213,14 +213,19 @@ See [`.env.example`](.env.example). The important ones:
 | `REDIS_URL` | Optional shared rate limiting. |
 | `WORKER_POLL_MS`, `WORKER_BATCH_SIZE`, `WORKER_ID` | Worker tuning. |
 
-## 10. Deploy to Render
+## 10. Test deploy to Render for free
 
-The root [`render.yaml`](render.yaml) is a Render Blueprint for the Next.js web app, PostgreSQL
-database, and outbox worker. In Render, create a new Blueprint from this repository and review the
-selected paid plans before confirming. The web service runs migrations and seeds demo staff/data
-before deployment; Render generates the session and staff passwords. Use `md@rexyl.net` with the
+The root [`render.yaml`](render.yaml) is a free Render Blueprint for the Next.js web app and
+PostgreSQL database. The web service runs migrations and seeds demo staff/data when it starts;
+Render generates the session and staff passwords. Use `md@rexyl.net` with the
 `SEED_STAFF_PASSWORD` value from the Render dashboard to sign in.
 
 The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
 It intentionally does not publish the reference PDF or HTML files under `public/assets/aistudio`.
-Email delivery is logged until an email provider and its credentials are configured in Render.
+The free setup omits the separate worker; the app drains the outbox inline, and email delivery is
+logged until an email provider and its credentials are configured in Render.
+
+Free Render web services spin down after 15 minutes without traffic and can take about a minute to
+wake. Free PostgreSQL has a 1 GB limit and expires after 30 days, so this setup is for testing only;
+export any data you want to keep before it expires. From Render, create a new Blueprint using this
+repository and choose the Free plans shown in the Blueprint.
