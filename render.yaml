@@ -14,9 +14,7 @@ services:
       - key: NODE_VERSION
         value: "22.19.0"
       - key: DATABASE_URL
-        fromDatabase:
-          name: rexyl-sourcing-db
-          property: connectionString
+        sync: false
       - key: APP_URL
         fromService:
           type: web
@@ -32,11 +30,3 @@ services:
         value: "true"
       - key: ATTACHMENTS_ENABLED
         value: "false"
-
-databases:
-  - name: rexyl-sourcing-db
-    databaseName: rexyl
-    user: rexyl
-    region: singapore
-    plan: free
-    postgresMajorVersion: "17"

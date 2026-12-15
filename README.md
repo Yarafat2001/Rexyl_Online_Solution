@@ -215,9 +215,11 @@ See [`.env.example`](.env.example). The important ones:
 
 ## 10. Test deploy to Render for free
 
-The root [`render.yaml`](render.yaml) is a free Render Blueprint for the Next.js web app and
-PostgreSQL database. The web service runs migrations and seeds demo staff/data when it starts;
-Render generates the session and staff passwords. Use `md@rexyl.net` with the
+The root [`render.yaml`](render.yaml) is a free Render Blueprint for the Next.js web app. It asks
+for `DATABASE_URL` instead of creating a database, so you can connect an existing free Render
+PostgreSQL database (Render allows one active free database per workspace). Only use a database
+that is safe to share with this test app: the web service runs migrations and seeds demo staff/data
+when it starts. Render generates the session and staff passwords. Use `md@rexyl.net` with the
 `SEED_STAFF_PASSWORD` value from the Render dashboard to sign in.
 
 The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
@@ -228,4 +230,5 @@ logged until an email provider and its credentials are configured in Render.
 Free Render web services spin down after 15 minutes without traffic and can take about a minute to
 wake. Free PostgreSQL has a 1 GB limit and expires after 30 days, so this setup is for testing only;
 export any data you want to keep before it expires. From Render, create a new Blueprint using this
-repository and choose the Free plans shown in the Blueprint.
+repository, choose the Free web plan, and provide the existing database's internal connection
+string for `DATABASE_URL`.
