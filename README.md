@@ -224,7 +224,7 @@ when it starts. Existing staff accounts are reused without changing their passwo
 accounts use `SEED_STAFF_PASSWORD`. Seed logs never print this value. Sign in as `md@rexyl.net`
 with its existing password if the account was already present.
 
-To recover access to seeded staff accounts, set a new `SEED_STAFF_PASSWORD` of at least 16
+To recover access to seeded staff accounts, set a new `SEED_STAFF_PASSWORD` of at least 12
 characters and set `RESET_SEED_STAFF_PASSWORDS=true` in Render, then deploy once. This resets all
 four seeded staff passwords and revokes their active sessions. Remove `RESET_SEED_STAFF_PASSWORDS`
 after the reset deployment; the flag is intentionally off by default and resets passwords on every

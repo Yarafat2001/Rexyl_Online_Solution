@@ -46,8 +46,8 @@ await repo.init();
 
 const password = process.env.SEED_STAFF_PASSWORD ?? "ChangeMe!2026";
 const resetSeedStaffPasswords = process.env.RESET_SEED_STAFF_PASSWORDS === "true";
-if (resetSeedStaffPasswords && (!process.env.SEED_STAFF_PASSWORD || password.length < 16)) {
-  throw new Error("RESET_SEED_STAFF_PASSWORDS requires a SEED_STAFF_PASSWORD of at least 16 characters.");
+if (resetSeedStaffPasswords && (!process.env.SEED_STAFF_PASSWORD || password.length < 12)) {
+  throw new Error("RESET_SEED_STAFF_PASSWORDS requires a SEED_STAFF_PASSWORD of at least 12 characters.");
 }
 const passwordHash = await hashPassword(password);
 
