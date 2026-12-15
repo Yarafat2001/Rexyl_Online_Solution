@@ -569,7 +569,8 @@ export class MemoryRepository implements Repository {
     rows.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
     const total = rows.length;
     const limit = filter.limit ?? 50;
-    return { items: rows.slice(0, limit), total };
+    const offset = filter.offset ?? 0;
+    return { items: rows.slice(offset, offset + limit), total, offset, limit };
   }
 
   async deskQueue(limit = 60): Promise<DeskQueueRow[]> {

@@ -46,11 +46,19 @@ export async function setSessionCookie(token: string): Promise<void> {
   const hdrs = await headers();
   const proto = hdrs.get("x-forwarded-proto") ?? "";
   const origin = hdrs.get("origin") ?? "";
-  const isHttps = proto.includes("https") || origin.startsWith("https://");
+  const fwdHost = hdrs.get("x-forwarded-host") ?? "";
+  const host = hdrs.get("host") ?? "";
+  const isHttps =
+    proto.includes("https") ||
+    origin.startsWith("https://") ||
+    fwdHost.includes(".run.app") ||
+    host.includes(".run.app") ||
+    config.isProduction;
+
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: isHttps ? "none" : "lax",
-    secure: isHttps || config.isProduction,
+    secure: isHttps,
     path: "/",
     maxAge: SESSION_TTL_MS / 1000,
   });

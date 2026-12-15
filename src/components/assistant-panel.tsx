@@ -119,39 +119,36 @@ export function AssistantPanel({
   }
 
   return (
-    <div className="chat-shell" role="region" aria-label="Ask Rexyl message assistant">
-      <div className="chat-head">
-        <div className="row" style={{ gap: 10 }}>
+    <div className="cp" role="region" aria-label="Ask Rexyl message assistant">
+      <div className="cph">
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <RexylMark size={20} />
           <div>
-            <strong style={{ display: "block", fontSize: "0.95rem", lineHeight: 1.2 }}>Ask Rexyl</strong>
-            <span className="small muted" style={{ fontSize: "0.78rem" }}>Approved information only · grounded replies</span>
+            <strong>Ask Rexyl</strong>
+            <small>Approved Rexyl knowledge only · grounded replies</small>
           </div>
         </div>
         <Link
           href={suggestedCategory ? `/brief?category=${suggestedCategory}` : "/brief"}
           className="btn btn-primary btn-sm"
+          style={{ padding: "6px 12px", fontSize: "0.76rem" }}
         >
           Start a brief
         </Link>
       </div>
 
-      <div ref={threadRef} className="chat-thread" aria-live="polite" aria-relevant="additions">
+      <div ref={threadRef} className="cm" aria-live="polite" aria-relevant="additions">
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={msg.role === "user" ? "msg-row msg-row-user" : "msg-row msg-row-assistant"}
+            className={`m ${msg.role === "user" ? "u" : "a"}`}
+            style={msg.role === "assistant" && msg.isError ? { borderColor: "var(--danger)", color: "var(--danger)" } : undefined}
           >
-            <div
-              className={msg.role === "user" ? "msg-bubble msg-bubble-user" : "msg-bubble msg-bubble-assistant"}
-              style={msg.role === "assistant" && msg.isError ? { borderColor: "var(--danger)", color: "var(--danger)" } : undefined}
-            >
-              {msg.text}
-            </div>
+            <div>{msg.text}</div>
             {msg.role === "assistant" && msg.reply ? (
-              <div className="msg-citations">
+              <div style={{ marginTop: 6, paddingTop: 4, borderTop: "1px dashed var(--line)", fontSize: "0.75rem", color: "var(--muted)" }}>
                 {msg.reply.citations.length > 0 ? (
-                  <span>
+                  <div>
                     Sources:{" "}
                     {msg.reply.citations.map((citation, index) => (
                       <span key={citation.sourceId}>
@@ -160,12 +157,12 @@ export function AssistantPanel({
                         {citation.approvedOn ? ` (${citation.approvedOn})` : ""}
                       </span>
                     ))}
-                  </span>
+                  </div>
                 ) : null}
                 {msg.reply.fallback ? (
-                  <span style={{ color: "var(--warn)", display: "block" }}>
-                    Commercial or case-specific requests are handled in writing by our Dhaka desk.
-                  </span>
+                  <div style={{ color: "var(--warn)", marginTop: 2 }}>
+                    Commercial requirements are confirmed in writing by our Dhaka desk.
+                  </div>
                 ) : null}
               </div>
             ) : null}
@@ -173,19 +170,18 @@ export function AssistantPanel({
         ))}
 
         {loading ? (
-          <div className="msg-row msg-row-assistant">
-            <div className="msg-bubble msg-bubble-assistant muted">Checking approved Rexyl information…</div>
+          <div className="m a" style={{ color: "var(--muted)" }}>
+            Checking approved Rexyl knowledge…
           </div>
         ) : null}
       </div>
 
-      <div className="chat-compose">
-        <div className="pill-list" style={{ marginBottom: 12 }}>
+      <div style={{ padding: "8px 14px 6px", background: "var(--paper)", borderTop: "1px solid var(--line)" }}>
+        <div className="qr">
           {suggestions.map((suggestion) => (
             <button
               key={suggestion}
               type="button"
-              className="prompt-chip"
               disabled={loading}
               onClick={() => void sendQuestion(suggestion)}
             >
@@ -193,40 +189,37 @@ export function AssistantPanel({
             </button>
           ))}
         </div>
+      </div>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void sendQuestion(question);
-          }}
-        >
-          <label className="sr-only" htmlFor={inputId}>Ask Rexyl a question</label>
-          <div className="row" style={{ flexWrap: "nowrap" }}>
-            <input
-              ref={inputRef}
-              id={inputId}
-              className="input"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Write a message about process, categories, materials or hours…"
-              maxLength={600}
-              aria-describedby={helpId}
-              autoComplete="off"
-              disabled={loading}
-            />
-            <button className="btn btn-dark" type="submit" disabled={loading}>
-              {loading ? "Sending…" : "Send"}
-            </button>
-          </div>
-          <div className="between" style={{ marginTop: 8 }}>
-            <p id={helpId} className="hint" style={{ margin: 0 }}>
-              No prices, MOQs, lead times or certifications are quoted here.
-            </p>
-            {turnsRemaining !== null ? (
-              <span className="hint num">{turnsRemaining} left</span>
-            ) : null}
-          </div>
-        </form>
+      <form
+        className="cf"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void sendQuestion(question);
+        }}
+      >
+        <label className="sr-only" htmlFor={inputId}>Ask Rexyl a question</label>
+        <input
+          ref={inputRef}
+          id={inputId}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          placeholder="Type your question about process, categories, materials or hours…"
+          maxLength={600}
+          aria-describedby={helpId}
+          autoComplete="off"
+          disabled={loading}
+        />
+        <button type="submit" disabled={loading} aria-label="Send message">
+          {loading ? "…" : "→"}
+        </button>
+      </form>
+
+      <div style={{ padding: "6px 14px", background: "#fbfaf8", borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.74rem", color: "var(--muted)" }}>
+        <span id={helpId}>No prices, MOQs or lead times are quoted here.</span>
+        {turnsRemaining !== null ? (
+          <span className="num" style={{ fontWeight: 700 }}>{turnsRemaining} turns left</span>
+        ) : null}
       </div>
     </div>
   );

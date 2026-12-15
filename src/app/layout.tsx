@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Newsreader } from "next/font/google";
+import { Plus_Jakarta_Sans, Playfair_Display } from "next/font/google";
 import { site } from "@/content/site";
+import { FloatingMovableChat } from "@/components/floating-chat";
 import "./globals.css";
 
 const sans = Plus_Jakarta_Sans({
@@ -10,9 +11,9 @@ const sans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const serif = Newsreader({
+const serif = Playfair_Display({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   style: ["normal", "italic"],
   variable: "--font-serif",
   display: "swap",
@@ -66,6 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
         />
         {children}
+        <FloatingMovableChat />
       </body>
     </html>
   );

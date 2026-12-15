@@ -624,16 +624,18 @@ export class PostgresRepository implements Repository {
     }
     const where = conds.slice(1).reduce((acc, cond) => this.sql`${acc} and ${cond}`, conds[0]!);
     const limit = filter.limit ?? 50;
+    const offset = filter.offset ?? 0;
     const rows = await this.sql`
       select ${this.briefColumns} ${this.briefFrom}
       where ${where}
       order by b.last_activity_at desc
       limit ${limit}
+      offset ${offset}
     `;
     const countRows = await this.sql`
       select count(*)::int as total ${this.briefFrom} where ${where}
     `;
-    return { items: rows.map(mapBrief), total: numRequired(countRows[0]?.total) };
+    return { items: rows.map(mapBrief), total: numRequired(countRows[0]?.total), offset, limit };
   }
 
   async deskQueue(limit = 60): Promise<DeskQueueRow[]> {

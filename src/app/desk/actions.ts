@@ -11,6 +11,9 @@ import {
   companyUpdateSchema,
   contactCreateSchema,
   contactUpdateSchema,
+  kbSourceSchema,
+  staffCreateSchema,
+  staffUpdateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   transitionSchema,
@@ -18,6 +21,7 @@ import {
 import { can, recordDenial } from "@/domain/permissions";
 import { STAGE_LABELS, type Stage } from "@/domain/stages";
 import { clearSessionCookie, requireStaff } from "@/lib/auth";
+import { hashPassword } from "@/lib/crypto";
 import { processOutbox } from "@/lib/outbox";
 import { getRepo } from "@/lib/repo-index";
 
@@ -518,5 +522,117 @@ export async function updateBriefRequirementsAction(form: FormData): Promise<voi
     flash(back, error instanceof Error ? error.message : "Could not save revision.", "error");
   }
 }
+
+/* ---------------------------------------------------------------- RBAC & KB */
+
+export async function createStaffAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const back = safePath(text(form, "returnTo"), "/desk/settings");
+  if (!can(staff.role, "user.manage")) flash(back, "Only the Managing Director can create staff accounts.", "error");
+
+  const parsed = staffCreateSchema.safeParse({
+    fullName: text(form, "fullName"),
+    email: text(form, "email"),
+    role: text(form, "role"),
+    password: text(form, "password"),
+  });
+  if (!parsed.success) {
+    flash(back, parsed.error.issues[0]?.message ?? "Check staff details.", "error");
+  }
+
+  try {
+    const repo = await getRepo();
+    const passwordHash = await hashPassword(parsed.data.password);
+    const created = await repo.createStaff({
+      email: parsed.data.email,
+      fullName: parsed.data.fullName,
+      role: parsed.data.role,
+      passwordHash,
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "staff.created",
+      entityType: "STAFF",
+      entityId: created.id,
+      after: { email: created.email, role: created.role },
+    });
+    revalidatePath("/desk/settings");
+    flash(back, `Created desk account for ${created.fullName} (${created.role}).`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not create staff user.", "error");
+  }
+}
+
+export async function updateStaffAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const id = text(form, "staffId");
+  const back = safePath(text(form, "returnTo"), "/desk/settings");
+  if (!can(staff.role, "user.manage")) flash(back, "Only the Managing Director can modify staff roles or status.", "error");
+
+  const roleRaw = optional(form, "role");
+  const hasActive = form.has("isActive");
+  const parsed = staffUpdateSchema.safeParse({
+    role: roleRaw,
+    isActive: hasActive ? checkbox(form, "isActive") : undefined,
+  });
+  if (!parsed.success) {
+    flash(back, parsed.error.issues[0]?.message ?? "Check updated staff values.", "error");
+  }
+
+  try {
+    const repo = await getRepo();
+    const updated = await repo.updateStaffUser({
+      id,
+      actorId: staff.id,
+      role: parsed.data.role,
+      isActive: parsed.data.isActive,
+    });
+    revalidatePath("/desk/settings");
+    flash(back, `Updated account for ${updated.fullName} (Status: ${updated.isActive ? "Active" : "Deactivated"}, Role: ${updated.role}).`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not update staff user.", "error");
+  }
+}
+
+export async function saveKbSourceAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const id = optional(form, "sourceId");
+  const back = safePath(text(form, "returnTo"), "/desk/settings");
+  if (!can(staff.role, "knowledge.write")) flash(back, "Your role cannot author or approve knowledge sources.", "error");
+
+  const parsed = kbSourceSchema.safeParse({
+    slug: text(form, "slug"),
+    title: text(form, "title"),
+    category: text(form, "category"),
+    body: text(form, "body"),
+    status: text(form, "status") || "APPROVED",
+  });
+  if (!parsed.success) {
+    flash(back, parsed.error.issues[0]?.message ?? "Check knowledge source content.", "error");
+  }
+
+  try {
+    const repo = await getRepo();
+    const saved = await repo.saveKbSource({
+      id,
+      slug: parsed.data.slug,
+      title: parsed.data.title,
+      category: parsed.data.category,
+      body: parsed.data.body,
+      status: parsed.data.status,
+      actorId: staff.id,
+    });
+    revalidatePath("/desk/settings");
+    revalidatePath("/");
+    flash(back, `Saved knowledge source "${saved.title}" (v${saved.version}, status: ${saved.status}).`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not save knowledge source.", "error");
+  }
+}
+
 
 

@@ -10,8 +10,20 @@ export async function getRepo(): Promise<Repository> {
 
   let repo: Repository;
   if (config.hasDatabase) {
-    const { PostgresRepository } = await import("@/lib/repo-postgres");
-    repo = new PostgresRepository(config.databaseUrl);
+    try {
+      const { PostgresRepository } = await import("@/lib/repo-postgres");
+      repo = new PostgresRepository(config.databaseUrl);
+      await repo.init();
+      global.__rexylRepo = repo;
+      return repo;
+    } catch (err) {
+      if (!config.isProduction) {
+        console.warn("[repo] Postgres unreachable in development, falling back to MemoryRepository:", err instanceof Error ? err.message : err);
+        repo = new MemoryRepository();
+      } else {
+        throw err;
+      }
+    }
   } else {
     repo = new MemoryRepository();
   }

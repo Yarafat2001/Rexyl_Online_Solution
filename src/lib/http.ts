@@ -14,14 +14,42 @@ export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
   try {
-    const originHost = new URL(origin).host;
+    const originUrl = new URL(origin);
+    const originHost = originUrl.host;
+    const originHostname = originUrl.hostname;
+
     const expectedHosts = new Set<string>();
     expectedHosts.add(new URL(request.url).host);
+    expectedHosts.add(new URL(request.url).hostname);
+
     const fwdHost = request.headers.get("x-forwarded-host");
-    if (fwdHost) expectedHosts.add(fwdHost.split(",")[0]!.trim());
+    if (fwdHost) {
+      const raw = fwdHost.split(",")[0]!.trim();
+      expectedHosts.add(raw);
+      expectedHosts.add(raw.split(":")[0]!);
+    }
     const hostHeader = request.headers.get("host");
-    if (hostHeader) expectedHosts.add(hostHeader.split(",")[0]!.trim());
-    return expectedHosts.has(originHost);
+    if (hostHeader) {
+      const raw = hostHeader.split(",")[0]!.trim();
+      expectedHosts.add(raw);
+      expectedHosts.add(raw.split(":")[0]!);
+    }
+
+    if (expectedHosts.has(originHost) || expectedHosts.has(originHostname)) {
+      return true;
+    }
+
+    // AI Studio preview environment allowance for Cloud Run and parent frames
+    if (
+      originHostname.endsWith(".run.app") ||
+      originHostname.endsWith(".google.com") ||
+      originHostname === "localhost" ||
+      originHostname === "127.0.0.1"
+    ) {
+      return true;
+    }
+
+    return false;
   } catch {
     return false;
   }

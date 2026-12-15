@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import type { Stage } from "@/domain/stages";
 import type { Priority, SlaState } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
 
 type Tone = "neutral" | "brand" | "ok" | "warn" | "danger" | "info";
 
-export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  const cls = tone === "neutral" ? "badge" : `badge badge-${tone}`;
+export function Badge({ tone = "neutral", children, className = "" }: { tone?: Tone; children: ReactNode; className?: string }) {
+  const cls = tone === "neutral" ? `badge ${className}`.trim() : `badge badge-${tone} ${className}`.trim();
   return <span className={cls}>{children}</span>;
 }
 
@@ -29,15 +30,15 @@ const STAGE_TONE: Record<Stage, Tone> = {
   ARCHIVED: "neutral",
 };
 
-export function StageBadge({ stage }: { stage: Stage }) {
-  return <Badge tone={STAGE_TONE[stage] ?? "neutral"}>{stageLabel(stage)}</Badge>;
+export function StageBadge({ stage, className = "" }: { stage: Stage; className?: string }) {
+  return <Badge tone={STAGE_TONE[stage] ?? "neutral"} className={`badge-stage ${className}`.trim()}>{stageLabel(stage)}</Badge>;
 }
 
-export function SlaBadge({ state, hours }: { state: SlaState; hours?: number | null }) {
-  if (state === "BREACHED") return <Badge tone="danger">SLA breached</Badge>;
-  if (state === "AT_RISK") return <Badge tone="warn">SLA at risk</Badge>;
-  if (state === "ON_TRACK") return <Badge tone="ok">{hours != null ? `${hours}h left` : "On track"}</Badge>;
-  return <Badge tone="neutral">No SLA</Badge>;
+export function SlaBadge({ state, hours, className = "" }: { state: SlaState; hours?: number | null; className?: string }) {
+  if (state === "BREACHED") return <Badge tone="danger" className={`badge-sla ${className}`.trim()}>SLA breached</Badge>;
+  if (state === "AT_RISK") return <Badge tone="warn" className={`badge-sla ${className}`.trim()}>SLA at risk</Badge>;
+  if (state === "ON_TRACK") return <Badge tone="ok" className={`badge-sla ${className}`.trim()}>{hours != null ? `${hours}h left` : "On track"}</Badge>;
+  return <Badge tone="neutral" className={`badge-sla ${className}`.trim()}>No SLA</Badge>;
 }
 
 const PRIORITY_TONE: Record<Priority, Tone> = {

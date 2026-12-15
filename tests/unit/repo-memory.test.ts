@@ -276,4 +276,78 @@ describe("memory repository", () => {
     const summary = await repo.getAnalyticsSummary();
     expect(summary.pageViews).toBeGreaterThanOrEqual(1);
   });
+
+  it("manages staff users with role updates and self-deactivation protection", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const allStaff = await repo.listAllStaff();
+    expect(allStaff.length).toBeGreaterThanOrEqual(4);
+
+    const coordinator = allStaff.find((s) => s.email === "coordinator@rexyl.net")!;
+    const updated = await repo.updateStaffUser({
+      id: coordinator.id,
+      actorId: "staff-md-1",
+      role: "LEAD",
+      isActive: true,
+    });
+    expect(updated.role).toBe("LEAD");
+    expect(updated.isActive).toBe(true);
+
+    // Self-deactivation protection
+    await expect(
+      repo.updateStaffUser({
+        id: coordinator.id,
+        actorId: coordinator.id,
+        isActive: false,
+      }),
+    ).rejects.toThrow(/cannot deactivate your own/i);
+  });
+
+  it("creates and approves KB sources with version auto-increment and retirement", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+
+    const created = await repo.saveKbSource({
+      actorId: "staff-md-1",
+      slug: "kb-packaging-fsc",
+      title: "Sustainable Packaging Protocols",
+      category: "PROCESS",
+      body: "All export garments must be packed in FSC-certified kraft paper cartons.",
+      status: "APPROVED",
+    });
+    expect(created.status).toBe("APPROVED");
+    expect(created.version).toBe(1);
+
+    // Creating an updated version with the same slug should retire prior versions
+    const revised = await repo.saveKbSource({
+      actorId: "staff-md-1",
+      slug: "kb-packaging-fsc",
+      title: "Sustainable Packaging Protocols v2",
+      category: "PROCESS",
+      body: "Updated: 100% biodegradable polybags are accepted.",
+      status: "APPROVED",
+    });
+    expect(revised.version).toBe(2);
+
+    const allSources = await repo.listAllKbSources();
+    const retired = allSources.find((s) => s.id === created.id);
+    expect(retired?.status).toBe("RETIRED");
+  });
+
+  it("records and filters audit logs", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+
+    await repo.audit({
+      actorType: "staff",
+      actorId: "staff-md-1",
+      action: "security.audit_reviewed",
+      entityType: "SYSTEM",
+      after: { reviewedAt: new Date().toISOString() },
+    });
+
+    const logs = await repo.listAuditLogs(10);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.some((log) => log.action === "security.audit_reviewed")).toBe(true);
+  });
 });

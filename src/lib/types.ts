@@ -260,9 +260,10 @@ export type BriefFilter = {
   unassigned?: boolean;
   search?: string;
   limit?: number;
+  offset?: number;
 };
 
-export type Paginated<T> = { items: T[]; total: number };
+export type Paginated<T> = { items: T[]; total: number; offset?: number; limit?: number };
 
 export const KB_CATEGORIES = [
   "company",
