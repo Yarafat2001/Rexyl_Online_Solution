@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type {
   Activity,
+  AnalyticsSummary,
+  AuditLogEntry,
   Brief,
   BriefEvent,
   BriefFilter,
   BriefMessage,
+  BriefVersion,
   Company,
   CompanySummary,
   Contact,
@@ -174,13 +177,17 @@ export class MemoryRepository implements Repository {
     return this.state.staff.filter((s) => s.isActive).map((s) => this.publicStaff(s)).sort((a, b) => a.fullName.localeCompare(b.fullName));
   }
 
+  async listAllStaff(): Promise<StaffUser[]> {
+    return this.state.staff.map((s) => this.publicStaff(s)).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+
   async createStaff(input: { email: string; fullName: string; role: StaffRole; passwordHash: string }): Promise<StaffUser> {
     const existing = this.state.staff.find((s) => s.email.toLowerCase() === input.email.toLowerCase());
-    if (existing) return this.publicStaff(existing);
+    if (existing) throw new Error("A staff account with that email already exists.");
     const staff: StoredStaff = {
       id: randomUUID(),
-      email: input.email,
-      fullName: input.fullName,
+      email: input.email.trim().toLowerCase(),
+      fullName: input.fullName.trim(),
       role: input.role,
       isActive: true,
       mfaEnabled: false,
@@ -188,6 +195,30 @@ export class MemoryRepository implements Repository {
       lastLoginAt: null,
     };
     this.state.staff.push(staff);
+    return this.publicStaff(staff);
+  }
+
+  async updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser> {
+    const staff = this.state.staff.find((s) => s.id === input.id);
+    if (!staff) throw new Error("Staff user not found.");
+    if (staff.id === input.actorId && input.isActive === false) {
+      throw new Error("You cannot deactivate your own active session.");
+    }
+    const before = { role: staff.role, isActive: staff.isActive };
+    if (input.role !== undefined) staff.role = input.role;
+    if (input.isActive !== undefined) {
+      staff.isActive = input.isActive;
+      if (!input.isActive) await this.revokeAllSessions(staff.id);
+    }
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "staff.updated",
+      entityType: "STAFF",
+      entityId: staff.id,
+      before,
+      after: { role: staff.role, isActive: staff.isActive },
+    });
     return this.publicStaff(staff);
   }
 
@@ -395,6 +426,53 @@ export class MemoryRepository implements Repository {
       createdAt: brief.updatedAt,
     });
     return clone(this.toBrief(brief));
+  }
+
+  async updateBriefRequirements(input: {
+    id: string;
+    actorId: string;
+    requirements: Requirements;
+    changeReason: string;
+  }): Promise<Brief> {
+    const brief = this.requireBrief(input.id);
+    const before = clone(brief.requirements);
+    const company = this.state.companies.find((c) => c.id === brief.companyId);
+    const contact = this.state.contacts.find((c) => c.id === brief.contactId);
+    brief.requirements = clone(input.requirements);
+    brief.completenessScore = completeness({
+      requirements: brief.requirements,
+      company: company ?? {},
+      contact: contact ?? {},
+    });
+    brief.version += 1;
+    brief.updatedAt = now();
+    brief.lastActivityAt = brief.updatedAt;
+    this.state.briefVersions.push({
+      briefId: brief.id,
+      version: brief.version,
+      payload: clone(brief.requirements),
+      completeness: brief.completenessScore,
+      createdByType: "STAFF",
+      changeReason: input.changeReason,
+      createdAt: brief.updatedAt,
+    });
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "brief.requirements_updated",
+      entityType: "BRIEF",
+      entityId: brief.id,
+      before,
+      after: { version: brief.version, completeness: brief.completenessScore, reason: input.changeReason },
+    });
+    return clone(this.toBrief(brief));
+  }
+
+  async listBriefVersions(briefId: string): Promise<BriefVersion[]> {
+    return this.state.briefVersions
+      .filter((v) => v.briefId === briefId)
+      .sort((a, b) => b.version - a.version)
+      .map((v) => clone(v));
   }
 
   async recordConsent(input: { briefId: string; type: "PRIVACY" | "MARKETING" | "DATA_TRANSFER"; textVersion: string; granted: boolean; ipHash?: string; userAgent?: string }): Promise<void> {
@@ -778,6 +856,27 @@ export class MemoryRepository implements Repository {
     return clone(contact);
   }
 
+  async updateContact(
+    id: string,
+    patch: Partial<{ fullName: string; email: string; phone: string | null; roleTitle: string | null; isPrimary: boolean }>,
+  ): Promise<Contact> {
+    const contact = this.state.contacts.find((c) => c.id === id);
+    if (!contact) throw new Error("Contact not found.");
+    if (patch.fullName !== undefined) contact.fullName = patch.fullName.trim();
+    if (patch.email !== undefined) contact.email = patch.email.trim();
+    if (patch.phone !== undefined) contact.phone = patch.phone;
+    if (patch.roleTitle !== undefined) contact.roleTitle = patch.roleTitle;
+    if (patch.isPrimary !== undefined) {
+      if (patch.isPrimary && contact.companyId) {
+        for (const peer of this.state.contacts) {
+          if (peer.companyId === contact.companyId) peer.isPrimary = false;
+        }
+      }
+      contact.isPrimary = patch.isPrimary;
+    }
+    return clone(contact);
+  }
+
   /* ------------------------------------------------- activities and tasks */
 
   async listActivities(filter: { briefId?: string; companyId?: string; contactId?: string; limit?: number }): Promise<Activity[]> {
@@ -861,13 +960,90 @@ export class MemoryRepository implements Repository {
     return this.state.kbSources.filter((s) => s.status === "APPROVED").map((s) => clone(s));
   }
 
+  async listAllKbSources(): Promise<KbSource[]> {
+    return [...this.state.kbSources]
+      .sort((a, b) => a.category.localeCompare(b.category) || a.slug.localeCompare(b.slug) || b.version - a.version)
+      .map((s) => clone(s));
+  }
+
+  async saveKbSource(input: { id?: string; slug: string; title: string; category: string; body: string; status: KbSource["status"]; actorId: string }): Promise<KbSource> {
+    const slug = input.slug.trim().toLowerCase();
+    const existingBySlug = this.state.kbSources.filter((s) => s.slug === slug);
+    const maxVersion = existingBySlug.reduce((max, s) => Math.max(max, s.version), 0);
+    const approvedOn = input.status === "APPROVED" ? new Date().toISOString().slice(0, 10) : null;
+
+    if (input.id) {
+      const target = this.state.kbSources.find((s) => s.id === input.id);
+      if (!target) throw new Error("Knowledge source not found.");
+      const before = { title: target.title, status: target.status, version: target.version };
+      if (input.status === "APPROVED") {
+        for (const peer of existingBySlug) {
+          if (peer.id !== target.id && peer.status === "APPROVED") peer.status = "RETIRED";
+        }
+      }
+      target.slug = slug;
+      target.title = input.title.trim();
+      target.category = input.category;
+      target.body = input.body.trim();
+      target.status = input.status;
+      target.version = target.version + 1;
+      target.approvedOn = approvedOn;
+      await this.audit({
+        actorType: "staff",
+        actorId: input.actorId,
+        action: "kb.saved",
+        entityType: "KB_SOURCE",
+        entityId: target.id,
+        before,
+        after: { slug: target.slug, status: target.status, version: target.version },
+      });
+      return clone(target);
+    }
+
+    if (input.status === "APPROVED") {
+      for (const peer of existingBySlug) {
+        if (peer.status === "APPROVED") peer.status = "RETIRED";
+      }
+    }
+    const created: KbSource = {
+      id: randomUUID(),
+      slug,
+      title: input.title.trim(),
+      category: input.category,
+      body: input.body.trim(),
+      version: maxVersion + 1,
+      status: input.status,
+      approvedOn,
+      locale: "en",
+    };
+    this.state.kbSources.push(created);
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "kb.saved",
+      entityType: "KB_SOURCE",
+      entityId: created.id,
+      after: { slug: created.slug, status: created.status, version: created.version },
+    });
+    return clone(created);
+  }
+
   async searchKnowledge(query: string, limit: number): Promise<KbMatch[]> {
-    const terms = query
+    const rawTerms = query
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, " ")
       .split(/\s+/)
       .filter((t) => t.length > 2 && !STOPWORDS.has(t));
-    if (terms.length === 0) return [];
+    if (rawTerms.length === 0) return [];
+    const expanded = new Set<string>(rawTerms);
+    for (const term of rawTerms) {
+      const syns = KB_SYNONYMS[term];
+      if (syns) {
+        for (const s of syns) expanded.add(s);
+      }
+      if (term.endsWith("s") && term.length > 4) expanded.add(term.slice(0, -1));
+    }
+    const terms = [...expanded];
     const matches: KbMatch[] = [];
     for (const source of this.state.kbSources.filter((s) => s.status === "APPROVED")) {
       const title = source.title.toLowerCase();
@@ -875,12 +1051,13 @@ export class MemoryRepository implements Repository {
       const body = source.body.toLowerCase();
       let score = 0;
       for (const term of terms) {
-        if (title.includes(term)) score += 2;
-        if (category.includes(term)) score += 1.5;
+        const weight = rawTerms.includes(term) ? 1 : 0.65;
+        if (title.includes(term)) score += 2 * weight;
+        if (category.includes(term)) score += 1.5 * weight;
         const occurrences = body.split(term).length - 1;
-        if (occurrences > 0) score += Math.min(2, 0.6 + occurrences * 0.2);
+        if (occurrences > 0) score += Math.min(2, (0.6 + occurrences * 0.2) * weight);
       }
-      const normalised = Math.min(1, score / (terms.length * 2));
+      const normalised = Math.min(1, score / (rawTerms.length * 2));
       if (normalised >= 0.18) {
         const firstTerm = terms.find((t) => body.includes(t));
         const index = firstTerm ? Math.max(0, body.indexOf(firstTerm) - 120) : 0;
@@ -1044,12 +1221,88 @@ export class MemoryRepository implements Repository {
     });
   }
 
+  async listAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
+    return [...this.state.audit]
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, limit)
+      .map((entry) => {
+        const actorId = (entry.actorId as string | null) ?? null;
+        const staff = actorId ? this.state.staff.find((s) => s.id === actorId) : null;
+        return {
+          id: String(entry.id),
+          actorType: String(entry.actorType ?? "SYSTEM"),
+          actorId,
+          actorName: staff?.fullName ?? null,
+          action: String(entry.action ?? ""),
+          entityType: String(entry.entityType ?? ""),
+          entityId: (entry.entityId as string | null) ?? null,
+          before: entry.before ?? null,
+          after: entry.after ?? null,
+          createdAt: String(entry.createdAt),
+        };
+      });
+  }
+
+  async getAnalyticsSummary(): Promise<AnalyticsSummary> {
+    const countEvent = (event: string) =>
+      this.state.audit.filter((a) => a.action === `analytics.${event}`).length;
+    const answers = this.state.assistantMessages.filter((m) => m.role === "ASSISTANT");
+    const questions = this.state.assistantMessages.filter((m) => m.role === "USER").length;
+    const fallbackRate = answers.length === 0 ? 0 : answers.filter((m) => m.fallbackReason).length / answers.length;
+    return {
+      pageViews: countEvent("page_view"),
+      categoryViews: countEvent("product_category_view"),
+      formStarts: countEvent("inquiry_form_start"),
+      formSubmits: countEvent("inquiry_form_submit") + this.state.briefs.filter((b) => b.submittedAt).length,
+      assistantOpens: countEvent("ai_assistant_open"),
+      assistantSessions: this.state.assistantSessions.length,
+      assistantQuestions: questions,
+      assistantFallbackRate: fallbackRate,
+    };
+  }
+
   private requireBrief(id: string): StoredBrief {
     const brief = this.state.briefs.find((b) => b.id === id && !b.deletedAt);
     if (!brief) throw new Error("Brief not found.");
     return brief;
   }
 }
+
+const KB_SYNONYMS: Record<string, string[]> = {
+  polo: ["polos", "knits"],
+  tshirt: ["t-shirts", "knits"],
+  tee: ["t-shirts", "knits"],
+  hoodie: ["hoodies", "sweatshirts", "knits"],
+  jeans: ["denim"],
+  denim: ["jeans"],
+  sweater: ["sweaters", "knit"],
+  cardigan: ["sweaters", "knit"],
+  workwear: ["workwear", "uniforms"],
+  uniform: ["workwear", "uniforms"],
+  uniforms: ["workwear", "uniforms"],
+  office: ["baridhara", "gulshan", "dhaka", "address"],
+  address: ["baridhara", "gulshan", "dhaka", "road-12"],
+  location: ["dhaka", "bangladesh", "baridhara"],
+  dhaka: ["bangladesh", "baridhara", "hours"],
+  hours: ["sunday", "thursday", "dhaka"],
+  director: ["khairul", "managing"],
+  khairul: ["managing", "director"],
+  phone: ["01713042328", "contact"],
+  email: ["info@rexyl.net", "sourcing@rexyl.net", "contact"],
+  reach: ["contact", "email", "brief"],
+  submit: ["brief", "six-step", "acknowledgment"],
+  after: ["acknowledgment", "qualify", "brief"],
+  timing: ["hours", "acknowledgment", "standard"],
+  response: ["acknowledgment", "hours", "standard"],
+  fabric: ["fabrics", "materials", "imported"],
+  yarns: ["yarn", "materials"],
+  trim: ["trims", "materials"],
+  factory: ["factories", "manufacturing", "partners"],
+  factories: ["partners", "manufacturing"],
+  usa: ["united", "states", "markets"],
+  nordic: ["europe", "markets"],
+  middle: ["east", "markets"],
+};
 
 const STOPWORDS = new Set([
   "the", "and", "for", "you", "your", "with", "that", "this", "what", "how", "does", "did", "are", "can",

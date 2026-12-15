@@ -1,28 +1,72 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans, Newsreader } from "next/font/google";
+import { site } from "@/content/site";
 import "./globals.css";
+
+const sans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const serif = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   title: {
-    default: "Rexyl Sourcing Desk — communication-first textile sourcing",
-    template: "%s · Rexyl Sourcing Desk",
+    default: "Rexyl Textile Limited — Apparel Sourcing & Desk",
+    template: "%s · Rexyl Textile Limited",
   },
   description:
-    "Rexyl turns an international buyer's first message into a structured, versioned sourcing brief and carries it through a defined process with named ownership and response-time commitments.",
-  applicationName: "Rexyl Sourcing Desk",
+    "Bangladesh-based apparel sourcing company coordinating knit, woven, denim and sweater programmes for international buyers with clear written communication.",
+  applicationName: "Rexyl Textile Limited",
+  openGraph: {
+    title: "Rexyl Textile Limited — Apparel Sourcing from Bangladesh",
+    description:
+      "Communication-first apparel sourcing across knits, woven, denim, sweaters and imported materials, coordinated from Dhaka.",
+    type: "website",
+  },
   robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f5132",
+  themeColor: "#d31826",
   width: "device-width",
   initialScale: 1,
 };
 
+const orgJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: site.name,
+  email: site.infoEmail,
+  telephone: site.phone,
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan",
+    addressLocality: "Dhaka",
+    postalCode: "1212",
+    addressCountry: "BD",
+  },
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+      <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

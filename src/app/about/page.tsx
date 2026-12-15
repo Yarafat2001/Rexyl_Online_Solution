@@ -34,23 +34,25 @@ export default function AboutPage() {
         </section>
       </div>
 
-      <h2>Markets and hours</h2>
+      <h2>Markets and Dhaka office</h2>
       <p>
-        Buyers come from {site.markets.join(", ")}. The desk works {site.hours}. Messages are answered in writing, and every
-        brief has a reference number and a named owner.
+        Buyers come from {site.markets.join(", ")}. Led by Managing Director {site.director.name}, our sourcing desk works
+        from {site.address} during {site.hours}. Messages are answered in writing, and every brief has a reference number
+        and a named owner.
       </p>
 
       <h2>How to reach us</h2>
       <p>
         For a specific requirement, <Link href="/brief">start a sourcing brief</Link>. For a general question, email{" "}
-        <a href={`mailto:${site.infoEmail}`}>{site.infoEmail}</a> or <a href={`mailto:${site.email}`}>{site.email}</a>.
+        <a href={`mailto:${site.infoEmail}`}>{site.infoEmail}</a> or <a href={`mailto:${site.email}`}>{site.email}</a>, or
+        call <a href={`tel:${site.phone.replace(/\s+/g, "")}`}>{site.phone}</a>.
       </p>
 
-      <h2>AI, plainly</h2>
+      <h2>Grounded information assistant</h2>
       <p>
-        The assistant on this website is an information service. It answers only from approved Rexyl content, cites what it
-        used, and says when it does not know. It is not the front door: the brief is. No assistant answer creates a
-        commercial commitment.
+        The message assistant on our homepage answers general questions strictly from approved Rexyl documentation, cites
+        what it used, and says when it does not know. It is not the intake door: the sourcing brief is. No automated
+        reply creates a commercial commitment.
       </p>
     </ContentPage>
   );

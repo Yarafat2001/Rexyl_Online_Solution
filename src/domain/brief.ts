@@ -40,6 +40,26 @@ export const FABRIC_LABELS: Readonly<Record<(typeof FABRIC_SOURCING)[number], st
   UNDECIDED: "Not decided yet",
 };
 
+export const BUYER_TYPES = [
+  "APPAREL_BRAND",
+  "FASHION_RETAILER",
+  "IMPORTER",
+  "WHOLESALER",
+  "SOURCING_COMPANY",
+  "PROMOTIONAL_BUYER",
+  "OTHER",
+] as const;
+
+export const BUYER_TYPE_LABELS: Readonly<Record<(typeof BUYER_TYPES)[number], string>> = {
+  APPAREL_BRAND: "Apparel brand",
+  FASHION_RETAILER: "Fashion retailer",
+  IMPORTER: "Importer",
+  WHOLESALER: "Wholesaler",
+  SOURCING_COMPANY: "Sourcing company",
+  PROMOTIONAL_BUYER: "Promotional / corporate buyer",
+  OTHER: "Other",
+};
+
 const countryCode = z
   .string()
   .trim()
@@ -48,6 +68,7 @@ const countryCode = z
 
 export const requirementsSchema = z.object({
   category: z.enum(CATEGORIES).optional(),
+  buyerType: z.enum(BUYER_TYPES).optional(),
   quantityBand: z.enum(QUANTITY_BANDS).optional(),
   destinationCountry: countryCode.optional(),
   timeline: z.enum(TIMELINES).optional(),
@@ -215,6 +236,66 @@ export const assistantQuerySchema = z.object({
   question: z.string().trim().min(3, "Ask a question.").max(600),
   sessionId: z.uuid().optional(),
   source: z.enum(["homepage_section", "header_link", "footer_link", "brief_help"]).default("homepage_section"),
+});
+
+export const briefEditSchema = z.object({
+  requirements: requirementsSchema,
+  changeReason: z.string().trim().min(3, "Provide a short reason for the revision.").max(500),
+});
+
+export const companyUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(200).optional(),
+  countryCode: countryCode.optional(),
+  website: z.string().trim().max(253).optional(),
+  industry: z.string().trim().max(120).optional(),
+  ownerId: z.uuid().nullable().optional(),
+});
+
+export const contactUpdateSchema = z.object({
+  fullName: z.string().trim().min(2).max(200).optional(),
+  email: z.email().max(254).optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  roleTitle: z.string().trim().max(120).nullable().optional(),
+  isPrimary: z.boolean().optional(),
+});
+
+export const ANALYTICS_EVENTS = [
+  "page_view",
+  "product_category_view",
+  "inquiry_form_start",
+  "inquiry_form_submit",
+  "ai_assistant_open",
+] as const;
+
+export const analyticsEventSchema = z.object({
+  event: z.enum(ANALYTICS_EVENTS),
+  path: z.string().trim().max(240).optional(),
+  category: z.string().trim().max(80).optional(),
+  source: z.string().trim().max(80).optional(),
+});
+
+export const staffCreateSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter the staff member's full name.").max(120),
+  email: z.email("Enter a valid @rexyl.net or work email.").max(254),
+  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]),
+  password: z.string().min(10, "Initial password must be at least 10 characters.").max(128),
+});
+
+export const staffUpdateSchema = z.object({
+  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const kbSourceSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9][a-z0-9_-]{1,60}$/, "Use lowercase letters, numbers, or hyphens for the slug."),
+  title: z.string().trim().min(3, "Enter a clear source title.").max(160),
+  category: z.enum(["company", "categories", "materials", "markets", "process", "contact", "faq"]),
+  body: z.string().trim().min(10, "Provide at least 10 characters of approved factual copy.").max(20000),
+  status: z.enum(["DRAFT", "APPROVED", "RETIRED"]),
 });
 
 /* --------------------------------------------------------------- completeness */

@@ -6,7 +6,7 @@ import { getRepo } from "@/lib/repo-index";
 import { can } from "@/domain/permissions";
 import { Badge, Progress, StageBadge } from "@/components/ui";
 import { formatDate, formatDateTime, formatMoney, relativeTime, requirementSummary } from "@/lib/format";
-import { createContactAction, logActivityAction, updateCompanyOwnerAction } from "@/app/desk/actions";
+import { createContactAction, logActivityAction, updateCompanyAction, updateCompanyOwnerAction, updateContactAction } from "@/app/desk/actions";
 import { noticeFrom } from "@/lib/notices";
 
 export const metadata: Metadata = { title: "Company — Rexyl Desk", robots: { index: false } };
@@ -103,11 +103,45 @@ export default async function CompanyDetailPage({
             {companyContacts.length === 0 ? <p className="small muted">No contacts recorded.</p> : (
               <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {companyContacts.map((contact) => (
-                  <li key={contact.id} className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
-                    <div>
-                      <p className="small" style={{ margin: 0, fontWeight: 600 }}>{contact.fullName} {contact.isPrimary ? <Badge tone="brand">Primary</Badge> : null}</p>
-                      <p className="hint" style={{ margin: 0 }}>{contact.roleTitle ?? "—"} · {contact.email}{contact.phone ? ` · ${contact.phone}` : ""}</p>
+                  <li key={contact.id} style={{ borderBottom: "1px solid var(--line)", paddingBottom: 10 }}>
+                    <div className="between">
+                      <div>
+                        <p className="small" style={{ margin: 0, fontWeight: 600 }}>{contact.fullName} {contact.isPrimary ? <Badge tone="brand">Primary</Badge> : null}</p>
+                        <p className="hint" style={{ margin: 0 }}>{contact.roleTitle ?? "—"} · {contact.email}{contact.phone ? ` · ${contact.phone}` : ""}</p>
+                      </div>
                     </div>
+                    {mayContact ? (
+                      <details style={{ marginTop: 6 }}>
+                        <summary className="small muted" style={{ cursor: "pointer" }}>Edit contact</summary>
+                        <form action={updateContactAction} style={{ marginTop: 8 }}>
+                          <input type="hidden" name="contactId" value={contact.id} />
+                          <input type="hidden" name="returnTo" value={`/desk/companies/${company.id}`} />
+                          <div className="grid grid-2">
+                            <div className="field">
+                              <label className="label" htmlFor={`c-name-${contact.id}`}>Name</label>
+                              <input id={`c-name-${contact.id}`} name="fullName" className="input" defaultValue={contact.fullName} required minLength={2} maxLength={200} />
+                            </div>
+                            <div className="field">
+                              <label className="label" htmlFor={`c-email-${contact.id}`}>Email</label>
+                              <input id={`c-email-${contact.id}`} name="email" className="input" type="email" defaultValue={contact.email} required maxLength={254} />
+                            </div>
+                            <div className="field">
+                              <label className="label" htmlFor={`c-role-${contact.id}`}>Role</label>
+                              <input id={`c-role-${contact.id}`} name="roleTitle" className="input" defaultValue={contact.roleTitle ?? ""} maxLength={120} />
+                            </div>
+                            <div className="field">
+                              <label className="label" htmlFor={`c-phone-${contact.id}`}>Phone</label>
+                              <input id={`c-phone-${contact.id}`} name="phone" className="input" defaultValue={contact.phone ?? ""} maxLength={40} />
+                            </div>
+                          </div>
+                          <label className="check" style={{ margin: "0 0 8px" }}>
+                            <input type="checkbox" name="isPrimary" defaultChecked={contact.isPrimary} />
+                            <span className="small">Primary contact</span>
+                          </label>
+                          <button className="btn btn-sm" type="submit">Save contact</button>
+                        </form>
+                      </details>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -181,18 +215,44 @@ export default async function CompanyDetailPage({
             <h2 style={{ fontSize: "1.05rem" }}>Account owner</h2>
             <p className="small">Current: <strong>{company.ownerName ?? "unassigned"}</strong></p>
             {mayWrite ? (
-              <form action={updateCompanyOwnerAction}>
-                <input type="hidden" name="companyId" value={company.id} />
-                <input type="hidden" name="returnTo" value={`/desk/companies/${company.id}`} />
-                <div className="field">
-                  <label className="label" htmlFor="ownerId">Owner</label>
-                  <select id="ownerId" name="ownerId" className="select" defaultValue={company.ownerId ?? ""}>
-                    <option value="">Unassigned</option>
-                    {people.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
-                  </select>
-                </div>
-                <button className="btn btn-sm" type="submit">Update owner</button>
-              </form>
+              <>
+                <form action={updateCompanyOwnerAction}>
+                  <input type="hidden" name="companyId" value={company.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/companies/${company.id}`} />
+                  <div className="field">
+                    <label className="label" htmlFor="ownerId">Owner</label>
+                    <select id="ownerId" name="ownerId" className="select" defaultValue={company.ownerId ?? ""}>
+                      <option value="">Unassigned</option>
+                      {people.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
+                    </select>
+                  </div>
+                  <button className="btn btn-sm" type="submit">Update owner</button>
+                </form>
+                <details style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+                  <summary className="small" style={{ cursor: "pointer", fontWeight: 600 }}>Edit company details</summary>
+                  <form action={updateCompanyAction} style={{ marginTop: 10 }}>
+                    <input type="hidden" name="companyId" value={company.id} />
+                    <input type="hidden" name="returnTo" value={`/desk/companies/${company.id}`} />
+                    <div className="field">
+                      <label className="label" htmlFor="co-name">Company name</label>
+                      <input id="co-name" name="name" className="input" defaultValue={company.name} required minLength={2} maxLength={200} />
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="co-country">Country code</label>
+                      <input id="co-country" name="countryCode" className="input" defaultValue={company.countryCode} required maxLength={2} />
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="co-website">Website</label>
+                      <input id="co-website" name="website" className="input" defaultValue={company.website ?? ""} maxLength={253} />
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="co-industry">Industry</label>
+                      <input id="co-industry" name="industry" className="input" defaultValue={company.industry ?? ""} maxLength={120} />
+                    </div>
+                    <button className="btn btn-primary btn-sm" type="submit">Save details</button>
+                  </form>
+                </details>
+              </>
             ) : null}
           </section>
 

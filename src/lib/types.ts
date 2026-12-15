@@ -106,6 +106,34 @@ export type BriefEvent = {
   createdAt: string;
 };
 
+export type BriefVersion = {
+  briefId: UUID;
+  version: number;
+  payload: Requirements;
+  completeness: number;
+  createdByType: string;
+  changeReason: string | null;
+  createdAt: string;
+};
+
+export type AnalyticsEventName =
+  | "page_view"
+  | "product_category_view"
+  | "inquiry_form_start"
+  | "inquiry_form_submit"
+  | "ai_assistant_open";
+
+export type AnalyticsSummary = {
+  pageViews: number;
+  categoryViews: number;
+  formStarts: number;
+  formSubmits: number;
+  assistantOpens: number;
+  assistantSessions: number;
+  assistantQuestions: number;
+  assistantFallbackRate: number;
+};
+
 export type BriefMessage = {
   id: UUID;
   briefId?: UUID;
@@ -235,3 +263,26 @@ export type BriefFilter = {
 };
 
 export type Paginated<T> = { items: T[]; total: number };
+
+export const KB_CATEGORIES = [
+  "company",
+  "categories",
+  "materials",
+  "markets",
+  "process",
+  "contact",
+  "faq",
+] as const;
+
+export type AuditLogEntry = {
+  id: string;
+  actorType: string;
+  actorId: string | null;
+  actorName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+};

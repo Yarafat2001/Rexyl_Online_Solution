@@ -14,7 +14,14 @@ export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    const originHost = new URL(origin).host;
+    const expectedHosts = new Set<string>();
+    expectedHosts.add(new URL(request.url).host);
+    const fwdHost = request.headers.get("x-forwarded-host");
+    if (fwdHost) expectedHosts.add(fwdHost.split(",")[0]!.trim());
+    const hostHeader = request.headers.get("host");
+    if (hostHeader) expectedHosts.add(hostHeader.split(",")[0]!.trim());
+    return expectedHosts.has(originHost);
   } catch {
     return false;
   }

@@ -1,10 +1,13 @@
 import postgres from "postgres";
 import type {
   Activity,
+  AnalyticsSummary,
+  AuditLogEntry,
   Brief,
   BriefEvent,
   BriefFilter,
   BriefMessage,
+  BriefVersion,
   Company,
   CompanySummary,
   Contact,
@@ -247,17 +250,49 @@ export class PostgresRepository implements Repository {
     return rows.map(mapStaff);
   }
 
+  async listAllStaff(): Promise<StaffUser[]> {
+    const rows = await this.sql`
+      select * from staff_users where deleted_at is null order by full_name
+    `;
+    return rows.map(mapStaff);
+  }
+
   async createStaff(input: { email: string; fullName: string; role: StaffRole; passwordHash: string }): Promise<StaffUser> {
     const rows = await this.sql`
       insert into staff_users (email, full_name, role, password_hash, password_updated_at)
-      values (${input.email}, ${input.fullName}, ${input.role}, ${input.passwordHash}, now())
+      values (${input.email.trim().toLowerCase()}, ${input.fullName.trim()}, ${input.role}, ${input.passwordHash}, now())
       on conflict do nothing
       returning *
     `;
     if (rows[0]) return mapStaff(rows[0]);
-    const existing = await this.findStaffByEmail(input.email);
-    if (!existing) throw new Error("Could not create or find the staff user.");
-    return existing;
+    throw new Error("A staff account with that email already exists.");
+  }
+
+  async updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser> {
+    if (input.id === input.actorId && input.isActive === false) {
+      throw new Error("You cannot deactivate your own active session.");
+    }
+    return this.sql.begin(async (tx: Tx) => {
+      const current = await tx`select * from staff_users where id = ${input.id} and deleted_at is null limit 1`;
+      if (!current[0]) throw new Error("Staff user not found.");
+      const rows = await tx`
+        update staff_users set
+          role = coalesce(${input.role ?? null}, role),
+          is_active = ${input.isActive === undefined ? tx`is_active` : input.isActive}
+        where id = ${input.id}
+        returning *
+      `;
+      if (input.isActive === false) {
+        await tx`update staff_sessions set revoked_at = now() where staff_user_id = ${input.id} and revoked_at is null`;
+      }
+      await tx`
+        insert into audit_log (actor_type, actor_id, action, entity_type, entity_id, before, after)
+        values ('STAFF', ${input.actorId}, 'staff.updated', 'CAMPAIGN', ${input.id},
+                ${tx.json({ role: current[0].role, isActive: current[0].is_active })},
+                ${tx.json({ role: rows[0]!.role, isActive: rows[0]!.is_active })})
+      `;
+      return mapStaff(rows[0]!);
+    });
   }
 
   async setStaffLogin(id: string): Promise<void> {
@@ -437,6 +472,65 @@ export class PostgresRepository implements Repository {
       const rows = await tx`select ${this.briefColumns} ${this.briefFrom} where b.id = ${id}`;
       return mapBrief(rows[0]);
     });
+  }
+
+  async updateBriefRequirements(input: {
+    id: string;
+    actorId: string;
+    requirements: Requirements;
+    changeReason: string;
+  }): Promise<Brief> {
+    return this.sql.begin(async (tx: Tx) => {
+      const current = await tx`select * from briefs where id = ${input.id} and deleted_at is null for update`;
+      const brief = current[0];
+      if (!brief) throw new Error("Brief not found.");
+      const companyRow = (await tx`select * from companies where id = ${brief.company_id}`)[0];
+      const contactRow = (await tx`select * from contacts where id = ${brief.contact_id}`)[0];
+      const score = scoreBrief({
+        requirements: input.requirements,
+        company: { name: companyRow?.name ?? null, countryCode: companyRow?.country_code ?? null },
+        contact: { fullName: contactRow?.full_name ?? null, email: contactRow?.email ?? null },
+      });
+      const version = Number(brief.version) + 1;
+      await tx`
+        update briefs set
+          current_requirements = ${tx.json(input.requirements)},
+          completeness_score = ${score},
+          version = ${version},
+          last_activity_at = now()
+        where id = ${input.id}
+      `;
+      await tx`
+        insert into brief_versions (brief_id, version, payload, completeness, created_by_type, change_reason)
+        values (${input.id}, ${version}, ${tx.json(input.requirements)}, ${score}, 'STAFF', ${input.changeReason})
+      `;
+      await tx`
+        insert into audit_log (actor_type, actor_id, action, entity_type, entity_id, before, after)
+        values ('STAFF', ${input.actorId}, 'brief.requirements_updated', 'BRIEF', ${input.id},
+                ${tx.json(brief.current_requirements ?? {})},
+                ${tx.json({ version, completeness: score, reason: input.changeReason })})
+      `;
+      const rows = await tx`select ${this.briefColumns} ${this.briefFrom} where b.id = ${input.id}`;
+      return mapBrief(rows[0]);
+    });
+  }
+
+  async listBriefVersions(briefId: string): Promise<BriefVersion[]> {
+    const rows = await this.sql`
+      select brief_id, version, payload, completeness, created_by_type, change_reason, created_at
+      from brief_versions
+      where brief_id = ${briefId}
+      order by version desc
+    `;
+    return rows.map((r) => ({
+      briefId: r.brief_id,
+      version: Number(r.version),
+      payload: (r.payload ?? {}) as Requirements,
+      completeness: numRequired(r.completeness),
+      createdByType: r.created_by_type,
+      changeReason: r.change_reason ?? null,
+      createdAt: isoRequired(r.created_at),
+    }));
   }
 
   async recordConsent(input: { briefId: string; type: "PRIVACY" | "MARKETING" | "DATA_TRANSFER"; textVersion: string; granted: boolean; ipHash?: string; userAgent?: string }): Promise<void> {
@@ -875,6 +969,31 @@ export class PostgresRepository implements Repository {
     return mapContact(rows[0]);
   }
 
+  async updateContact(
+    id: string,
+    patch: Partial<{ fullName: string; email: string; phone: string | null; roleTitle: string | null; isPrimary: boolean }>,
+  ): Promise<Contact> {
+    return this.sql.begin(async (tx: Tx) => {
+      const existing = await tx`select * from contacts where id = ${id} and deleted_at is null limit 1`;
+      const current = existing[0];
+      if (!current) throw new Error("Contact not found.");
+      if (patch.isPrimary && current.company_id) {
+        await tx`update contacts set is_primary = false where company_id = ${current.company_id} and id <> ${id}`;
+      }
+      const rows = await tx`
+        update contacts set
+          full_name = coalesce(${patch.fullName ?? null}, full_name),
+          email = coalesce(${patch.email ?? null}, email),
+          phone = ${patch.phone === undefined ? tx`phone` : patch.phone},
+          role_title = ${patch.roleTitle === undefined ? tx`role_title` : patch.roleTitle},
+          is_primary = ${patch.isPrimary === undefined ? tx`is_primary` : patch.isPrimary}
+        where id = ${id}
+        returning *
+      `;
+      return mapContact(rows[0]!);
+    });
+  }
+
   /* ------------------------------------------------- activities and tasks */
 
   async listActivities(filter: { briefId?: string; companyId?: string; contactId?: string; limit?: number }): Promise<Activity[]> {
@@ -1004,6 +1123,53 @@ export class PostgresRepository implements Repository {
       id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
       version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
     }));
+  }
+
+  async listAllKbSources(): Promise<KbSource[]> {
+    const rows = await this.sql`
+      select * from kb_sources order by category, slug, version desc
+    `;
+    return rows.map((r) => ({
+      id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
+      version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
+    }));
+  }
+
+  async saveKbSource(input: { id?: string; slug: string; title: string; category: string; body: string; status: KbSource["status"]; actorId: string }): Promise<KbSource> {
+    const slug = input.slug.trim().toLowerCase();
+    const approvedOn = input.status === "APPROVED" ? new Date().toISOString().slice(0, 10) : null;
+    return this.sql.begin(async (tx: Tx) => {
+      if (input.status === "APPROVED") {
+        await tx`update kb_sources set status = 'RETIRED' where slug = ${slug} and status = 'APPROVED'`;
+      }
+      const verRows = await tx`select coalesce(max(version), 0)::int as mv from kb_sources where slug = ${slug}`;
+      const nextVersion = numRequired(verRows[0]?.mv) + 1;
+      const inserted = await tx`
+        insert into kb_sources (slug, title, category, body, version, status, approved_by, approved_on, supersedes_id)
+        values (
+          ${slug},
+          ${input.title.trim()},
+          ${input.category},
+          ${input.body.trim()},
+          ${nextVersion},
+          ${input.status},
+          ${input.status === "APPROVED" ? input.actorId : null},
+          ${approvedOn},
+          ${input.id ?? null}
+        )
+        returning *
+      `;
+      const r = inserted[0]!;
+      await tx`
+        insert into audit_log (actor_type, actor_id, action, entity_type, entity_id, after)
+        values ('STAFF', ${input.actorId}, 'kb.saved', 'KB_SOURCE', ${r.id},
+                ${tx.json({ slug, status: input.status, version: nextVersion })})
+      `;
+      return {
+        id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
+        version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
+      };
+    });
   }
 
   async searchKnowledge(query: string, limit: number): Promise<KbMatch[]> {
@@ -1175,13 +1341,70 @@ export class PostgresRepository implements Repository {
   }
 
   async audit(input: { actorType: ActorType; actorId?: string; action: string; entityType: string; entityId?: string; before?: unknown; after?: unknown; requestId?: string; ipHash?: string }): Promise<void> {
+    const VALID_RECORD_TYPES = new Set(["COMPANY", "CONTACT", "BRIEF", "ACTIVITY", "TASK", "CAMPAIGN", "KB_SOURCE"]);
+    const safeType = VALID_RECORD_TYPES.has(input.entityType) ? input.entityType : "CAMPAIGN";
     await this.sql`
       insert into audit_log (actor_type, actor_id, action, entity_type, entity_id, before, after, request_id, ip_hash)
       values (${input.actorType.toUpperCase()}, ${input.actorId ?? null}, ${input.action},
-              ${input.entityType}, ${input.entityId ?? null},
+              ${safeType}, ${input.entityId ?? null},
               ${input.before == null ? null : this.sql.json(input.before as never)},
               ${input.after == null ? null : this.sql.json(input.after as never)},
               ${input.requestId ?? null}, ${input.ipHash ?? null})
     `;
+  }
+
+  async listAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
+    const rows = await this.sql`
+      select a.*, u.full_name as actor_name
+      from audit_log a
+      left join staff_users u on u.id = a.actor_id
+      order by a.created_at desc
+      limit ${limit}
+    `;
+    return rows.map((r) => ({
+      id: String(r.id),
+      actorType: String(r.actor_type),
+      actorId: r.actor_id ?? null,
+      actorName: r.actor_name ?? null,
+      action: String(r.action),
+      entityType: String(r.entity_type),
+      entityId: r.entity_id ?? null,
+      before: r.before ?? null,
+      after: r.after ?? null,
+      createdAt: isoRequired(r.created_at),
+    }));
+  }
+
+  async getAnalyticsSummary(): Promise<AnalyticsSummary> {
+    const [events, sessions, messages, submits] = await Promise.all([
+      this.sql`
+        select action, count(*)::int as n
+        from audit_log
+        where action like 'analytics.%'
+        group by action
+      `,
+      this.sql`select count(*)::int as n from assistant_sessions`,
+      this.sql`
+        select
+          count(*) filter (where role = 'USER')::int as questions,
+          count(*) filter (where role = 'ASSISTANT')::int as answers,
+          count(*) filter (where role = 'ASSISTANT' and fallback_reason is not null)::int as fallbacks
+        from assistant_messages
+      `,
+      this.sql`select count(*)::int as n from briefs where deleted_at is null and submitted_at is not null`,
+    ]);
+    const counts = new Map<string, number>(events.map((row) => [String(row.action), numRequired(row.n)]));
+    const answers = numRequired(messages[0]?.answers);
+    const fallbacks = numRequired(messages[0]?.fallbacks);
+    return {
+      pageViews: counts.get("analytics.page_view") ?? 0,
+      categoryViews: counts.get("analytics.product_category_view") ?? 0,
+      formStarts: counts.get("analytics.inquiry_form_start") ?? 0,
+      formSubmits: (counts.get("analytics.inquiry_form_submit") ?? 0) + numRequired(submits[0]?.n),
+      assistantOpens: counts.get("analytics.ai_assistant_open") ?? 0,
+      assistantSessions: numRequired(sessions[0]?.n),
+      assistantQuestions: numRequired(messages[0]?.questions),
+      assistantFallbackRate: answers === 0 ? 0 : fallbacks / answers,
+    };
   }
 }

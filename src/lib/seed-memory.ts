@@ -570,7 +570,7 @@ export function seedMemory(): MemorySeed {
       title: "About Rexyl Textile Limited",
       category: "company",
       body:
-        "Rexyl Textile Limited is a Bangladesh-based apparel sourcing company working with international buyers. Rexyl coordinates sourcing, costing, sampling and production follow-up; manufacturing partners produce the goods. Rexyl does not own the partner factories and does not share their names without authorisation. The team is based in Dhaka and works Sunday to Thursday, 09:00 to 18:00 Bangladesh time.",
+        "Rexyl Textile Limited is a Bangladesh-based apparel sourcing company working with international buyers, led by Managing Director Khairul Alam. Our office is at Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh. Rexyl coordinates sourcing, costing, sampling and production follow-up; manufacturing partners produce the goods. Rexyl does not own the partner factories and does not share their names without authorisation. The team works Sunday to Thursday, 09:00 to 18:00 Bangladesh time.",
       version: 2,
       status: "APPROVED",
       approvedOn: "2026-12-01",
@@ -582,8 +582,8 @@ export function seedMemory(): MemorySeed {
       title: "Categories Rexyl sources",
       category: "categories",
       body:
-        "Rexyl works across knits (polos, t-shirts, sweatshirts, knit tops), woven (shirts, trousers, jackets, chinos), denim (jeans, jackets and washes) and sweaters (flat knit, jacquard and blends). Workwear is quoted only after Rexyl confirms capability for the specific construction; it is not a blanket offer. If a product does not fit a listed category, describe it in the sourcing brief and the team will confirm during qualification.",
-      version: 1,
+        "Rexyl works across knits (polos, t-shirts, sweatshirts, hoodies, knit tops), woven (shirts, trousers, jackets, chinos, overshirts), denim (jeans, jackets and washes) and sweaters (flat knit, jacquard and blends). Workwear and uniforms are quoted only after Rexyl confirms capability for the specific construction; they are not a blanket offer. If a product does not fit a listed category, describe it in the sourcing brief and the team will confirm during qualification.",
+      version: 2,
       status: "APPROVED",
       approvedOn: "2026-12-01",
       locale: "en",
@@ -630,10 +630,10 @@ export function seedMemory(): MemorySeed {
       title: "Contacting the Rexyl team",
       category: "contact",
       body:
-        "Email sourcing@rexyl.net or use the sourcing brief on this website. The desk is staffed Sunday to Thursday, 09:00 to 18:00 Bangladesh time. For a specific requirement, the brief is the fastest route to a named human answer because it carries the details the team needs.",
-      version: 1,
+        "Email info@rexyl.net or sourcing@rexyl.net, call +88 01713042328, or start a sourcing brief on this website. Our Dhaka office is at Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh, staffed Sunday to Thursday, 09:00 to 18:00 Bangladesh time. For a specific requirement, the brief is the fastest route to a named human answer because it carries the details the team needs.",
+      version: 2,
       status: "APPROVED",
-      approvedOn: "2026-12-01",
+      approvedOn: "2026-12-10",
       locale: "en",
     },
     {
@@ -670,7 +670,7 @@ export function seedMemory(): MemorySeed {
 
   return {
     staff: [
-      staff(STAFF.md, "md@rexyl.net", "Rexyl Managing Director", "MD", "ChangeMe!2026"),
+      staff(STAFF.md, "md@rexyl.net", "Khairul Alam", "MD", "ChangeMe!2026"),
       staff(STAFF.lead, "lead@rexyl.net", "Sadia Rahman", "LEAD", "ChangeMe!2026"),
       staff(STAFF.coordinator, "coordinator@rexyl.net", "Rexyl Coordinator", "COORDINATOR", "ChangeMe!2026"),
       staff(STAFF.finance, "finance@rexyl.net", "Accounts", "FINANCE", "ChangeMe!2026"),

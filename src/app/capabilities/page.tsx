@@ -1,38 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContentPage } from "@/components/content-page";
+import { AnalyticsPing } from "@/components/analytics-ping";
+import { site } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "Capabilities",
   description: "Knit, woven, denim and sweater sourcing from Bangladesh, coordinated by Rexyl.",
 };
-
-const CATEGORIES = [
-  {
-    code: "KNITS",
-    name: "Knits",
-    body: "Polos, tees, sweatshirts, hoodies and knit tops. We confirm the construction, fabric and decoration route during qualification rather than assuming a factory.",
-    examples: ["Jersey and piqué", "Fleece and loopback", "Yarn-dyed stripes", "Print and embroidery"],
-  },
-  {
-    code: "WOVEN",
-    name: "Woven",
-    body: "Shirts, trousers, chinos, jackets and overshirts. Woven programmes usually depend on fabric selection, so the fabric route is agreed early.",
-    examples: ["Cotton and blends", "Twill and poplin", "Lined outerwear", "Garment dye and wash"],
-  },
-  {
-    code: "DENIM",
-    name: "Denim",
-    body: "Jeans, jackets and washes. Wash development is treated as part of sampling, not an afterthought, because it changes both hand-feel and timing.",
-    examples: ["Rigid and stretch", "Stone and enzyme wash", "Laser and whiskering", "Recycled content"],
-  },
-  {
-    code: "SWEATERS",
-    name: "Sweaters",
-    body: "Flat knit, jacquard and blends. Gauge, yarn and panel construction are confirmed in writing before sampling.",
-    examples: ["Lambswool and merino", "Cotton and blends", "Jacquard panels", "Hand-flat and machine"],
-  },
-];
 
 export default function CapabilitiesPage() {
   return (
@@ -41,15 +16,20 @@ export default function CapabilitiesPage() {
       title="What we source, and how we confirm it."
       lede="Rexyl coordinates apparel sourcing from Bangladesh across four core categories. A category on this page means we can assess a requirement in it — not that a specific factory, capacity or certification is already committed."
     >
-      <div className="grid grid-2" style={{ marginBottom: 24 }}>
-        {CATEGORIES.map((category) => (
-          <section className="card card-accent" key={category.code}>
-            <h2 style={{ fontSize: "1.2rem" }}>{category.name}</h2>
-            <p className="small">{category.body}</p>
-            <ul className="small muted" style={{ paddingLeft: 18, marginBottom: 12 }}>
-              {category.examples.map((example) => <li key={example}>{example}</li>)}
-            </ul>
-            <Link href={`/brief?category=${category.code}`} className="btn btn-sm">Start a {category.name.toLowerCase()} brief</Link>
+      <AnalyticsPing event="product_category_view" source="capabilities_page" />
+
+      <div className="grid grid-2" style={{ marginBottom: 28 }}>
+        {site.capabilities.cards.map((category) => (
+          <section className="cap-card" key={category.code}>
+            <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
+            <div className="cap-card-body">
+              <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
+              <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
+              <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
+              <Link href={`/brief?category=${category.code}`} className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
+                Start a {category.name.toLowerCase()} brief
+              </Link>
+            </div>
           </section>
         ))}
       </div>

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
+import { RexylLogo } from "@/components/brand-logo";
 import { currentStaff } from "@/lib/auth";
 import { site } from "@/content/site";
 
@@ -19,14 +20,13 @@ export default async function LoginPage() {
     <main id="main" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20, background: "var(--paper)" }}>
       <div style={{ width: "100%", maxWidth: 420 }}>
         <Link href="/" className="brand" style={{ marginBottom: 22 }}>
-          <span className="brand-mark" aria-hidden="true">RX</span>
-          <span>Rexyl <span className="muted" style={{ fontWeight: 500 }}>Sourcing Desk</span></span>
+          <RexylLogo variant="dark" height={34} />
         </Link>
-        <div className="card" style={{ padding: 28 }}>
-          <p className="eyebrow" style={{ marginBottom: 8 }}>Staff access</p>
+        <div className="card card-accent" style={{ padding: 28 }}>
+          <p className="eyebrow" style={{ marginBottom: 8 }}>Staff desk access</p>
           <h1 style={{ fontSize: "1.6rem", marginBottom: 6 }}>Sign in</h1>
           <p className="small muted" style={{ marginBottom: 20 }}>
-            The desk is for Rexyl staff. Every action is attributed and audited.
+            Internal sourcing desk for Rexyl Textile Limited staff. Every action is attributed and audited.
           </p>
           <Suspense fallback={<p className="small muted">Loading…</p>}>
             <LoginForm />

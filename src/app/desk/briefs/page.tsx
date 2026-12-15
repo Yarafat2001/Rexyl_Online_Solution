@@ -3,10 +3,11 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { getRepo } from "@/lib/repo-index";
 import { STAGES, STAGE_LABELS, type Stage } from "@/domain/stages";
+import { can } from "@/domain/permissions";
 import { EmptyState, SlaBadge, StageBadge } from "@/components/ui";
 import type { SlaState } from "@/lib/types";
 import { slaState, hoursRemaining } from "@/lib/sla";
-import { formatDate, relativeTime, requirementSummary } from "@/lib/format";
+import { buyerTypeLabel, formatDate, relativeTime, requirementSummary } from "@/lib/format";
 import { single } from "@/lib/notices";
 
 export const metadata: Metadata = { title: "Briefs — Rexyl Desk", robots: { index: false } };
@@ -30,6 +31,7 @@ export default async function BriefsPage({
     ownerId: mine ? staff.id : undefined,
     limit: 200,
   });
+  const mayExport = can(staff.role, "export.run");
 
   return (
     <>
@@ -37,9 +39,14 @@ export default async function BriefsPage({
         <div>
           <p className="eyebrow" style={{ marginBottom: 4 }}>Records</p>
           <h1 style={{ marginBottom: 4 }}>Briefs</h1>
-          <p className="muted" style={{ margin: 0 }}>{result.total} brief{result.total === 1 ? "" : "s"} match your view.</p>
+          <p className="muted num" style={{ margin: 0 }}>{result.total} brief{result.total === 1 ? "" : "s"} match your view.</p>
         </div>
-        <Link href="/desk/queue" className="btn btn-sm">Open queue</Link>
+        <div className="row">
+          {mayExport ? (
+            <a href="/api/desk/export" className="btn btn-sm">Export CSV</a>
+          ) : null}
+          <Link href="/desk/queue" className="btn btn-sm">Open queue</Link>
+        </div>
       </div>
 
       <form method="get" className="card card-flat" style={{ marginBottom: 16, padding: 14 }}>
@@ -86,16 +93,19 @@ export default async function BriefsPage({
                   <tr key={brief.id}>
                     <td>
                       <Link href={`/desk/briefs/${brief.id}`} style={{ fontWeight: 600 }}>{brief.companyName ?? "Unknown company"}</Link>
-                      <div className="small muted">{brief.reference} · {brief.contactName ?? "No contact"}</div>
+                      <div className="small muted num">{brief.reference} · {brief.contactName ?? "No contact"}</div>
                     </td>
                     <td className="small">
                       {requirementSummary(brief.requirements)}
-                      <div className="hint">Submitted {formatDate(brief.submittedAt)} · {brief.requirements.destinationCountry ?? "—"}</div>
+                      <div className="hint num">
+                        Submitted {formatDate(brief.submittedAt)} · {brief.requirements.destinationCountry ?? "—"}
+                        {brief.requirements.buyerType ? ` · ${buyerTypeLabel(brief.requirements.buyerType)}` : ""}
+                      </div>
                     </td>
                     <td><StageBadge stage={brief.stage} /></td>
                     <td><SlaBadge state={state} hours={hoursRemaining(brief.slaDueAt)} /></td>
                     <td className="small">{brief.ownerName ?? <span style={{ color: "var(--danger)" }}>Unassigned</span>}</td>
-                    <td className="small muted">{relativeTime(brief.lastActivityAt)}</td>
+                    <td className="small muted num">{relativeTime(brief.lastActivityAt)}</td>
                   </tr>
                 );
               })}

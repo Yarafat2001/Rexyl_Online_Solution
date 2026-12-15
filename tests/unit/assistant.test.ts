@@ -104,4 +104,16 @@ describe("grounded assistant", () => {
     );
     expect(result).toMatchObject({ ok: false, rule: "NO_CITATION" });
   });
+
+  it("answers Dhaka office and Managing Director questions from approved KB", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "Where is your Dhaka office and who is the Managing Director?",
+      source: "homepage_section",
+    });
+    expect(reply.fallback).toBe(false);
+    expect(reply.citations.length).toBeGreaterThan(0);
+    expect(reply.answer).toMatch(/Baridhara|Khairul Alam/i);
+  });
 });

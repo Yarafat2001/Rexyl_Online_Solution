@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  BUYER_TYPES,
+  BUYER_TYPE_LABELS,
   CATEGORIES,
   CATEGORY_LABELS,
   QUANTITY_BANDS,
@@ -16,13 +18,15 @@ import {
   type Requirements,
 } from "@/domain/brief";
 import type { Brief } from "@/lib/types";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { trackEvent } from "@/components/analytics-ping";
 
 type FormState = {
   fullName: string;
   email: string;
   phone: string;
   roleTitle: string;
+  buyerType: string;
   companyName: string;
   companyWebsite: string;
   companyCountry: string;
@@ -44,6 +48,7 @@ const INITIAL: FormState = {
   email: "",
   phone: "",
   roleTitle: "",
+  buyerType: "",
   companyName: "",
   companyWebsite: "",
   companyCountry: "",
@@ -80,6 +85,7 @@ const STEPS = [
 function requirementsFrom(form: FormState): Requirements {
   return {
     category: form.category ? (form.category as Requirements["category"]) : undefined,
+    buyerType: form.buyerType ? (form.buyerType as Requirements["buyerType"]) : undefined,
     quantityBand: form.quantityBand ? (form.quantityBand as Requirements["quantityBand"]) : undefined,
     destinationCountry: form.destinationCountry || undefined,
     timeline: form.timeline ? (form.timeline as Requirements["timeline"]) : undefined,
@@ -114,11 +120,26 @@ function validateStep(step: number, form: FormState): Record<string, string> {
   return errors;
 }
 
-export function BriefWizard({ initialCategory, initialToken }: { initialCategory?: string; initialToken?: string }) {
+export function BriefWizard({
+  initialCategory,
+  initialNotes,
+  initialFabric,
+  initialBuyerType,
+  initialToken,
+}: {
+  initialCategory?: string;
+  initialNotes?: string;
+  initialFabric?: string;
+  initialBuyerType?: string;
+  initialToken?: string;
+}) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>({
     ...INITIAL,
     category: initialCategory && (CATEGORIES as readonly string[]).includes(initialCategory) ? initialCategory : "",
+    notes: initialNotes ? initialNotes.slice(0, 4000) : "",
+    fabricSourcing: initialFabric && (FABRIC_SOURCING as readonly string[]).includes(initialFabric) ? initialFabric : "",
+    buyerType: initialBuyerType && (BUYER_TYPES as readonly string[]).includes(initialBuyerType) ? initialBuyerType : "",
   });
   const [token, setToken] = useState<string | null>(initialToken ?? null);
   const [brief, setBrief] = useState<Brief | null>(null);
@@ -158,6 +179,7 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
       email: value.contactEmail ?? current.email,
       companyName: value.companyName ?? current.companyName,
       companyCountry: value.countryCode ?? current.companyCountry,
+      buyerType: r.buyerType ?? current.buyerType,
       category: r.category ?? current.category,
       notes: r.notes ?? current.notes,
       techPackReady: r.techPackReady === undefined ? current.techPackReady : r.techPackReady ? "yes" : "no",
@@ -232,6 +254,7 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
       }
       setToken(data.token);
       setBrief(data.brief);
+      trackEvent("inquiry_form_start", { category: form.category || undefined });
       if (typeof window !== "undefined") {
         window.localStorage.setItem("rexyl_draft_token", data.token);
         const url = new URL(window.location.href);
@@ -346,6 +369,7 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
       }
       setBrief(data.brief);
       setState("submitted");
+      trackEvent("inquiry_form_submit", { category: form.category || undefined });
       if (typeof window !== "undefined") {
         window.localStorage.removeItem("rexyl_draft_token");
       }
@@ -357,16 +381,16 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
 
   if (state === "submitted" && brief) {
     return (
-      <div className="card" style={{ maxWidth: 680, margin: "0 auto", textAlign: "center", padding: "clamp(24px, 5vw, 48px)" }}>
+      <div className="card card-accent" style={{ maxWidth: 680, margin: "0 auto", textAlign: "center", padding: "clamp(24px, 5vw, 48px)" }}>
         <p className="eyebrow" style={{ justifyContent: "center" }}>Brief received</p>
-        <h1 style={{ fontSize: "clamp(1.7rem, 3vw, 2.3rem)" }}>{brief.reference}</h1>
+        <h1 className="num" style={{ fontSize: "clamp(1.7rem, 3vw, 2.3rem)" }}>{brief.reference}</h1>
         <p className="lede" style={{ margin: "0 auto 20px" }}>
           A named Rexyl coordinator will review your requirement and reply in writing. Your acknowledgment email is on its way.
         </p>
         <div className="grid grid-2" style={{ textAlign: "left", marginBottom: 22 }}>
           <div className="card card-flat">
             <p className="stat-label">Response by</p>
-            <p style={{ fontWeight: 600, margin: 0 }}>{formatDateTime(brief.slaDueAt)}</p>
+            <p className="num" style={{ fontWeight: 600, margin: 0 }}>{formatDateTime(brief.slaDueAt)}</p>
             <p className="hint">Dhaka business hours</p>
           </div>
           <div className="card card-flat">
@@ -387,15 +411,15 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
 
   return (
     <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "start", gap: 24 }}>
-      <section className="card" aria-labelledby="wizard-step-title">
+      <section className="card card-accent" aria-labelledby="wizard-step-title">
         <div className="between" style={{ marginBottom: 18 }}>
           <div>
-            <p className="eyebrow" style={{ marginBottom: 4 }}>Step {step} of 4 · {STEPS[step - 1]?.title}</p>
+            <p className="eyebrow num" style={{ marginBottom: 4 }}>Step {step} of 4 · {STEPS[step - 1]?.title}</p>
             <h1 id="wizard-step-title" tabIndex={-1} style={{ fontSize: "clamp(1.4rem, 2.4vw, 1.9rem)", marginBottom: 0 }}>
               {STEPS[step - 1]?.title}
             </h1>
           </div>
-          <span className="badge badge-brand">{completeness}% complete</span>
+          <span className="badge badge-brand num">{completeness}% complete</span>
         </div>
 
         {state === "loading" ? <p className="small muted">Loading your saved draft…</p> : null}
@@ -432,16 +456,24 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
                 </Field>
               </div>
               <div className="grid grid-2">
+                <Field id="buyerType" label="Buyer type (optional)">
+                  <select id="field-buyerType" className="select" value={form.buyerType} onChange={(e) => update("buyerType", e.target.value)}>
+                    <option value="">Select organisation type</option>
+                    {BUYER_TYPES.map((code) => <option key={code} value={code}>{BUYER_TYPE_LABELS[code]}</option>)}
+                  </select>
+                </Field>
                 <Field id="roleTitle" label="Role (optional)">
                   <input id="field-roleTitle" className="input" value={form.roleTitle} onChange={(e) => update("roleTitle", e.target.value)} autoComplete="organization-title" />
                 </Field>
+              </div>
+              <div className="grid grid-2">
                 <Field id="phone" label="Phone (optional)">
                   <input id="field-phone" className="input" value={form.phone} onChange={(e) => update("phone", e.target.value)} autoComplete="tel" />
                 </Field>
+                <Field id="companyWebsite" label="Company website (optional)">
+                  <input id="field-companyWebsite" className="input" value={form.companyWebsite} onChange={(e) => update("companyWebsite", e.target.value)} placeholder="example.com" autoComplete="url" />
+                </Field>
               </div>
-              <Field id="companyWebsite" label="Company website (optional)">
-                <input id="field-companyWebsite" className="input" value={form.companyWebsite} onChange={(e) => update("companyWebsite", e.target.value)} placeholder="example.com" autoComplete="url" />
-              </Field>
             </fieldset>
           ) : null}
 
@@ -514,14 +546,14 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
                 <h3 style={{ fontSize: "1rem" }}>Summary</h3>
                 <dl className="small" style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "6px 12px", margin: 0 }}>
                   <dt className="muted">Contact</dt><dd style={{ margin: 0 }}>{form.fullName} · {form.email}</dd>
-                  <dt className="muted">Company</dt><dd style={{ margin: 0 }}>{form.companyName} · {form.companyCountry}</dd>
+                  <dt className="muted">Company</dt><dd style={{ margin: 0 }}>{form.companyName} · {form.companyCountry}{form.buyerType ? ` · ${BUYER_TYPE_LABELS[form.buyerType as keyof typeof BUYER_TYPE_LABELS]}` : ""}</dd>
                   <dt className="muted">Product</dt><dd style={{ margin: 0 }}>{CATEGORY_LABELS[form.category as keyof typeof CATEGORY_LABELS] ?? "—"}</dd>
                   <dt className="muted">Quantity</dt><dd style={{ margin: 0 }}>{QUANTITY_LABELS[form.quantityBand as keyof typeof QUANTITY_LABELS] ?? "—"}</dd>
                   <dt className="muted">Timeline</dt><dd style={{ margin: 0 }}>{TIMELINE_LABELS[form.timeline as keyof typeof TIMELINE_LABELS] ?? "—"}</dd>
                   <dt className="muted">Destination</dt><dd style={{ margin: 0 }}>{form.destinationCountry || "—"}</dd>
                 </dl>
                 <div style={{ marginTop: 12 }}>
-                  {[2, 3].map((n) => (
+                  {[1, 2, 3].map((n) => (
                     <button key={n} type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(n)}>Edit step {n}</button>
                   ))}
                 </div>
@@ -560,8 +592,8 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
       <aside className="stack">
         <div className="card">
           <h3>Completeness</h3>
-          <div role="progressbar" aria-valuenow={completeness} aria-valuemin={0} aria-valuemax={100} aria-label="Brief completeness" style={{ height: 8, borderRadius: 999, background: "var(--surface-2)", overflow: "hidden", marginBottom: 10 }}>
-            <div style={{ width: `${completeness}%`, height: "100%", background: completeness >= 80 ? "var(--ok)" : completeness >= 50 ? "var(--accent)" : "var(--danger)" }} />
+          <div role="progressbar" aria-valuenow={completeness} aria-valuemin={0} aria-valuemax={100} aria-label="Brief completeness" style={{ height: 8, borderRadius: 2, background: "var(--surface-2)", overflow: "hidden", marginBottom: 10 }}>
+            <div style={{ width: `${completeness}%`, height: "100%", background: completeness >= 80 ? "var(--ok)" : completeness >= 50 ? "var(--red)" : "var(--danger)" }} />
           </div>
           <p className="small muted" style={{ marginBottom: missing.length ? 8 : 0 }}>
             {completeness >= 80 ? "Complete enough for qualification." : "Enough to submit at 50%. More detail means a faster, better answer."}
@@ -584,7 +616,7 @@ export function BriefWizard({ initialCategory, initialToken }: { initialCategory
           <div className="card card-flat">
             <h3>Resume link</h3>
             <p className="small muted">Keep this link. It is the key to your draft and status page — no account needed.</p>
-            <code className="small" style={{ display: "block", wordBreak: "break-all", background: "var(--surface-2)", padding: 10, borderRadius: 6 }}>
+            <code className="small" style={{ display: "block", wordBreak: "break-all", background: "var(--surface-2)", padding: 10, borderRadius: 2 }}>
               {typeof window !== "undefined" ? `${window.location.origin}/brief?draft=${token}` : `/brief?draft=${token}`}
             </code>
           </div>

@@ -16,6 +16,9 @@ export default async function BriefPage({
 }) {
   const params = await searchParams;
   const category = typeof params.category === "string" ? params.category : undefined;
+  const notes = typeof params.notes === "string" ? params.notes : undefined;
+  const fabric = typeof params.fabric === "string" ? params.fabric : undefined;
+  const buyerType = typeof params.buyerType === "string" ? params.buyerType : undefined;
   const draft = typeof params.draft === "string" ? params.draft : undefined;
 
   return (
@@ -33,7 +36,13 @@ export default async function BriefPage({
             </div>
             <Link href="/" className="btn btn-sm">Back to home</Link>
           </div>
-          <BriefWizard initialCategory={category} initialToken={draft} />
+          <BriefWizard
+            initialCategory={category}
+            initialNotes={notes}
+            initialFabric={fabric}
+            initialBuyerType={buyerType}
+            initialToken={draft}
+          />
         </div>
       </main>
       <SiteFooter />

@@ -16,12 +16,14 @@ function percent(part: number, whole: number): string {
 export default async function ReportsPage() {
   const staff = await requireStaff();
   const repo = await getRepo();
-  const [briefs, queue, pipeline] = await Promise.all([
+  const [briefs, queue, pipeline, analytics] = await Promise.all([
     repo.listBriefs({ limit: 500 }),
     repo.deskQueue(500),
     repo.pipeline(),
+    repo.getAnalyticsSummary(),
   ]);
   const mayValue = can(staff.role, "value.read");
+  const mayExport = can(staff.role, "export.run");
   const all = briefs.items;
 
   const submitted = all.filter((brief) => brief.submittedAt);
@@ -74,7 +76,10 @@ export default async function ReportsPage() {
           <h1 style={{ marginBottom: 4 }}>Reports</h1>
           <p className="muted" style={{ margin: 0 }}>Computed from the same brief records the desk works from. No separate reporting store.</p>
         </div>
-        <Badge tone="info">{all.length} records</Badge>
+        <div className="row">
+          {mayExport ? <a href="/api/desk/export" className="btn btn-sm">Export CSV</a> : null}
+          <Badge tone="info">{all.length} records</Badge>
+        </div>
       </div>
 
       <div className="stat-grid" style={{ marginBottom: 22 }}>
@@ -183,8 +188,23 @@ export default async function ReportsPage() {
             })}
           </div>
           <p className="hint" style={{ marginTop: 10, marginBottom: 0 }}>
-            Response commitments remain subject to MD approval (BRD CR-04). This report measures the configured 8/16 business-hour windows.
+            Response commitments remain subject to Managing Director approval. This report measures the configured 8/16 business-hour windows.
           </p>
+        </section>
+
+        <section className="card card-accent" aria-labelledby="analytics-title" style={{ gridColumn: "1 / -1" }}>
+          <div className="between" style={{ marginBottom: 12 }}>
+            <h2 id="analytics-title" style={{ fontSize: "1.1rem", marginBottom: 0 }}>Site &amp; assistant engagement</h2>
+            <span className="small muted num">
+              Assistant sessions: {analytics.assistantSessions} · Questions: {analytics.assistantQuestions} · Fallback rate: {Math.round(analytics.assistantFallbackRate * 100)}%
+            </span>
+          </div>
+          <div className="stat-grid">
+            <Stat label="Page views" value={analytics.pageViews} />
+            <Stat label="Category views" value={analytics.categoryViews} />
+            <Stat label="Briefs started" value={analytics.formStarts} />
+            <Stat label="Briefs submitted" value={analytics.formSubmits} hint={`Assistant opens: ${analytics.assistantOpens}`} />
+          </div>
         </section>
       </div>
     </>

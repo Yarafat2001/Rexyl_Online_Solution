@@ -235,4 +235,45 @@ describe("memory repository", () => {
     const after = await repo.claimOutbox(10, "test");
     expect(after).toHaveLength(0);
   });
+
+  it("revises brief requirements with version history, updates contacts, and aggregates analytics", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const brief = await submitted(repo);
+    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+
+    const revised = await repo.updateBriefRequirements({
+      id: brief.id,
+      actorId: coordinator!.id,
+      requirements: {
+        ...brief.requirements,
+        quantityBand: "5000_10000",
+        buyerType: "APPAREL_BRAND",
+      },
+      changeReason: "Buyer confirmed higher volume on call.",
+    });
+    expect(revised.version).toBeGreaterThan(brief.version);
+    expect(revised.requirements.quantityBand).toBe("5000_10000");
+    expect(revised.requirements.buyerType).toBe("APPAREL_BRAND");
+
+    const versions = await repo.listBriefVersions(brief.id);
+    expect(versions.length).toBeGreaterThanOrEqual(2);
+
+    const contacts = await repo.listContacts();
+    const firstContact = contacts[0]!;
+    const updatedContact = await repo.updateContact(firstContact.id, {
+      roleTitle: "Head of Sourcing",
+      isPrimary: true,
+    });
+    expect(updatedContact.roleTitle).toBe("Head of Sourcing");
+
+    await repo.audit({
+      actorType: "buyer",
+      action: "analytics.page_view",
+      entityType: "SITE",
+      after: { path: "/" },
+    });
+    const summary = await repo.getAnalyticsSummary();
+    expect(summary.pageViews).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -1,9 +1,12 @@
 import type {
   Activity,
+  AnalyticsSummary,
+  AuditLogEntry,
   Brief,
   BriefEvent,
   BriefFilter,
   BriefMessage,
+  BriefVersion,
   Company,
   CompanySummary,
   Contact,
@@ -116,7 +119,9 @@ export interface Repository {
   getStaffPasswordHash(email: string): Promise<string | null>;
   getStaff(id: string): Promise<StaffUser | null>;
   listStaff(): Promise<StaffUser[]>;
+  listAllStaff(): Promise<StaffUser[]>;
   createStaff(input: { email: string; fullName: string; role: StaffRole; passwordHash: string }): Promise<StaffUser>;
+  updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser>;
   setStaffLogin(id: string): Promise<void>;
   createSession(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void>;
   getSession(tokenHash: string): Promise<{ session: SessionRecord; staff: StaffUser } | null>;
@@ -128,6 +133,8 @@ export interface Repository {
   getBrief(id: string): Promise<Brief | null>;
   getBriefByReference(reference: string): Promise<Brief | null>;
   updateDraft(id: string, patch: { requirements?: Requirements; company?: Partial<NewBriefInput["company"]>; contact?: Partial<NewBriefInput["contact"]>; completeness?: number }): Promise<Brief>;
+  updateBriefRequirements(input: { id: string; actorId: string; requirements: Requirements; changeReason: string }): Promise<Brief>;
+  listBriefVersions(briefId: string): Promise<BriefVersion[]>;
   recordConsent(input: { briefId: string; type: "PRIVACY" | "MARKETING" | "DATA_TRANSFER"; textVersion: string; granted: boolean; ipHash?: string; userAgent?: string }): Promise<void>;
   submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string }): Promise<Brief>;
   listBriefs(filter: BriefFilter): Promise<Paginated<Brief>>;
@@ -151,6 +158,7 @@ export interface Repository {
   /* -------------------------------------------------------------- contacts */
   listContacts(search?: string): Promise<Contact[]>;
   createContact(input: { companyId?: string; fullName: string; email: string; phone?: string; roleTitle?: string }): Promise<Contact>;
+  updateContact(id: string, patch: Partial<{ fullName: string; email: string; phone: string | null; roleTitle: string | null; isPrimary: boolean }>): Promise<Contact>;
 
   /* ------------------------------------------------- activities and tasks */
   listActivities(filter: { briefId?: string; companyId?: string; contactId?: string; limit?: number }): Promise<Activity[]>;
@@ -161,6 +169,8 @@ export interface Repository {
 
   /* ------------------------------------------------------------- knowledge */
   listApprovedSources(): Promise<KbSource[]>;
+  listAllKbSources(): Promise<KbSource[]>;
+  saveKbSource(input: { id?: string; slug: string; title: string; category: string; body: string; status: KbSource["status"]; actorId: string }): Promise<KbSource>;
   searchKnowledge(query: string, limit: number): Promise<KbMatch[]>;
 
   /* ------------------------------------------------------------- assistant */
@@ -185,6 +195,8 @@ export interface Repository {
   getIdempotency(scope: string, key: string): Promise<IdempotencyRecord | null>;
   putIdempotency(input: IdempotencyRecord): Promise<void>;
   audit(input: { actorType: ActorType; actorId?: string; action: string; entityType: string; entityId?: string; before?: unknown; after?: unknown; requestId?: string; ipHash?: string }): Promise<void>;
+  listAuditLogs(limit?: number): Promise<AuditLogEntry[]>;
+  getAnalyticsSummary(): Promise<AnalyticsSummary>;
 }
 
 export type { Brief, BriefFilter };

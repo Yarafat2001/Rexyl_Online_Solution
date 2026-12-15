@@ -34,7 +34,7 @@ export default async function SettingsPage() {
           <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Storage adapter</span>
-              <Badge tone={repo.kind === "postgres" ? "ok" : "warn"}>{repo.kind === "postgres" ? "PostgreSQL" : "In-memory (demo)"}</Badge>
+              <Badge tone={repo.kind === "postgres" ? "ok" : "warn"}>{repo.kind === "postgres" ? "PostgreSQL" : "Memory (ephemeral)"}</Badge>
             </li>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Assistant</span>
@@ -52,7 +52,7 @@ export default async function SettingsPage() {
             </li>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Attachments</span>
-              <Badge tone={config.flags.attachments ? "ok" : "neutral"}>{config.flags.attachments ? "enabled" : "off (documented seam)"}</Badge>
+              <Badge tone={config.flags.attachments ? "ok" : "neutral"}>{config.flags.attachments ? "enabled" : "disabled"}</Badge>
             </li>
             <li className="between" style={{ paddingBottom: 8 }}>
               <span className="small">MFA for your account</span>
@@ -113,7 +113,7 @@ export default async function SettingsPage() {
 
       <section className="card" style={{ marginTop: 18 }} aria-labelledby="roles-title">
         <h2 id="roles-title" style={{ fontSize: "1.1rem" }}>Role matrix</h2>
-        <p className="small muted">Enforced by <code>src/domain/permissions.ts</code>, not by hidden buttons.</p>
+        <p className="small muted">Enforced on the server per role policy — never solely by UI visibility.</p>
         <div className="table-wrap">
           <table className="table">
             <thead>

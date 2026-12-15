@@ -5,9 +5,22 @@ import { requireStaff } from "@/lib/auth";
 import { getRepo } from "@/lib/repo-index";
 import { can } from "@/domain/permissions";
 import { nextStages, STAGE_LABELS } from "@/domain/stages";
-import { DECLINE_REASON_CODES, missingItems } from "@/domain/brief";
+import {
+  BUYER_TYPES,
+  BUYER_TYPE_LABELS,
+  CATEGORIES,
+  CATEGORY_LABELS,
+  DECLINE_REASON_CODES,
+  FABRIC_LABELS,
+  FABRIC_SOURCING,
+  QUANTITY_BANDS,
+  QUANTITY_LABELS,
+  TIMELINES,
+  TIMELINE_LABELS,
+  missingItems,
+} from "@/domain/brief";
 import { Badge, Callout, Progress, PriorityBadge, SlaBadge, StageBadge } from "@/components/ui";
-import { formatDate, formatDateTime, formatMoney, relativeTime, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
+import { buyerTypeLabel, formatDate, formatDateTime, formatMoney, relativeTime, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
 import { hoursRemaining, slaState } from "@/lib/sla";
 import { noticeFrom } from "@/lib/notices";
 import {
@@ -16,6 +29,7 @@ import {
   logActivityAction,
   sendReplyAction,
   transitionBriefAction,
+  updateBriefRequirementsAction,
   updateTaskAction,
 } from "@/app/desk/actions";
 
@@ -56,13 +70,14 @@ export default async function BriefDetailPage({
   const brief = await repo.getBrief(id);
   if (!brief) notFound();
 
-  const [events, messages, activities, tasks, people, company] = await Promise.all([
+  const [events, messages, activities, tasks, people, company, versions] = await Promise.all([
     repo.listStageEvents(id),
     repo.listMessages(id),
     repo.listActivities({ briefId: id, limit: 30 }),
     repo.listTasks({ briefId: id, limit: 30 }),
     repo.listStaff(),
     brief.companyId ? repo.getCompany(brief.companyId) : Promise.resolve(null),
+    repo.listBriefVersions(id),
   ]);
 
   const mayReply = can(staff.role, "brief.write") && (staff.role === "MD" || staff.role === "LEAD" || brief.ownerId === staff.id || !brief.ownerId);
@@ -116,13 +131,14 @@ export default async function BriefDetailPage({
 
       <div className="desk-grid">
         <div className="stack">
-          <section className="card" aria-labelledby="requirement-title">
+          <section className="card card-accent" aria-labelledby="requirement-title">
             <div className="between">
               <h2 id="requirement-title" style={{ fontSize: "1.1rem", marginBottom: 0 }}>Requirement</h2>
-              <span className="small muted">Version {brief.version}</span>
+              <span className="small muted num">Version {brief.version}</span>
             </div>
             <dl className="small" style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: "8px 12px", margin: "14px 0" }}>
               <dt className="muted">Category</dt><dd style={{ margin: 0 }}>{categoryLabel(brief.requirements.category)}</dd>
+              <dt className="muted">Buyer type</dt><dd style={{ margin: 0 }}>{buyerTypeLabel(brief.requirements.buyerType)}</dd>
               <dt className="muted">Quantity band</dt><dd style={{ margin: 0 }}>{quantityLabel(brief.requirements.quantityBand)}</dd>
               <dt className="muted">Destination</dt><dd style={{ margin: 0 }}>{brief.requirements.destinationCountry ?? "Not specified"}</dd>
               <dt className="muted">Timeline</dt><dd style={{ margin: 0 }}>{timelineLabel(brief.requirements.timeline)}</dd>
@@ -134,7 +150,7 @@ export default async function BriefDetailPage({
               ) : null}
             </dl>
             {brief.requirements.notes ? (
-              <div style={{ background: "var(--surface-2)", padding: 14, borderRadius: 8 }}>
+              <div style={{ background: "var(--surface-2)", padding: 14, borderRadius: 2 }}>
                 <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{brief.requirements.notes}</p>
               </div>
             ) : null}
@@ -146,22 +162,120 @@ export default async function BriefDetailPage({
                 <p className="hint" style={{ margin: "6px 0 0" }}>All core fields are present.</p>
               )}
             </div>
+
+            {mayReply ? (
+              <details style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <summary className="small" style={{ cursor: "pointer", fontWeight: 700 }}>
+                  Revise requirements (saves new version)
+                </summary>
+                <form action={updateBriefRequirementsAction} style={{ marginTop: 12 }}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                  <div className="grid grid-2">
+                    <div className="field">
+                      <label className="label" htmlFor="edit-category">Category</label>
+                      <select id="edit-category" name="category" className="select" defaultValue={brief.requirements.category ?? ""}>
+                        <option value="">Not specified</option>
+                        {CATEGORIES.map((code) => <option key={code} value={code}>{CATEGORY_LABELS[code]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-buyerType">Buyer type</label>
+                      <select id="edit-buyerType" name="buyerType" className="select" defaultValue={brief.requirements.buyerType ?? ""}>
+                        <option value="">Not specified</option>
+                        {BUYER_TYPES.map((code) => <option key={code} value={code}>{BUYER_TYPE_LABELS[code]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-quantityBand">Quantity band</label>
+                      <select id="edit-quantityBand" name="quantityBand" className="select" defaultValue={brief.requirements.quantityBand ?? ""}>
+                        <option value="">Not specified</option>
+                        {QUANTITY_BANDS.map((code) => <option key={code} value={code}>{QUANTITY_LABELS[code]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-timeline">Timeline</label>
+                      <select id="edit-timeline" name="timeline" className="select" defaultValue={brief.requirements.timeline ?? ""}>
+                        <option value="">Not specified</option>
+                        {TIMELINES.map((code) => <option key={code} value={code}>{TIMELINE_LABELS[code]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-fabricSourcing">Fabric sourcing</label>
+                      <select id="edit-fabricSourcing" name="fabricSourcing" className="select" defaultValue={brief.requirements.fabricSourcing ?? ""}>
+                        <option value="">Not specified</option>
+                        {FABRIC_SOURCING.map((code) => <option key={code} value={code}>{FABRIC_LABELS[code]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-destinationCountry">Destination (2-letter code)</label>
+                      <input id="edit-destinationCountry" name="destinationCountry" className="input" maxLength={2} defaultValue={brief.requirements.destinationCountry ?? ""} placeholder="US" />
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-techPackReady">Tech pack</label>
+                      <select id="edit-techPackReady" name="techPackReady" className="select" defaultValue={brief.requirements.techPackReady === undefined ? "" : brief.requirements.techPackReady ? "yes" : "no"}>
+                        <option value="">Not answered</option>
+                        <option value="yes">Ready</option>
+                        <option value="no">Not ready</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="edit-sampleRequired">Sample required</label>
+                      <select id="edit-sampleRequired" name="sampleRequired" className="select" defaultValue={brief.requirements.sampleRequired === undefined ? "" : brief.requirements.sampleRequired ? "yes" : "no"}>
+                        <option value="">Not answered</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label className="label" htmlFor="edit-notes">Product notes (min 20 chars if entered)</label>
+                    <textarea id="edit-notes" name="notes" className="textarea" maxLength={4000} defaultValue={brief.requirements.notes ?? ""} />
+                  </div>
+                  <div className="field">
+                    <label className="label" htmlFor="edit-reason">Revision reason (required)</label>
+                    <input id="edit-reason" name="changeReason" className="input" required minLength={3} maxLength={500} placeholder="e.g. Buyer confirmed 5,000 pcs and US market via call" />
+                  </div>
+                  <button className="btn btn-primary btn-sm" type="submit">Save revision</button>
+                </form>
+              </details>
+            ) : null}
+
+            {versions.length > 0 ? (
+              <details style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <summary className="small num" style={{ cursor: "pointer", fontWeight: 600 }}>
+                  Revision history ({versions.length} snapshot{versions.length === 1 ? "" : "s"})
+                </summary>
+                <ul className="timeline" style={{ marginTop: 10, gap: 10 }}>
+                  {versions.map((v) => (
+                    <li key={v.version}>
+                      <time dateTime={v.createdAt}>{formatDateTime(v.createdAt)}</time>
+                      <div>
+                        <p className="small num" style={{ margin: 0 }}>
+                          <strong>v{v.version}</strong> · {v.changeReason ?? "Recorded snapshot"}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </section>
 
           <section className="card" aria-labelledby="correspondence-title">
             <div className="between">
               <h2 id="correspondence-title" style={{ fontSize: "1.1rem", marginBottom: 0 }}>Correspondence</h2>
-              <span className="small muted">{messages.length} message{messages.length === 1 ? "" : "s"}</span>
+              <span className="small muted num">{messages.length} message{messages.length === 1 ? "" : "s"}</span>
             </div>
             {messages.length === 0 ? (
               <p className="small muted" style={{ margin: "10px 0" }}>Nothing sent yet. The first reply is the commitment.</p>
             ) : (
               <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "12px 0" }}>
                 {messages.map((message) => (
-                  <li key={message.id} className={message.direction === "OUTBOUND" ? "card card-flat" : "card card-flat"} style={{ padding: 14, borderLeft: message.direction === "INBOUND" ? "3px solid var(--info)" : "3px solid var(--brand)" }}>
+                  <li key={message.id} className="card card-flat" style={{ padding: 14, borderTop: message.direction === "INBOUND" ? "3px solid var(--info)" : "3px solid var(--brand)" }}>
                     <div className="between small muted" style={{ marginBottom: 4 }}>
                       <span>{message.direction === "INBOUND" ? "Buyer" : "Desk"} · {message.channel.toLowerCase()} · {message.deliveryStatus.toLowerCase()}</span>
-                      <span>{formatDateTime(message.sentAt ?? message.createdAt)}</span>
+                      <span className="num">{formatDateTime(message.sentAt ?? message.createdAt)}</span>
                     </div>
                     {message.subject ? <p style={{ fontWeight: 600, margin: "0 0 4px" }}>{message.subject}</p> : null}
                     <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{message.bodyText}</p>

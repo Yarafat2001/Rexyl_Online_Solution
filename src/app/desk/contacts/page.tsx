@@ -5,7 +5,7 @@ import { getRepo } from "@/lib/repo-index";
 import { can } from "@/domain/permissions";
 import { EmptyState } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { createContactAction } from "@/app/desk/actions";
+import { createContactAction, updateContactAction } from "@/app/desk/actions";
 import { noticeFrom, single } from "@/lib/notices";
 
 export const metadata: Metadata = { title: "Contacts — Rexyl Desk", robots: { index: false } };
@@ -29,7 +29,7 @@ export default async function ContactsPage({
         <div>
           <p className="eyebrow" style={{ marginBottom: 4 }}>People</p>
           <h1 style={{ marginBottom: 4 }}>Contacts</h1>
-          <p className="muted" style={{ margin: 0 }}>{contacts.length} contact{contacts.length === 1 ? "" : "s"} across {new Set(contacts.map((c) => c.companyId)).size} companies.</p>
+          <p className="muted num" style={{ margin: 0 }}>{contacts.length} contact{contacts.length === 1 ? "" : "s"} across {new Set(contacts.map((c) => c.companyId)).size} companies.</p>
         </div>
       </div>
 
@@ -63,11 +63,47 @@ export default async function ContactsPage({
                 <tbody>
                   {contacts.map((contact) => (
                     <tr key={contact.id}>
-                      <td style={{ fontWeight: 600 }}>{contact.fullName}{contact.isPrimary ? <span className="small muted"> · primary</span> : null}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>
+                          {contact.fullName}{contact.isPrimary ? <span className="small muted"> · primary</span> : null}
+                        </div>
+                        {mayWrite ? (
+                          <details style={{ marginTop: 4 }}>
+                            <summary className="small muted" style={{ cursor: "pointer" }}>Edit</summary>
+                            <form action={updateContactAction} style={{ marginTop: 8, minWidth: 260 }}>
+                              <input type="hidden" name="contactId" value={contact.id} />
+                              <input type="hidden" name="returnTo" value="/desk/contacts" />
+                              <div className="field" style={{ marginBottom: 8 }}>
+                                <label className="label" htmlFor={`edit-fn-${contact.id}`}>Name</label>
+                                <input id={`edit-fn-${contact.id}`} name="fullName" className="input" defaultValue={contact.fullName} required minLength={2} maxLength={200} />
+                              </div>
+                              <div className="field" style={{ marginBottom: 8 }}>
+                                <label className="label" htmlFor={`edit-em-${contact.id}`}>Email</label>
+                                <input id={`edit-em-${contact.id}`} name="email" className="input" type="email" defaultValue={contact.email} required maxLength={254} />
+                              </div>
+                              <div className="grid grid-2" style={{ gap: 8 }}>
+                                <div className="field" style={{ marginBottom: 8 }}>
+                                  <label className="label" htmlFor={`edit-rt-${contact.id}`}>Role</label>
+                                  <input id={`edit-rt-${contact.id}`} name="roleTitle" className="input" defaultValue={contact.roleTitle ?? ""} maxLength={120} />
+                                </div>
+                                <div className="field" style={{ marginBottom: 8 }}>
+                                  <label className="label" htmlFor={`edit-ph-${contact.id}`}>Phone</label>
+                                  <input id={`edit-ph-${contact.id}`} name="phone" className="input" defaultValue={contact.phone ?? ""} maxLength={40} />
+                                </div>
+                              </div>
+                              <label className="check" style={{ margin: "0 0 8px" }}>
+                                <input type="checkbox" name="isPrimary" defaultChecked={contact.isPrimary} />
+                                <span className="small">Primary contact</span>
+                              </label>
+                              <button className="btn btn-primary btn-sm" type="submit">Save</button>
+                            </form>
+                          </details>
+                        ) : null}
+                      </td>
                       <td className="small">{contact.companyId ? <Link href={`/desk/companies/${contact.companyId}`}>{contact.companyName ?? "Company"}</Link> : "—"}</td>
                       <td className="small"><a href={`mailto:${contact.email}`}>{contact.email}</a></td>
                       <td className="small">{contact.roleTitle ?? "—"}</td>
-                      <td className="small muted">{formatDate(contact.createdAt)}</td>
+                      <td className="small muted num">{formatDate(contact.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>

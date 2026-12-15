@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import { config } from "@/lib/config";
@@ -43,10 +43,14 @@ export async function login(email: string, password: string): Promise<{ staff: S
 
 export async function setSessionCookie(token: string): Promise<void> {
   const store = await cookies();
+  const hdrs = await headers();
+  const proto = hdrs.get("x-forwarded-proto") ?? "";
+  const origin = hdrs.get("origin") ?? "";
+  const isHttps = proto.includes("https") || origin.startsWith("https://");
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: config.isProduction,
+    sameSite: isHttps ? "none" : "lax",
+    secure: isHttps || config.isProduction,
     path: "/",
     maxAge: SESSION_TTL_MS / 1000,
   });

@@ -3,7 +3,7 @@
  *
  * Every string that makes a factual or timing claim carries its approval state.
  * A section with `approved: false` renders its documented fallback instead of the
- * claim. This is the mechanism promised in docs/06 §4 — not a comment in a doc.
+ * claim.
  */
 
 export type Approved<T> = { value: T; approved: boolean; approvedBy: string | null; approvedOn: string | null };
@@ -21,11 +21,6 @@ export const responsePromise = pending(
   "We aim to respond within two business days",
 );
 
-/**
- * The qualification timing in the standard is part of the same unapproved
- * commitment (CR-04). Until the MD approves a window, the site says when the
- * buyer will be told — not a number the desk has not agreed to.
- */
 export const qualifyTiming = pending(
   "Within 2 business days of a complete brief",
   "Advised in writing when we acknowledge your brief",
@@ -36,98 +31,155 @@ export const site = {
   deskName: "Rexyl Sourcing Desk",
   email: "sourcing@rexyl.net",
   infoEmail: "info@rexyl.net",
+  phone: "+88 01713042328",
+  address: "Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh",
   hours: "Sunday–Thursday · 09:00–18:00 Dhaka",
   markets: ["USA", "Nordic Europe", "Middle East"],
+  director: {
+    name: "Khairul Alam",
+    role: "Managing Director · Rexyl Textile Limited",
+    quote:
+      "International sourcing succeeds when both sides say clearly what is confirmed and what still needs review. That is the standard every brief receives here.",
+  },
   hero: {
-    eyebrow: approved("Apparel sourcing from Bangladesh"),
-    title: "A clear way to start sourcing.",
-    sub: "Tell us what you want to make. We'll confirm what we need from you, name the person handling your requirement, and tell you when you'll hear back — every step in writing.",
+    eyebrow: approved("Apparel sourcing · Bangladesh"),
+    leadTitle: "A clear way to make sourcing",
+    emphasisWord: "happen.",
+    sub: "Before sharing specifications, know how we work. We turn your requirement into a named brief, clarify only what is missing, and confirm every decision in writing.",
     primaryCta: "Start your sourcing brief",
     secondaryCta: "See how we communicate",
-    trust: ["One accountable contact", "No price, MOQ or lead time promised online"],
-    side: {
-      title: "What you'll need",
-      items: ["Product or reference", "Quantity band", "Target timeline", "Destination market", "Tech pack status (optional)"],
-      note: "About 4 minutes. No account needed. You can save and resume.",
-    },
+    trust: [
+      "One accountable contact",
+      "Every step confirmed in writing",
+      "No unverified claims online",
+    ],
+    stats: [
+      { value: "4", label: "Core product categories" },
+      { value: "6", label: "Documented brief stages" },
+      { value: "1", label: "Named owner per requirement" },
+    ],
   },
   standard: {
-    kicker: "The Rexyl communication standard",
+    kicker: "How we communicate",
     title: "Six steps. Clear responsibilities. Defined timing.",
     intro:
-      "Every sourcing conversation follows the same process, whether you are a first-time buyer or an existing customer. Here is exactly what you provide, what we return, and when.",
+      "Every sourcing conversation follows the same communication standard — whether you are a first-time buyer or an established partner. You know what to share, what Rexyl returns, and when you will hear back.",
     steps: [
-      { n: 1, name: "Introduce", you: "Name, company, country, market (2 minutes)", we: "A reference number and a named contact", timing: "Immediate acknowledgment" },
-      { n: 2, name: "Define", you: "Complete the guided brief", we: "A completeness check and only the missing questions", timing: "As you go" },
-      { n: 3, name: "Qualify", you: "Answer what we ask", we: "A written decision: proceed, needs information, or decline with a reason", timing: qualifyTiming.primary.approved ? qualifyTiming.primary.value : qualifyTiming.fallback.value },
-      { n: 4, name: "Sample & cost", you: "Approve the plan", we: "Sampling plan and costing basis in writing", timing: "Agreed per brief" },
-      { n: 5, name: "Commit", you: "Confirm the order and terms", we: "Confirmed order and production schedule", timing: "Agreed per brief" },
-      { n: 6, name: "Follow through", you: "Give timely approvals and feedback", we: "Production updates, QC checkpoints, shipping documents", timing: "At agreed checkpoints" },
+      { n: 1, name: "Introduce", you: "Name, company, market and requirement summary", we: "Reference number and a named Rexyl coordinator", timing: "Immediate acknowledgment" },
+      { n: 2, name: "Define", you: "Complete the guided brief", we: "Completeness check and only the missing questions", timing: "As you complete the brief" },
+      { n: 3, name: "Qualify", you: "Confirm open details if requested", we: "Written decision: proceed, request info, or decline with a reason", timing: qualifyTiming.primary.approved ? qualifyTiming.primary.value : qualifyTiming.fallback.value },
+      { n: 4, name: "Sample & cost", you: "Review and approve the plan", we: "Sampling plan and costing basis in writing", timing: "Agreed per brief" },
+      { n: 5, name: "Commit", you: "Confirm order and commercial terms", we: "Confirmed production slot and schedule", timing: "Agreed per brief" },
+      { n: 6, name: "Follow through", you: "Approvals at agreed milestones", we: "Production updates, QC checkpoints and shipping docs", timing: "At agreed checkpoints" },
     ],
-    calloutTitle: "What we will not do online",
+    calloutTitle: "What we will not claim online",
     callout:
-      "We do not quote prices, confirm minimum order quantities or lead times, or claim certifications on this website. Those are confirmed in writing by a named person, after we understand your requirement.",
+      "We do not publish unit prices, minimum order quantities, factory names, lead times, or certification claims on this website. All commercial terms are confirmed in writing by a named person once your brief is reviewed.",
   },
   capabilities: {
-    kicker: "Capabilities",
+    kicker: "Capabilities & capability search",
     title: "What are you looking to make?",
-    sub: "Choose a category. We'll open the brief with that choice already filled in. You can change it.",
+    sub: "Search by garment, fabric, or programme type to see our best-fit category recommendation, or open any category directly with your brief prefilled.",
     cards: [
-      { code: "KNITS", name: "Knits", examples: "Polos, tees, sweats, knit tops" },
-      { code: "WOVEN", name: "Woven", examples: "Shirts, trousers, jackets, chinos" },
-      { code: "DENIM", name: "Denim", examples: "Jeans, jackets, washes" },
-      { code: "SWEATERS", name: "Sweaters", examples: "Flat knit, jacquard, blends" },
+      {
+        code: "KNITS",
+        name: "Knits",
+        examples: "Polos, tees, hoodies, fleece, knit tops",
+        image: "/images/cat-knits.jpg",
+        imageAlt: "Folded cotton piqué polo collars and knitwear fabrics",
+        keywords: ["knit", "knits", "polo", "polos", "tee", "t-shirt", "tshirt", "jersey", "pique", "piqué", "hoodie", "sweatshirt", "fleece", "loopback", "rib", "top", "tops", "activewear"],
+        assessmentNotes: "We confirm GSM weight, knit structure, dyeing route and decoration details before costing.",
+      },
+      {
+        code: "WOVEN",
+        name: "Woven",
+        examples: "Shirts, trousers, chinos, overshirts, jackets",
+        image: "/images/cat-woven.jpg",
+        imageAlt: "Tailored cotton poplin shirts and twill chinos in a textile studio",
+        keywords: ["woven", "shirt", "shirts", "poplin", "oxford", "trouser", "trousers", "chino", "chinos", "twill", "jacket", "jackets", "overshirt", "blouse", "dress", "linen", "outerwear"],
+        assessmentNotes: "Woven programmes depend on mill selection and weave construction, aligned early in qualification.",
+      },
+      {
+        code: "DENIM",
+        name: "Denim",
+        examples: "Jeans, denim jackets, custom washes",
+        image: "/images/cat-denim.jpg",
+        imageAlt: "Indigo selvedge denim fabric bolts and washed denim jeans",
+        keywords: ["denim", "jean", "jeans", "indigo", "selvedge", "wash", "stonewash", "enzyme", "whiskering", "laser", "trucker", "chambray"],
+        assessmentNotes: "Wash recipe and fabric finish are treated as part of sampling so shrinkage and hand-feel match.",
+      },
+      {
+        code: "SWEATERS",
+        name: "Sweaters",
+        examples: "Flat knit, jacquard, lambswool & cotton blends",
+        image: "/images/cat-sweaters.jpg",
+        imageAlt: "12-gauge lambswool and cotton-blend ribbed sweaters",
+        keywords: ["sweater", "sweaters", "jumper", "cardigan", "pullover", "knitwear", "jacquard", "lambswool", "merino", "cashmere", "gauge", "12gg", "7gg", "flat knit"],
+        assessmentNotes: "Yarn composition, machine gauge and panel construction are reviewed in writing prior to sampling.",
+      },
     ],
-    note: "Not sure which category fits? Describe the product in your own words and we'll confirm it during qualification.",
+    note: "Workwear, uniforms or multi-category capsules? Describe your programme below and we will route it to the right team.",
   },
   assistant: {
-    kicker: "Before you start",
-    title: "Questions about Rexyl, our categories or the process?",
-    body: "Ask the Rexyl assistant. It answers only from information Rexyl has approved, and it tells you when it doesn't know. It cannot quote prices, minimum quantities, lead times or certifications.",
+    kicker: "Ask Rexyl · Message desk",
+    title: "Questions on process, categories or how we work?",
+    body: "Use our single scoped message assistant below. It answers strictly from approved Rexyl documentation, cites its sources, and hands straight into a brief when you are ready.",
     suggestions: [
-      "What categories do you work with?",
+      "What categories do you source?",
       "What happens after I submit a brief?",
-      "Do you source imported fabrics?",
+      "Do you coordinate imported fabrics?",
+      "Where is your office and what are your hours?",
     ],
-    footnote: "For a specific requirement, start a sourcing brief — that is the fastest route to a human answer.",
+    footnote: "For pricing, MOQ, timelines or factory capability on a specific order, start a sourcing brief so a named coordinator replies in writing.",
   },
   materials: {
-    kicker: "Materials",
-    title: "Imported fabrics and raw materials, coordinated with your order.",
-    body: "If your requirement depends on fabric or raw material sourced outside Bangladesh, we coordinate that alongside your manufacturing partner. Availability, options and cost depend on your specification and are confirmed after the brief is reviewed.",
+    kicker: "Materials & trims",
+    title: "Imported fabrics and raw materials, coordinated with production.",
+    body: "When your specification requires fabric or yarn sourced outside Bangladesh, Rexyl coordinates mill sourcing alongside our manufacturing partners — with fabric route agreed early in writing.",
     cta: "Discuss materials in your brief",
     cards: [
-      { title: "Imported clothing fabrics", body: "Woven and knit fabrics sourced to your specification and coordinated with production." },
-      { title: "Imported raw materials", body: "Yarn, trims and components coordinated where the requirement depends on them." },
+      {
+        number: "01",
+        title: "Imported clothing fabrics",
+        body: "Woven and knit fabrics sourced to your weight, composition and finish specification and aligned with factory production.",
+      },
+      {
+        number: "02",
+        title: "Imported raw materials & trims",
+        body: "Specialty yarns, interlinings, hardware and custom trims coordinated cleanly where the programme depends on them.",
+      },
     ],
   },
   howWeWork: {
-    title: "From requirement to production follow-through.",
+    kicker: "Operating model",
+    title: "From first brief to production follow-through.",
     steps: [
-      { title: "Understand", body: "Product, quantity band, specifications, destination and timeline." },
-      { title: "Source", body: "Identify suitable manufacturing partners and, where required, imported fabrics or raw materials." },
-      { title: "Coordinate", body: "Align costing basis, sampling, materials and production requirements." },
-      { title: "Follow through", body: "Quality follow-up and production communication at agreed checkpoints." },
+      { n: "01", title: "Understand", body: "Product category, quantity band, fabric route, destination market and target window." },
+      { n: "02", title: "Source", body: "Match suitable manufacturing partners and, where needed, imported fabrics or raw materials." },
+      { n: "03", title: "Coordinate", body: "Align sampling plan, costing basis and approvals in writing with one accountable contact." },
+      { n: "04", title: "Follow through", body: "Track production milestones, QC checkpoints and shipping documentation until dispatch." },
     ],
     roles: {
-      rexyl: "One accountable contact for sourcing, costing, sampling and follow-up.",
-      partners: "Partner factories manufacture the goods. Rexyl does not own them and does not share their names without authorisation.",
+      rexylTitle: "Rexyl coordinates.",
+      rexyl: "One accountable desk owner manages qualification, costing alignment, sampling and production communication.",
+      partnersTitle: "Manufacturing partners produce.",
+      partners: "Partner factories manufacture the goods. Rexyl does not own them and does not disclose partner names without authorisation.",
     },
   },
   why: {
     kicker: "Why Rexyl",
-    title: "Three reasons buyers keep the conversation going.",
+    title: "Three reasons international buyers stay with our desk.",
     reasons: [
-      { title: "One accountable contact", body: "Your brief has a named owner from first review to follow-through." },
-      { title: "A process you can see", body: "Every stage, question and response is recorded against your reference number." },
-      { title: "Straight answers about roles", body: "We coordinate; partners manufacture. We do not quote what we have not confirmed." },
+      { n: "1", title: "One accountable owner", body: "Every brief gets a named coordinator from first review through production checkpoints." },
+      { n: "2", title: "A process on record", body: "Requirements, revisions, questions and written decisions stay traceable under your reference number." },
+      { n: "3", title: "Straight answers online", body: "We separate verified sourcing facts from estimates — we never guess MOQ, pricing or lead times on a webpage." },
     ],
   },
   finalCta: {
-    title: "Have a product in mind? Start with the brief.",
-    sub: "About four minutes. You'll get a reference number, a named contact and a clear next step.",
+    title: "Have a garment programme in mind? Start with a structured brief.",
+    sub: "Takes about four minutes. Receive an immediate reference number and a written reply from our Dhaka desk.",
     button: "Start your sourcing brief",
-    secondary: "Questions first? Ask about Rexyl, or email",
+    secondary: "Email the desk",
   },
   footer: {
     explore: [
@@ -140,8 +192,9 @@ export const site = {
       { label: "Privacy", href: "/privacy" },
       { label: "Terms", href: "/terms" },
       { label: "Data requests", href: "/privacy#requests" },
+      { label: "Staff sign-in", href: "/login" },
     ],
-    note: "Response times are in Dhaka business hours. No price, MOQ or lead time is promised on this website.",
+    note: "All timing is measured in Dhaka business hours (Sun–Thu). Commercial terms are confirmed in writing only.",
   },
 } as const;
 

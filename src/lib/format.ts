@@ -1,6 +1,13 @@
 import { STAGE_LABELS, type Stage } from "@/domain/stages";
 import { PIPELINE_META, type CommercialStage } from "@/domain/commercial";
-import { CATEGORY_LABELS, QUANTITY_LABELS, TIMELINE_LABELS, FABRIC_LABELS, type Requirements } from "@/domain/brief";
+import {
+  BUYER_TYPE_LABELS,
+  CATEGORY_LABELS,
+  QUANTITY_LABELS,
+  TIMELINE_LABELS,
+  FABRIC_LABELS,
+  type Requirements,
+} from "@/domain/brief";
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
@@ -58,6 +65,11 @@ export function commercialLabel(stage: CommercialStage): string {
 export function categoryLabel(code: string | undefined): string {
   if (!code) return "Not specified";
   return CATEGORY_LABELS[code as keyof typeof CATEGORY_LABELS] ?? code;
+}
+
+export function buyerTypeLabel(code: string | undefined): string {
+  if (!code) return "Not specified";
+  return BUYER_TYPE_LABELS[code as keyof typeof BUYER_TYPE_LABELS] ?? code;
 }
 
 export function quantityLabel(code: string | undefined): string {

@@ -31,7 +31,7 @@ export default async function PipelinePage() {
           <p className="eyebrow" style={{ marginBottom: 4 }}>Commercial view</p>
           <h1 style={{ marginBottom: 4 }}>Pipeline</h1>
           <p className="muted" style={{ margin: 0 }}>
-            A projection of the brief stage — never a second status. Columns follow `brief_stage_map`.
+            A projection of the brief stage — never a second status. Columns follow the canonical sourcing brief lifecycle.
           </p>
         </div>
         <Link href="/desk/briefs" className="btn btn-sm">Table view</Link>
@@ -56,15 +56,15 @@ export default async function PipelinePage() {
           const columnBriefs = open.filter((brief) => brief.commercialStage === code);
           return (
             <div className="kanban-col" key={code}>
-              <h3>{meta.label} <span className="muted">· {columnBriefs.length}</span></h3>
+              <h3>{meta.label} <span className="muted num">· {columnBriefs.length}</span></h3>
               {columnBriefs.map((brief) => (
                 <Link key={brief.id} href={`/desk/briefs/${brief.id}`} className="kanban-card" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
                   <div style={{ fontWeight: 600, marginBottom: 2 }}>{brief.companyName ?? "Unknown"}</div>
-                  <div className="small muted">{brief.reference}</div>
-                  <div className="small" style={{ marginTop: 4 }}>
+                  <div className="small muted num">{brief.reference}</div>
+                  <div className="small num" style={{ marginTop: 4 }}>
                     {canViewValue ? formatMoney(brief.estimatedValue, brief.currency) : "—"}
                   </div>
-                  <div className="hint" style={{ marginTop: 2 }}>{relativeTime(brief.lastActivityAt)}</div>
+                  <div className="hint num" style={{ marginTop: 2 }}>{relativeTime(brief.lastActivityAt)}</div>
                 </Link>
               ))}
               {columnBriefs.length === 0 ? <p className="hint" style={{ margin: 0 }}>Empty</p> : null}
@@ -76,16 +76,16 @@ export default async function PipelinePage() {
       <div className="grid grid-2" style={{ marginTop: 22 }}>
         <section className="card" aria-labelledby="stage-weight-title">
           <h2 id="stage-weight-title" style={{ fontSize: "1.05rem" }}>Stage probabilities</h2>
-          <p className="small muted">Forecast weights are configuration, not sales promises. Approval of response-time and value commitments remains with the MD (BRD CR-04).</p>
+          <p className="small muted">Forecast weights are configuration for pipeline planning. Response-time and commercial value commitments require Managing Director sign-off.</p>
           <table className="table">
             <thead><tr><th scope="col">Stage</th><th scope="col">Probability</th><th scope="col">Value</th><th scope="col">Weighted</th></tr></thead>
             <tbody>
               {pipeline.filter((row) => row.isPipelineActive || row.briefCount > 0).map((row) => (
                 <tr key={row.code}>
                   <td className="small">{row.label}</td>
-                  <td className="small">{row.probability}%</td>
-                  <td className="small">{canViewValue ? formatMoney(row.totalValue) : "—"}</td>
-                  <td className="small">{canViewValue ? formatMoney(row.weightedValue) : "—"}</td>
+                  <td className="small num">{row.probability}%</td>
+                  <td className="small num">{canViewValue ? formatMoney(row.totalValue) : "—"}</td>
+                  <td className="small num">{canViewValue ? formatMoney(row.weightedValue) : "—"}</td>
                 </tr>
               ))}
             </tbody>

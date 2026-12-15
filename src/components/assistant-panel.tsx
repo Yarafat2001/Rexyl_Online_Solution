@@ -1,31 +1,73 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import type { AssistantReply } from "@/lib/assistant";
+import { RexylMark } from "@/components/brand-logo";
+import { trackEvent } from "@/components/analytics-ping";
 
-type State =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "answer"; reply: AssistantReply }
-  | { status: "error"; message: string };
+type ChatMessage =
+  | { id: string; role: "assistant"; text: string; reply?: AssistantReply; isError?: boolean }
+  | { id: string; role: "user"; text: string };
 
-export function AssistantPanel({ suggestions, source = "homepage_section" }: { suggestions: readonly string[]; source?: string }) {
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  text: "Ask me about Rexyl's product categories, six-step communication standard, imported fabric coordination, or office details. For pricing, MOQ, timelines or factory capability, start a sourcing brief so a coordinator replies in writing.",
+};
+
+export function AssistantPanel({
+  suggestions,
+  source = "homepage_section",
+}: {
+  suggestions: readonly string[];
+  source?: string;
+}) {
   const [question, setQuestion] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ status: "idle" });
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+  const [loading, setLoading] = useState(false);
+  const [openedTracked, setOpenedTracked] = useState(false);
+  const [suggestedCategory, setSuggestedCategory] = useState<string | undefined>(undefined);
+  const [turnsRemaining, setTurnsRemaining] = useState<number | null>(null);
+
   const inputId = useId();
   const helpId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
 
-  async function ask(value: string) {
-    const trimmed = value.trim();
+  useEffect(() => {
+    if (threadRef.current) {
+      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+    }
+  }, [messages, loading]);
+
+  async function sendQuestion(raw: string) {
+    const trimmed = raw.trim();
     if (trimmed.length < 3) {
-      setState({ status: "error", message: "Please ask a full question." });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: "assistant",
+          text: "Please enter at least a few words so I can check our approved documentation.",
+          isError: true,
+        },
+      ]);
       inputRef.current?.focus();
       return;
     }
-    setState({ status: "loading" });
+
+    if (!openedTracked) {
+      setOpenedTracked(true);
+      trackEvent("ai_assistant_open", { source });
+    }
+
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text: trimmed };
+    setMessages((prev) => [...prev, userMsg]);
+    setQuestion("");
+    setLoading(true);
+
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
@@ -34,119 +76,157 @@ export function AssistantPanel({ suggestions, source = "homepage_section" }: { s
       });
       const data = (await response.json()) as AssistantReply | { error: { message: string } };
       if (!response.ok || "error" in data) {
-        setState({ status: "error", message: "error" in data ? data.error.message : "The assistant is unavailable right now." });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-err-${Date.now()}`,
+            role: "assistant",
+            text: "error" in data ? data.error.message : "The assistant is unavailable right now. You can start a brief or email sourcing@rexyl.net.",
+            isError: true,
+          },
+        ]);
         return;
       }
+
       setSessionId(data.sessionId);
-      setState({ status: "answer", reply: data });
+      setTurnsRemaining(data.turnsRemaining);
+      if (data.handoff.suggested.category) {
+        setSuggestedCategory(data.handoff.suggested.category);
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: data.answer,
+          reply: data,
+        },
+      ]);
     } catch {
-      setState({ status: "error", message: "The assistant is unavailable right now. You can still start a brief." });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-err-${Date.now()}`,
+          role: "assistant",
+          text: "The assistant could not reach the server. You can still start a sourcing brief directly.",
+          isError: true,
+        },
+      ]);
+    } finally {
+      setLoading(false);
     }
   }
 
   return (
-    <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-      <div style={{ padding: 22, borderBottom: "1px solid var(--line)", background: "var(--surface-2)" }}>
+    <div className="chat-shell" role="region" aria-label="Ask Rexyl message assistant">
+      <div className="chat-head">
+        <div className="row" style={{ gap: 10 }}>
+          <RexylMark size={20} />
+          <div>
+            <strong style={{ display: "block", fontSize: "0.95rem", lineHeight: 1.2 }}>Ask Rexyl</strong>
+            <span className="small muted" style={{ fontSize: "0.78rem" }}>Approved information only · grounded replies</span>
+          </div>
+        </div>
+        <Link
+          href={suggestedCategory ? `/brief?category=${suggestedCategory}` : "/brief"}
+          className="btn btn-primary btn-sm"
+        >
+          Start a brief
+        </Link>
+      </div>
+
+      <div ref={threadRef} className="chat-thread" aria-live="polite" aria-relevant="additions">
+        {messages.map((msg) => (
+          <div
+            key={msg.id}
+            className={msg.role === "user" ? "msg-row msg-row-user" : "msg-row msg-row-assistant"}
+          >
+            <div
+              className={msg.role === "user" ? "msg-bubble msg-bubble-user" : "msg-bubble msg-bubble-assistant"}
+              style={msg.role === "assistant" && msg.isError ? { borderColor: "var(--danger)", color: "var(--danger)" } : undefined}
+            >
+              {msg.text}
+            </div>
+            {msg.role === "assistant" && msg.reply ? (
+              <div className="msg-citations">
+                {msg.reply.citations.length > 0 ? (
+                  <span>
+                    Sources:{" "}
+                    {msg.reply.citations.map((citation, index) => (
+                      <span key={citation.sourceId}>
+                        {index > 0 ? " · " : ""}
+                        {citation.title}
+                        {citation.approvedOn ? ` (${citation.approvedOn})` : ""}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+                {msg.reply.fallback ? (
+                  <span style={{ color: "var(--warn)", display: "block" }}>
+                    Commercial or case-specific requests are handled in writing by our Dhaka desk.
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ))}
+
+        {loading ? (
+          <div className="msg-row msg-row-assistant">
+            <div className="msg-bubble msg-bubble-assistant muted">Checking approved Rexyl information…</div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="chat-compose">
+        <div className="pill-list" style={{ marginBottom: 12 }}>
+          {suggestions.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className="prompt-chip"
+              disabled={loading}
+              onClick={() => void sendQuestion(suggestion)}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void ask(question);
+            void sendQuestion(question);
           }}
         >
-          <label className="label" htmlFor={inputId}>Your question</label>
-          <div className="row" style={{ marginTop: 6, flexWrap: "nowrap" }}>
+          <label className="sr-only" htmlFor={inputId}>Ask Rexyl a question</label>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
             <input
               ref={inputRef}
               id={inputId}
               className="input"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder="e.g. What happens after I submit a brief?"
+              placeholder="Write a message about process, categories, materials or hours…"
               maxLength={600}
               aria-describedby={helpId}
               autoComplete="off"
+              disabled={loading}
             />
-            <button className="btn btn-primary" type="submit" disabled={state.status === "loading"}>
-              {state.status === "loading" ? "Asking…" : "Ask"}
+            <button className="btn btn-dark" type="submit" disabled={loading}>
+              {loading ? "Sending…" : "Send"}
             </button>
           </div>
-          <p id={helpId} className="hint" style={{ marginTop: 6 }}>
-            Answers use information approved by Rexyl. No prices, MOQ, lead times or certifications.
-          </p>
+          <div className="between" style={{ marginTop: 8 }}>
+            <p id={helpId} className="hint" style={{ margin: 0 }}>
+              No prices, MOQs, lead times or certifications are quoted here.
+            </p>
+            {turnsRemaining !== null ? (
+              <span className="hint num">{turnsRemaining} left</span>
+            ) : null}
+          </div>
         </form>
-        <div className="pill-list" style={{ marginTop: 12 }}>
-          {suggestions.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              className="badge badge-brand"
-              style={{ cursor: "pointer", font: "inherit", fontSize: "0.78rem" }}
-              onClick={() => {
-                setQuestion(suggestion);
-                void ask(suggestion);
-              }}
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ padding: 22, minHeight: 120 }} aria-live="polite" aria-atomic="true">
-        {state.status === "idle" ? (
-          <p className="muted small" style={{ margin: 0 }}>
-            Ask about our categories, the process, materials or how to reach the team. For a specific requirement, the brief is faster.
-          </p>
-        ) : null}
-
-        {state.status === "loading" ? (
-          <p className="small muted" style={{ margin: 0 }}>Checking approved information…</p>
-        ) : null}
-
-        {state.status === "error" ? (
-          <div>
-            <p className="field-error" style={{ marginBottom: 8 }}>{state.message}</p>
-            <p className="small" style={{ margin: 0 }}>
-              You can still <Link href="/brief">start a sourcing brief</Link> or email{" "}
-              <a href="mailto:sourcing@rexyl.net">sourcing@rexyl.net</a>.
-            </p>
-          </div>
-        ) : null}
-
-        {state.status === "answer" ? (
-          <div>
-            <p style={{ whiteSpace: "pre-wrap", marginBottom: 12 }}>{state.reply.answer}</p>
-            {state.reply.citations.length > 0 ? (
-              <p className="small muted" style={{ marginBottom: 10 }}>
-                Based on:{" "}
-                {state.reply.citations.map((citation, index) => (
-                  <span key={citation.sourceId}>
-                    {index > 0 ? " · " : ""}
-                    {citation.title}
-                    {citation.approvedOn ? `, approved ${citation.approvedOn}` : ""}
-                  </span>
-                ))}
-              </p>
-            ) : null}
-            {state.reply.fallback ? (
-              <p className="small" style={{ color: "var(--warn)", marginBottom: 10 }}>
-                This answer is a fallback. A person can answer the specific point in writing.
-              </p>
-            ) : null}
-            <div className="row">
-              <Link
-                className="btn btn-primary btn-sm"
-                href={state.reply.handoff.suggested.category ? `/brief?category=${state.reply.handoff.suggested.category}` : "/brief"}
-              >
-                Start a brief
-              </Link>
-              <a className="btn btn-sm" href="mailto:sourcing@rexyl.net">Email the team</a>
-            </div>
-            <p className="hint" style={{ marginTop: 10, marginBottom: 0 }}>
-              {state.reply.turnsRemaining} question{state.reply.turnsRemaining === 1 ? "" : "s"} left in this session.
-            </p>
-          </div>
-        ) : null}
       </div>
     </div>
   );

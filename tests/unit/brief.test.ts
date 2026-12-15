@@ -80,6 +80,11 @@ describe("brief completeness", () => {
     const parsed = requirementsSchema.parse({ destinationCountry: "se" });
     expect(parsed.destinationCountry).toBe("SE");
   });
+
+  it("accepts optional buyerType", () => {
+    const parsed = requirementsSchema.parse({ category: "WOVEN", buyerType: "FASHION_RETAILER" });
+    expect(parsed.buyerType).toBe("FASHION_RETAILER");
+  });
 });
 
 describe("transition payload", () => {

@@ -6,8 +6,11 @@ import { after } from "next/server";
 import {
   activitySchema,
   assignSchema,
+  briefEditSchema,
   companyCreateSchema,
+  companyUpdateSchema,
   contactCreateSchema,
+  contactUpdateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   transitionSchema,
@@ -417,6 +420,102 @@ export async function updateCompanyOwnerAction(form: FormData): Promise<void> {
   } catch (error) {
     unstable_rethrow(error);
     flash(back, "The company could not be updated.", "error");
+  }
+}
+
+export async function updateCompanyAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const id = text(form, "companyId");
+  const back = safePath(text(form, "returnTo"), `/desk/companies/${id}`);
+  if (!can(staff.role, "company.write")) flash(back, "Your role cannot edit companies.", "error");
+
+  const parsed = companyUpdateSchema.safeParse({
+    name: optional(form, "name"),
+    countryCode: optional(form, "countryCode"),
+    website: form.has("website") ? text(form, "website") : undefined,
+    industry: form.has("industry") ? text(form, "industry") : undefined,
+  });
+  if (!parsed.success) flash(back, parsed.error.issues[0]?.message ?? "Check the company details.", "error");
+
+  try {
+    const repo = await getRepo();
+    await repo.updateCompany(id, parsed.data);
+    revalidatePath("/desk/companies");
+    revalidatePath(back);
+    flash(back, "Company details updated.");
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, "The company could not be updated.", "error");
+  }
+}
+
+export async function updateContactAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const id = text(form, "contactId");
+  const back = safePath(text(form, "returnTo"), "/desk/contacts");
+  if (!can(staff.role, "contact.write")) flash(back, "Your role cannot edit contacts.", "error");
+
+  const parsed = contactUpdateSchema.safeParse({
+    fullName: optional(form, "fullName"),
+    email: optional(form, "email"),
+    phone: form.has("phone") ? (optional(form, "phone") ?? null) : undefined,
+    roleTitle: form.has("roleTitle") ? (optional(form, "roleTitle") ?? null) : undefined,
+    isPrimary: form.has("isPrimary") ? checkbox(form, "isPrimary") : undefined,
+  });
+  if (!parsed.success) flash(back, parsed.error.issues[0]?.message ?? "Check the contact details.", "error");
+
+  try {
+    const repo = await getRepo();
+    await repo.updateContact(id, parsed.data);
+    revalidatePath("/desk/contacts");
+    revalidatePath(back);
+    flash(back, "Contact updated.");
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, "The contact could not be updated.", "error");
+  }
+}
+
+export async function updateBriefRequirementsAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const briefId = text(form, "briefId");
+  const back = safePath(text(form, "returnTo"), `/desk/briefs/${briefId}`);
+  if (!can(staff.role, "brief.write")) flash(back, "Your role cannot revise brief requirements.", "error");
+
+  const techRaw = text(form, "techPackReady");
+  const sampleRaw = text(form, "sampleRequired");
+  const parsed = briefEditSchema.safeParse({
+    changeReason: text(form, "changeReason"),
+    requirements: {
+      category: optional(form, "category"),
+      buyerType: optional(form, "buyerType"),
+      quantityBand: optional(form, "quantityBand"),
+      destinationCountry: optional(form, "destinationCountry"),
+      timeline: optional(form, "timeline"),
+      fabricSourcing: optional(form, "fabricSourcing"),
+      techPackReady: techRaw === "yes" ? true : techRaw === "no" ? false : undefined,
+      sampleRequired: sampleRaw === "yes" ? true : sampleRaw === "no" ? false : undefined,
+      targetPrice: optional(form, "targetPrice"),
+      notes: optional(form, "notes"),
+    },
+  });
+  if (!parsed.success) flash(back, parsed.error.issues[0]?.message ?? "Check the updated brief fields.", "error");
+
+  try {
+    const repo = await getRepo();
+    const updated = await repo.updateBriefRequirements({
+      id: briefId,
+      actorId: staff.id,
+      requirements: parsed.data.requirements,
+      changeReason: parsed.data.changeReason,
+    });
+    revalidatePath("/desk");
+    revalidatePath("/desk/briefs");
+    revalidatePath(back);
+    flash(back, `Saved requirement revision v${updated.version} (${updated.completenessScore}% complete).`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not save revision.", "error");
   }
 }
 
