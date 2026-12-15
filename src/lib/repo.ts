@@ -121,6 +121,7 @@ export interface Repository {
   listStaff(): Promise<StaffUser[]>;
   listAllStaff(): Promise<StaffUser[]>;
   createStaff(input: { email: string; fullName: string; role: StaffRole; passwordHash: string }): Promise<StaffUser>;
+  setStaffPasswordHash(id: string, passwordHash: string): Promise<void>;
   updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser>;
   setStaffLogin(id: string): Promise<void>;
   createSession(input: { tokenHash: string; staffUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void>;

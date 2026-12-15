@@ -268,6 +268,19 @@ export class PostgresRepository implements Repository {
     throw new Error("A staff account with that email already exists.");
   }
 
+  async setStaffPasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.sql.begin(async (tx: Tx) => {
+      const rows = await tx`
+        update staff_users
+        set password_hash = ${passwordHash}, password_updated_at = now()
+        where id = ${id} and deleted_at is null
+        returning id
+      `;
+      if (!rows[0]) throw new Error("Staff user not found.");
+      await tx`update staff_sessions set revoked_at = now() where staff_user_id = ${id} and revoked_at is null`;
+    });
+  }
+
   async updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser> {
     if (input.id === input.actorId && input.isActive === false) {
       throw new Error("You cannot deactivate your own active session.");

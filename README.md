@@ -210,6 +210,7 @@ See [`.env.example`](.env.example). The important ones:
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | Optional model provider; empty means grounded search. |
 | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | Optional email provider; empty means log only. |
 | `SEED_STAFF_PASSWORD` | Password used by `db:seed`. |
+| `RESET_SEED_STAFF_PASSWORDS` | Temporary opt-in to reset all four seeded staff passwords during `db:seed`. |
 | `REDIS_URL` | Optional shared rate limiting. |
 | `WORKER_POLL_MS`, `WORKER_BATCH_SIZE`, `WORKER_ID` | Worker tuning. |
 
@@ -222,6 +223,12 @@ that is safe to share with this test app: the web service runs migrations and se
 when it starts. Existing staff accounts are reused without changing their passwords; newly created
 accounts use `SEED_STAFF_PASSWORD`. Seed logs never print this value. Sign in as `md@rexyl.net`
 with its existing password if the account was already present.
+
+To recover access to seeded staff accounts, set a new `SEED_STAFF_PASSWORD` of at least 16
+characters and set `RESET_SEED_STAFF_PASSWORDS=true` in Render, then deploy once. This resets all
+four seeded staff passwords and revokes their active sessions. Remove `RESET_SEED_STAFF_PASSWORDS`
+after the reset deployment; the flag is intentionally off by default and resets passwords on every
+seed run while enabled.
 
 The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
 It intentionally does not publish the reference PDF or HTML files under `public/assets/aistudio`.

@@ -56,6 +56,27 @@ describe("memory repository", () => {
     expect(await repo.getStaffPasswordHash("md@rexyl.net")).toBe(originalHash);
   });
 
+  it("resets existing seeded staff credentials only when explicitly requested", async () => {
+    const repo = new MemoryRepository();
+    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const originalHash = await repo.getStaffPasswordHash("coordinator@rexyl.net");
+    await repo.createSession({
+      tokenHash: "old-session",
+      staffUserId: staff!.id,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    await ensureSeedStaffAccount(
+      repo,
+      { email: staff!.email, fullName: staff!.fullName, role: staff!.role, passwordHash: "replacement-hash" },
+      { resetExistingPassword: true },
+    );
+
+    expect(await repo.getStaffPasswordHash(staff!.email)).not.toBe(originalHash);
+    expect(await repo.getStaffPasswordHash(staff!.email)).toBe("replacement-hash");
+    expect(await repo.getSession("old-session")).toBeNull();
+  });
+
   it("refuses submission without privacy consent", async () => {
     const repo = new MemoryRepository();
     const draft = await repo.createDraft(payload);

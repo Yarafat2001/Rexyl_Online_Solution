@@ -198,6 +198,13 @@ export class MemoryRepository implements Repository {
     return this.publicStaff(staff);
   }
 
+  async setStaffPasswordHash(id: string, passwordHash: string): Promise<void> {
+    const staff = this.state.staff.find((s) => s.id === id);
+    if (!staff) throw new Error("Staff user not found.");
+    staff.passwordHash = passwordHash;
+    await this.revokeAllSessions(id);
+  }
+
   async updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser> {
     const staff = this.state.staff.find((s) => s.id === input.id);
     if (!staff) throw new Error("Staff user not found.");

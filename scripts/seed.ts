@@ -45,6 +45,10 @@ const repo = new PostgresRepository(url);
 await repo.init();
 
 const password = process.env.SEED_STAFF_PASSWORD ?? "ChangeMe!2026";
+const resetSeedStaffPasswords = process.env.RESET_SEED_STAFF_PASSWORDS === "true";
+if (resetSeedStaffPasswords && (!process.env.SEED_STAFF_PASSWORD || password.length < 16)) {
+  throw new Error("RESET_SEED_STAFF_PASSWORDS requires a SEED_STAFF_PASSWORD of at least 16 characters.");
+}
 const passwordHash = await hashPassword(password);
 
 function log(message: string): void {
@@ -62,10 +66,15 @@ const staffInput = [
 
 const staff = new Map<string, StaffUser>();
 for (const input of staffInput) {
-  const user = await ensureSeedStaffAccount(repo, { ...input, passwordHash });
+  const user = await ensureSeedStaffAccount(
+    repo,
+    { ...input, passwordHash },
+    { resetExistingPassword: resetSeedStaffPasswords },
+  );
   staff.set(input.email, user);
   log(`staff ${user.email} (${user.role})`);
 }
+if (resetSeedStaffPasswords) log("passwords reset for seeded staff accounts; remove RESET_SEED_STAFF_PASSWORDS after this deployment");
 const md = staff.get("md@rexyl.net");
 const lead = staff.get("lead@rexyl.net");
 const coordinator = staff.get("coordinator@rexyl.net");
