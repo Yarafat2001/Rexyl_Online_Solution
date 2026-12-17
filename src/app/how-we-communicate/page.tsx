@@ -15,7 +15,6 @@ export default function HowWeCommunicatePage() {
       eyebrow="The communication standard"
       title="Six steps. Clear responsibilities. Defined timing."
       lede="Every sourcing conversation follows the same process. This page is the full standard: the responsibilities, the written outputs and what happens when something changes."
-      maxContentWidth={1200}
       headerVariant="glass"
     >
       <CommunicationSteps />

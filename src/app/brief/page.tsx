@@ -22,11 +22,11 @@ export default async function BriefPage({
   const draft = typeof params.draft === "string" ? params.draft : undefined;
 
   return (
-    <>
+    <div className="public-home content-page-shell brief-page-shell">
       <SiteHeader />
-      <main className="section" id="main">
+      <main className="section brief-main" id="main">
         <div className="container">
-          <div className="between" style={{ marginBottom: 18, alignItems: "flex-start" }}>
+          <div className="between brief-heading-row" style={{ marginBottom: 18, alignItems: "flex-start" }}>
             <div>
               <p className="eyebrow" style={{ marginBottom: 6 }}>Sourcing brief</p>
               <h1 style={{ marginBottom: 6 }}>Tell us what you want to make.</h1>
@@ -46,6 +46,6 @@ export default async function BriefPage({
         </div>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }

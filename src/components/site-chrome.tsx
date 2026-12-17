@@ -143,6 +143,15 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
           >
             Start an inquiry
           </Link>
+          {experimentEnabled ? (
+            <Link
+              href="/login"
+              className="mobile-nav-login btn btn-primary btn-sm"
+              onClick={() => setMobileOpen(false)}
+            >
+              CRM Login
+            </Link>
+          ) : null}
         </nav>
         {experimentEnabled ? (
           <form className="header-search" role="search" aria-label="Search Rexyl products" onSubmit={submitSearch}>

@@ -3,7 +3,7 @@ import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 
 export default function NotFound() {
   return (
-    <>
+    <div className="public-home content-page-shell">
       <SiteHeader />
       <main className="section" id="main">
         <div className="container" style={{ maxWidth: 640 }}>
@@ -19,6 +19,6 @@ export default function NotFound() {
         </div>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }

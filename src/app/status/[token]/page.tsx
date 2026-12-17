@@ -47,7 +47,7 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
 
   if (!resolved) {
     return (
-      <>
+      <div className="public-home content-page-shell">
         <SiteHeader />
         <main className="section" id="main">
           <div className="container" style={{ maxWidth: 640 }}>
@@ -65,7 +65,7 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
           </div>
         </main>
         <SiteFooter />
-      </>
+      </div>
     );
   }
 
@@ -77,7 +77,7 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
   const closed = !buyer.canWithdraw;
 
   return (
-    <>
+    <div className="public-home content-page-shell">
       <SiteHeader />
       <main className="section" id="main">
         <div className="container">
@@ -235,6 +235,6 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
         </div>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
