@@ -284,10 +284,17 @@ Roles are a closed enum; permissions are resolved in code and tested against thi
 | Manage templates / SLAs | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Run export | ✅ | ✅ | ❌ | ✅ | ❌ |
 | Read audit log | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Read DPP product/batch public projection | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Create/edit DPP records | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Verify, publish, revoke, or read restricted DPP data | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Manage users / roles | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 Enforcement is server-side on every endpoint (`requireRole`, `requirePermission`). The UI hides actions
 it cannot perform, but hiding is not the control.
+
+DPP permissions are enforced independently as `dpp.read`, `dpp.write`, `dpp.verify`, `dpp.publish`,
+and `dpp.restricted.read`. Restricted supplier-tier and evidence access is limited to MD/LEAD; no
+separate auditor identity is provisioned in this phase.
 
 ---
 

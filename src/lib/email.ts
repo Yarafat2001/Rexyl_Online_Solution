@@ -55,7 +55,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
   return { provider: "console" };
 }
 
-export function acknowledgmentEmail(input: { reference: string; buyerName: string; appUrl: string; token?: string }): EmailMessage {
+export function acknowledgmentEmail(input: { reference: string; buyerName: string; appUrl: string; token?: string; portalUrl?: string; portalPending?: boolean }): EmailMessage {
   return {
     to: "",
     subject: `Brief received — ${input.reference}`,
@@ -66,6 +66,9 @@ export function acknowledgmentEmail(input: { reference: string; buyerName: strin
       "",
       "A named Rexyl coordinator will review it and reply in writing. Our current response aim is two business days (Dhaka business hours, Sunday to Thursday).",
       input.token ? `You can view the status of your brief here: ${input.appUrl}/status/${input.token}` : "",
+      input.portalPending
+        ? "Your customer portal access is pending review by the Rexyl desk. Portal access will be emailed after Rexyl desk review."
+        : input.portalUrl ? `Your secure customer portal is ready. Verify your email and open it here: ${input.portalUrl}` : "",
       "",
       "This is an automated acknowledgment. A person will follow up in writing.",
       "",
@@ -74,6 +77,49 @@ export function acknowledgmentEmail(input: { reference: string; buyerName: strin
     ]
       .filter((line) => line !== "")
       .join("\n"),
+  };
+}
+
+export function customerMagicLinkEmail(input: { name: string; url: string; expiresAt?: string; isVerification?: boolean }): EmailMessage {
+  const firstName = input.name.split(" ")[0] || "there";
+  return {
+    to: "",
+    subject: input.isVerification ? "Verify your Rexyl customer portal email" : "Your Rexyl customer portal sign-in link",
+    text: [
+      `Hello ${firstName},`,
+      "",
+      input.isVerification
+        ? "Verify your email to activate your Rexyl customer portal access using this single-use link:"
+        : "Use this single-use link to sign in to your Rexyl customer portal:",
+      input.url,
+      "",
+      input.expiresAt ? `This link expires at ${input.expiresAt}. It can only be used once.` : "This link can only be used once.",
+      "If you did not request this link, you can ignore this email.",
+      "",
+      "Rexyl Sourcing Desk",
+      "sourcing@rexyl.net",
+    ].join("\n"),
+  };
+}
+
+export function staffInvitationEmail(input: { name: string; role: string; inviterName?: string; url: string; expiresAt: string }): EmailMessage {
+  const firstName = input.name.split(" ")[0] || "there";
+  return {
+    to: "",
+    subject: "You are invited to join the Rexyl Sourcing Desk",
+    text: [
+      `Hello ${firstName},`,
+      "",
+      `${input.inviterName ?? "A Rexyl administrator"} has invited you to join the Rexyl Sourcing Desk as ${input.role}.`,
+      "",
+      `Accept the invitation and set your password using this single-use link: ${input.url}`,
+      `This invitation expires at ${input.expiresAt}.`,
+      "",
+      "If you were not expecting this invitation, you can ignore this email.",
+      "",
+      "Rexyl Sourcing Desk",
+      "sourcing@rexyl.net",
+    ].join("\n"),
   };
 }
 

@@ -22,7 +22,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev -- -p 3100",
+    command: "npx next dev -p 3100",
     url: "http://localhost:3100",
     reuseExistingServer: true,
     timeout: 120_000,

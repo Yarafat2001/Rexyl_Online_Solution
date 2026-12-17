@@ -1,9 +1,10 @@
+import { DismissibleNotice } from "@/components/dismissible-notice";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
 import { getRepo } from "@/lib/repo-index";
-import { can } from "@/domain/permissions";
+import { can, canApproveBuyerAccess, canMarkInvoicePaid } from "@/domain/permissions";
 import { nextStages, STAGE_LABELS } from "@/domain/stages";
 import {
   BUYER_TYPES,
@@ -31,6 +32,15 @@ import {
   transitionBriefAction,
   updateBriefRequirementsAction,
   updateTaskAction,
+  createQuotationAction,
+  reviseQuotationAction,
+  createOrderAction,
+  updateOrderMilestonesAction,
+  createInvoiceAction,
+  markInvoicePaidAction,
+  createDocumentAction,
+  approveBuyerAccessAction,
+  rejectBuyerAccessAction,
 } from "@/app/desk/actions";
 
 export const metadata: Metadata = { title: "Brief — Rexyl Desk", robots: { index: false } };
@@ -70,7 +80,7 @@ export default async function BriefDetailPage({
   const brief = await repo.getBrief(id);
   if (!brief) notFound();
 
-  const [events, messages, activities, tasks, people, company, versions] = await Promise.all([
+  const [events, messages, activities, tasks, people, company, versions, quotations, orders, invoices, documents] = await Promise.all([
     repo.listStageEvents(id),
     repo.listMessages(id),
     repo.listActivities({ briefId: id, limit: 30 }),
@@ -78,7 +88,17 @@ export default async function BriefDetailPage({
     repo.listStaff(),
     brief.companyId ? repo.getCompany(brief.companyId) : Promise.resolve(null),
     repo.listBriefVersions(id),
+    repo.listQuotations({ briefId: id }),
+    repo.listOrders({ briefId: id }),
+    repo.listInvoices({ briefId: id }),
+    repo.listDocuments({ briefId: id }),
   ]);
+  const quotationDetails = await Promise.all(
+    quotations.map(async (quotation) => ({ quotation, revisions: await repo.listQuotationRevisions(quotation.id) })),
+  );
+  const invoiceDetails = await Promise.all(
+    invoices.map(async (invoice) => ({ invoice, payments: await repo.listPayments(invoice.id) })),
+  );
 
   const mayReply = can(staff.role, "brief.write") && (staff.role === "MD" || staff.role === "LEAD" || brief.ownerId === staff.id || !brief.ownerId);
   const mayMove = can(staff.role, "brief.transition");
@@ -86,6 +106,10 @@ export default async function BriefDetailPage({
   const mayNote = can(staff.role, "activity.write");
   const mayTask = can(staff.role, "task.write");
   const mayValue = can(staff.role, "value.read");
+  const mayQuote = can(staff.role, "quotation.write");
+  const mayInvoice = can(staff.role, "invoice.manage");
+  const mayPay = canMarkInvoicePaid(staff.role);
+  const mayDocument = can(staff.role, "document.write");
 
   const moves = nextStages(brief.stage, "staff").filter((stage) => stage !== "ARCHIVED");
   const gaps = missingItems({
@@ -94,6 +118,9 @@ export default async function BriefDetailPage({
     contact: { fullName: brief.contactName, email: brief.contactEmail },
   });
   const risk = slaState(brief.slaDueAt, brief.submittedAt);
+  const buyerCustomer = process.env.NEXT_PUBLIC_EXPERIMENT === "1" && brief.contactEmail
+    ? await repo.getCustomerByEmail(brief.contactEmail)
+    : null;
 
   return (
     <>
@@ -116,9 +143,38 @@ export default async function BriefDetailPage({
       </div>
 
       {notice ? (
-        <div className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"} role="status" style={{ marginBottom: 18 }}>
-          <p className="small" style={{ margin: 0 }}>{notice.message}</p>
-        </div>
+        <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 18 }} />
+      ) : null}
+
+      {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? (
+        <section className="card" aria-labelledby="buyer-access-title" style={{ marginBottom: 16 }}>
+          <div className="between" style={{ gap: 16, alignItems: "center" }}>
+            <div>
+              <h2 id="buyer-access-title" style={{ fontSize: "1.05rem", marginBottom: 4 }}>Buyer portal access</h2>
+              <p className="small muted" style={{ margin: 0 }}>
+                {buyerCustomer?.status === "APPROVED"
+                  ? "Approved — the buyer can request a portal sign-in link."
+                  : buyerCustomer?.status === "PENDING_APPROVAL"
+                    ? "Pending desk approval."
+                    : buyerCustomer?.status === "REJECTED"
+                      ? "Access is rejected."
+                      : "No buyer profile is linked yet."}
+              </p>
+            </div>
+            {canApproveBuyerAccess(staff.role) && buyerCustomer?.status === "PENDING_APPROVAL" ? (
+              <div className="row">
+                <form action={approveBuyerAccessAction}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <button type="submit" className="btn btn-primary btn-sm">Approve Buyer Access</button>
+                </form>
+                <form action={rejectBuyerAccessAction}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <button type="submit" className="btn btn-sm">Reject access</button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
       {brief.stage === "NEEDS_INFO" ? (
@@ -529,6 +585,379 @@ export default async function BriefDetailPage({
           </section>
         </aside>
       </div>
+
+      <section className="card" aria-labelledby="commercial-title" style={{ marginTop: 22 }}>
+        <div className="between" style={{ alignItems: "flex-start", marginBottom: 6 }}>
+          <div>
+            <h2 id="commercial-title" style={{ fontSize: "1.15rem", marginBottom: 2 }}>Commercial records</h2>
+            <p className="hint" style={{ margin: 0 }}>Quotations, orders, invoices and shared documents. Customer-facing data is projected through an allow-list; internal costs and supplier quotes never appear here.</p>
+          </div>
+          <Badge tone="neutral">{quotations.length} quote{quotations.length === 1 ? "" : "s"} · {orders.length} order{orders.length === 1 ? "" : "s"} · {invoices.length} invoice{invoices.length === 1 ? "" : "s"}</Badge>
+        </div>
+
+        <div className="stack" style={{ gap: 18 }}>
+          <div>
+            <h3 style={{ fontSize: "1.02rem", marginBottom: 8 }}>Quotations</h3>
+            {quotationDetails.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>No quotations have been prepared for this brief.</p>
+            ) : (
+              <div className="stack" style={{ gap: 10 }}>
+                {quotationDetails.map(({ quotation, revisions }) => {
+                  const current = revisions.find((revision) => revision.revision === quotation.currentRevision) ?? revisions[0];
+                  const editableLines = (current?.content.lineItems ?? [])
+                    .map((item) => `${item.description} | ${item.quantity} | ${item.unit} | ${item.unitPrice}`)
+                    .join("\n");
+                  return (
+                    <div key={quotation.id} className="card card-flat" style={{ padding: 14 }}>
+                      <div className="between" style={{ alignItems: "flex-start" }}>
+                        <div>
+                          <strong className="num">{quotation.quotationNumber}</strong>{" "}
+                          <Badge tone={quotation.status === "APPROVED" ? "ok" : quotation.status === "REJECTED" ? "danger" : quotation.status === "DRAFT" ? "neutral" : "warn"}>{quotation.status}</Badge>
+                          <div className="small muted">Revision {quotation.currentRevision} · {formatMoney(current?.content.total ?? 0, quotation.currency)} · updated {formatDate(quotation.updatedAt)}</div>
+                        </div>
+                        <span className="small muted">{revisions.length} revision{revisions.length === 1 ? "" : "s"}</span>
+                      </div>
+                      {current ? (
+                        <ul className="small muted" style={{ margin: "8px 0", paddingLeft: 18 }}>
+                          {current.content.lineItems.map((item, index) => (
+                            <li key={index}>{item.description} — {item.quantity} {item.unit} × {formatMoney(item.unitPrice, quotation.currency)} = {formatMoney(item.total, quotation.currency)}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="small muted" style={{ marginBottom: 8 }}>
+                        {revisions.map((revision) => (
+                          <span key={revision.revision} style={{ marginRight: 10 }}>
+                            r{revision.revision}: {revision.status}{revision.approvedAt ? ` (${formatDate(revision.approvedAt)})` : ""}
+                          </span>
+                        ))}
+                      </div>
+                      {mayQuote ? (
+                        <details>
+                          <summary className="small muted" style={{ cursor: "pointer" }}>Issue new revision</summary>
+                          <p className="hint" style={{ margin: "6px 0" }}>A new revision supersedes the current issued revision. Approved revisions are preserved and immutable.</p>
+                          <form action={reviseQuotationAction} className="stack" style={{ gap: 8 }}>
+                            <input type="hidden" name="quotationId" value={quotation.id} />
+                            <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                            <div className="field" style={{ marginBottom: 0 }}>
+                              <label className="label" htmlFor={`revise-items-${quotation.id}`}>Line items (description | quantity | unit | unit price)</label>
+                              <textarea id={`revise-items-${quotation.id}`} name="items" className="textarea" rows={3} defaultValue={editableLines} required />
+                            </div>
+                            <div className="grid grid-3" style={{ gap: 8 }}>
+                              <div className="field" style={{ marginBottom: 0 }}>
+                                <label className="label" htmlFor={`revise-lead-${quotation.id}`}>Lead time</label>
+                                <input id={`revise-lead-${quotation.id}`} name="leadTime" className="input" defaultValue={current?.content.leadTime ?? ""} required />
+                              </div>
+                              <div className="field" style={{ marginBottom: 0 }}>
+                                <label className="label" htmlFor={`revise-terms-${quotation.id}`}>Payment terms</label>
+                                <input id={`revise-terms-${quotation.id}`} name="paymentTerms" className="input" defaultValue={current?.content.paymentTerms ?? ""} required />
+                              </div>
+                              <div className="field" style={{ marginBottom: 0 }}>
+                                <label className="label" htmlFor={`revise-valid-${quotation.id}`}>Valid until</label>
+                                <input id={`revise-valid-${quotation.id}`} name="validityDate" type="date" className="input" defaultValue={(current?.content.validityDate ?? "").slice(0, 10)} required />
+                              </div>
+                            </div>
+                            <div className="grid grid-2" style={{ gap: 8 }}>
+                              <div className="field" style={{ marginBottom: 0 }}>
+                                <label className="label" htmlFor={`revise-inco-${quotation.id}`}>Incoterms</label>
+                                <input id={`revise-inco-${quotation.id}`} name="incoterms" className="input" defaultValue={current?.content.incoterms ?? ""} />
+                              </div>
+                              <div className="field" style={{ marginBottom: 0 }}>
+                                <label className="label" htmlFor={`revise-notes-${quotation.id}`}>Notes</label>
+                                <input id={`revise-notes-${quotation.id}`} name="notes" className="input" defaultValue={current?.content.notes ?? ""} />
+                              </div>
+                            </div>
+                            <div><button type="submit" className="btn btn-sm">Save new revision</button></div>
+                          </form>
+                        </details>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {mayQuote ? (
+              <details style={{ marginTop: 10 }}>
+                <summary className="small muted" style={{ cursor: "pointer" }}>Prepare a new quotation</summary>
+                <form action={createQuotationAction} className="stack" style={{ gap: 8, marginTop: 10 }}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                  <div className="grid grid-3" style={{ gap: 8 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-number">Quotation number</label>
+                      <input id="q-number" name="quotationNumber" className="input" placeholder={`Q-${brief.reference}`} />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-currency">Currency</label>
+                      <input id="q-currency" name="currency" className="input" defaultValue="USD" maxLength={3} required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-status">Status</label>
+                      <select id="q-status" name="status" className="select" defaultValue="ISSUED">
+                        <option value="ISSUED">Issued to buyer</option>
+                        <option value="DRAFT">Draft (internal only)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="q-items">Line items (one per line: description | quantity | unit | unit price)</label>
+                    <textarea id="q-items" name="items" className="textarea" rows={3} placeholder={"Knit polo shirt | 2000 | pcs | 8.5"} required />
+                  </div>
+                  <div className="grid grid-3" style={{ gap: 8 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-lead">Lead time</label>
+                      <input id="q-lead" name="leadTime" className="input" placeholder="45 days after sample approval" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-terms">Payment terms</label>
+                      <input id="q-terms" name="paymentTerms" className="input" placeholder="30% advance, 70% against BL copy" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-valid">Valid until</label>
+                      <input id="q-valid" name="validityDate" type="date" className="input" required />
+                    </div>
+                  </div>
+                  <div className="grid grid-2" style={{ gap: 8 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-inco">Incoterms</label>
+                      <input id="q-inco" name="incoterms" className="input" placeholder="FOB Chattogram" />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="q-notes">Notes</label>
+                      <input id="q-notes" name="notes" className="input" placeholder="Optional buyer-facing note" />
+                    </div>
+                  </div>
+                  <div><button type="submit" className="btn btn-primary btn-sm">Create quotation</button></div>
+                </form>
+              </details>
+            ) : null}
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+            <h3 style={{ fontSize: "1.02rem", marginBottom: 8 }}>Orders</h3>
+            {orders.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>No confirmed order yet. An order is created automatically when the buyer approves the quotation, or manually below.</p>
+            ) : (
+              <div className="stack" style={{ gap: 10 }}>
+                {orders.map((order) => (
+                  <div key={order.id} className="card card-flat" style={{ padding: 14 }}>
+                    <div className="between" style={{ alignItems: "flex-start" }}>
+                      <div>
+                        <strong className="num">{order.orderNumber}</strong>{" "}
+                        <Badge tone={order.status === "DELIVERED" ? "ok" : order.status === "CANCELLED" ? "danger" : "info"}>{order.status}</Badge>
+                        <div className="small muted">{order.productionStage} · {order.sampleStatus} · {order.inspectionStatus} · {order.shipmentStatus}</div>
+                      </div>
+                      {order.trackingNumber ? <span className="small muted num">{order.carrier ?? ""} {order.trackingNumber}</span> : null}
+                    </div>
+                    {mayQuote ? (
+                      <details style={{ marginTop: 8 }}>
+                        <summary className="small muted" style={{ cursor: "pointer" }}>Update milestones</summary>
+                        <form action={updateOrderMilestonesAction} className="grid grid-3" style={{ gap: 8, marginTop: 8, alignItems: "end" }}>
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-status-${order.id}`}>Status</label>
+                            <select id={`order-status-${order.id}`} name="status" className="select" defaultValue={order.status}>
+                              {["CONFIRMED", "IN_PRODUCTION", "INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"].map((value) => (
+                                <option key={value} value={value}>{value}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-prod-${order.id}`}>Production</label>
+                            <input id={`order-prod-${order.id}`} name="productionStage" className="input" defaultValue={order.productionStage} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-sample-${order.id}`}>Sample</label>
+                            <input id={`order-sample-${order.id}`} name="sampleStatus" className="input" defaultValue={order.sampleStatus} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-insp-${order.id}`}>Inspection</label>
+                            <input id={`order-insp-${order.id}`} name="inspectionStatus" className="input" defaultValue={order.inspectionStatus} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-ship-${order.id}`}>Shipment</label>
+                            <input id={`order-ship-${order.id}`} name="shipmentStatus" className="input" defaultValue={order.shipmentStatus} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-carrier-${order.id}`}>Carrier</label>
+                            <input id={`order-carrier-${order.id}`} name="carrier" className="input" defaultValue={order.carrier ?? ""} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-track-${order.id}`}>Tracking number</label>
+                            <input id={`order-track-${order.id}`} name="trackingNumber" className="input" defaultValue={order.trackingNumber ?? ""} />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="label" htmlFor={`order-eta-${order.id}`}>Est. delivery</label>
+                            <input id={`order-eta-${order.id}`} name="estimatedDelivery" type="date" className="input" defaultValue={(order.estimatedDelivery ?? "").slice(0, 10)} />
+                          </div>
+                          <div style={{ gridColumn: "1 / -1" }}><button type="submit" className="btn btn-sm">Save milestones</button></div>
+                        </form>
+                      </details>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+            {mayQuote && orders.length < quotationDetails.length + 1 ? (
+              <details style={{ marginTop: 10 }}>
+                <summary className="small muted" style={{ cursor: "pointer" }}>Create an order</summary>
+                <form action={createOrderAction} className="grid grid-3" style={{ gap: 8, marginTop: 8, alignItems: "end" }}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="order-number">Order number</label>
+                    <input id="order-number" name="orderNumber" className="input" placeholder={`ORD-${brief.reference}`} />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="order-quotation">From quotation</label>
+                    <select id="order-quotation" name="quotationId" className="select" defaultValue="">
+                      <option value="">No quotation link</option>
+                      {quotations.filter((quotation) => quotation.status !== "DRAFT").map((quotation) => (
+                        <option key={quotation.id} value={quotation.id}>{quotation.quotationNumber} ({quotation.status})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div><button type="submit" className="btn btn-sm">Create order</button></div>
+                </form>
+              </details>
+            ) : null}
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+            <h3 style={{ fontSize: "1.02rem", marginBottom: 8 }}>Invoices &amp; payments</h3>
+            {invoiceDetails.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>No invoice has been issued for this brief.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr><th>Invoice</th><th>Amount</th><th>Due</th><th>Status</th><th>Payments</th><th>Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {invoiceDetails.map(({ invoice, payments }) => (
+                      <tr key={invoice.id}>
+                        <td className="small num">{invoice.invoiceNumber}</td>
+                        <td className="small num">{formatMoney(invoice.amount, invoice.currency)}</td>
+                        <td className="small muted">{formatDate(invoice.dueDate)}</td>
+                        <td className="small"><Badge tone={invoice.status === "PAID" ? "ok" : invoice.status === "VOID" ? "neutral" : "warn"}>{invoice.status}</Badge></td>
+                        <td className="small muted">
+                          {payments.length === 0 ? "—" : payments.map((payment) => (
+                            <div key={payment.id}>{formatMoney(payment.amount, payment.currency)} · {payment.method} · {payment.reference}</div>
+                          ))}
+                        </td>
+                        <td className="small">
+                          {invoice.status === "ISSUED" && mayPay ? (
+                            <details>
+                              <summary className="small muted" style={{ cursor: "pointer" }}>Mark paid</summary>
+                              <form action={markInvoicePaidAction} className="stack" style={{ gap: 6, marginTop: 6, minWidth: 220 }}>
+                                <input type="hidden" name="invoiceId" value={invoice.id} />
+                                <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                                <input name="amount" type="number" step="0.01" min="0.01" className="input" defaultValue={invoice.amount} aria-label="Payment amount" required />
+                                <input name="method" className="input" defaultValue="BANK_TRANSFER" aria-label="Payment method" required />
+                                <input name="reference" className="input" placeholder="Transaction reference" aria-label="Payment reference" required />
+                                <button type="submit" className="btn btn-primary btn-sm">Record payment</button>
+                              </form>
+                            </details>
+                          ) : invoice.status === "ISSUED" ? (
+                            <span className="muted">Finance only</span>
+                          ) : (
+                            <span className="muted">{invoice.paymentReference ?? "—"}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {mayInvoice ? (
+              <details style={{ marginTop: 10 }}>
+                <summary className="small muted" style={{ cursor: "pointer" }}>Issue an invoice</summary>
+                <form action={createInvoiceAction} className="grid grid-3" style={{ gap: 8, marginTop: 8, alignItems: "end" }}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="inv-number">Invoice number</label>
+                    <input id="inv-number" name="invoiceNumber" className="input" placeholder={`INV-${brief.reference}`} required />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="inv-order">Order</label>
+                    <select id="inv-order" name="orderId" className="select" defaultValue="">
+                      <option value="">No order link</option>
+                      {orders.map((order) => (
+                        <option key={order.id} value={order.id}>{order.orderNumber}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="inv-amount">Amount</label>
+                    <input id="inv-amount" name="amount" type="number" step="0.01" min="0.01" className="input" required />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="inv-currency">Currency</label>
+                    <input id="inv-currency" name="currency" className="input" defaultValue="USD" maxLength={3} required />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="inv-due">Due date</label>
+                    <input id="inv-due" name="dueDate" type="date" className="input" />
+                  </div>
+                  <div><button type="submit" className="btn btn-sm">Issue invoice</button></div>
+                </form>
+              </details>
+            ) : null}
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+            <h3 style={{ fontSize: "1.02rem", marginBottom: 8 }}>Documents</h3>
+            {documents.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>No documents are attached to this brief.</p>
+            ) : (
+              <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "0 0 8px" }}>
+                {documents.map((document) => (
+                  <li key={document.id} className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
+                    <div className="small">
+                      <a href={`/api/documents/${document.id}/download`}>{document.title}</a>
+                      <span className="muted"> · {document.filename} · {formatDate(document.createdAt)}</span>
+                    </div>
+                    <Badge tone={document.customerVisible ? "ok" : "neutral"}>{document.customerVisible ? "Customer visible" : "Internal"}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {mayDocument ? (
+              <details>
+                <summary className="small muted" style={{ cursor: "pointer" }}>Attach a document</summary>
+                <form action={createDocumentAction} className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  <input type="hidden" name="briefId" value={brief.id} />
+                  <input type="hidden" name="returnTo" value={`/desk/briefs/${brief.id}`} />
+                  <div className="grid grid-3" style={{ gap: 8 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="doc-title">Title</label>
+                      <input id="doc-title" name="title" className="input" placeholder="Sample approval sheet" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="doc-filename">Filename</label>
+                      <input id="doc-filename" name="filename" className="input" placeholder="approval.txt" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="doc-mime">MIME type</label>
+                      <input id="doc-mime" name="mime" className="input" defaultValue="text/plain" />
+                    </div>
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="doc-content">Document text content</label>
+                    <textarea id="doc-content" name="contentText" className="textarea" rows={3} placeholder="Text stored with this document record" />
+                  </div>
+                  <label className="row small" style={{ gap: 6 }}>
+                    <input type="checkbox" name="customerVisible" /> Share with the customer portal
+                  </label>
+                  <div><button type="submit" className="btn btn-sm">Attach document</button></div>
+                </form>
+              </details>
+            ) : null}
+          </div>
+        </div>
+      </section>
     </>
   );
 }

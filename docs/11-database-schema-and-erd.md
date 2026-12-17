@@ -688,6 +688,24 @@ approver and date.
 **`erasure_requests`** — subject email, contact, status, due date, completion, handler.
 **`metric_snapshots`** — metric, dimension JSON, date, value; unique triple.
 
+### 9.7 Digital Product Passport (migration 0012)
+
+The DPP module is additive and uses batch/lot granularity. `dpp_products` stores normalized GTIN-14,
+SKU/style and a responsible-party reference. `dpp_passports` stores one unique product/batch pair
+with optional `order_id` and `brief_id`; these links do not imply an order-to-style 1:1 relationship.
+`dpp_parties` and `dpp_facilities` are separate from CRM supplier data, with an optional company link
+only for internal brand association.
+
+`dpp_materials`, `dpp_traceability`, `dpp_use_guidance`, and `dpp_certificates` store supplied facts
+with explicit verification states. Certificates store metadata plus optional evidence URL, document
+reference and SHA-256 hash; they do not change the existing document download/storage behavior.
+`dpp_lifecycle_events` records lifecycle changes and rejects update/delete operations. Unsupplied
+passport sections default to `unknown`; no records or sustainability claims are seeded.
+
+Public JSON-LD uses the versioned `eu-espr-textile-draft-v1` projection. The production resolver
+hostname is configured with `NEXT_PUBLIC_DPP_RESOLVER_DOMAIN`; only development may derive it from
+the request host. Item-level serial tables/routes are deferred.
+
 ---
 
 ## 10. Enumerations

@@ -23,6 +23,10 @@ export default async function DeskLayout({ children }: { children: React.ReactNo
   if (can(staff.role, "activity.read")) items.push({ href: "/desk/activities", label: "Activities" });
   if (can(staff.role, "task.read")) items.push({ href: "/desk/tasks", label: overdue > 0 ? `Tasks · ${overdue} overdue` : "Tasks" });
   if (can(staff.role, "report.read")) items.push({ href: "/desk/reports", label: "Reports" });
+  if (can(staff.role, "invoice.manage") || can(staff.role, "quotation.write")) items.push({ href: "/desk/finance", label: "Finance" });
+  if (process.env.NEXT_PUBLIC_EXPERIMENT === "1" && can(staff.role, "dpp.read")) {
+    items.push({ href: "/desk/dpp", label: "Digital Passports" });
+  }
   items.push({ href: "/desk/settings", label: "Settings" });
 
   return (
@@ -31,6 +35,7 @@ export default async function DeskLayout({ children }: { children: React.ReactNo
         <Link href="/desk" className="brand" style={{ color: "#fff" }}>
           <RexylLogo variant="light" />
         </Link>
+        <Link href="/" className="desk-public-site-link">Back to public site</Link>
         <DeskNav items={items} />
         <div style={{ marginTop: "auto", paddingTop: 18, borderTop: "1px solid rgba(255,255,255,0.12)" }}>
           <p style={{ margin: "0 0 2px", fontSize: "0.86rem", color: "#fff", fontWeight: 600 }}>{staff.fullName}</p>

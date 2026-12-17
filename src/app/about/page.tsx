@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { ContentPage } from "@/components/content-page";
 import { site } from "@/content/site";
 
@@ -15,6 +16,17 @@ export default function AboutPage() {
       title="A sourcing company, clear about its role."
       lede="Rexyl Textile Limited coordinates apparel sourcing from Bangladesh for buyers in the USA, Nordic Europe and the Middle East. Partner factories manufacture the goods. We do not own them, and we do not share their names without authorisation."
     >
+      <figure className="content-editorial-photo">
+        <Image
+          src="/images/cat-woven.jpg"
+          alt="Folded woven shirts and trousers displayed in a textile studio"
+          width={896}
+          height={1200}
+          sizes="(max-width: 640px) 100vw, 1320px"
+          loading="eager"
+          fetchPriority="high"
+        />
+      </figure>
       <div className="grid grid-2" style={{ marginBottom: 24 }}>
         <section className="card">
           <h2 style={{ fontSize: "1.15rem" }}>What we do</h2>

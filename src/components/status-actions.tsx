@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { site } from "@/content/site";
 
 export function StatusActions({ token, canWithdraw }: { token: string; canWithdraw: boolean }) {
   const [state, setState] = useState<"idle" | "confirm" | "loading" | "done" | "error">("idle");
@@ -14,7 +15,7 @@ export function StatusActions({ token, canWithdraw }: { token: string; canWithdr
       <div className="callout callout-ok" role="status">
         <strong style={{ display: "block", marginBottom: 4 }}>Brief withdrawn</strong>
         <p className="small" style={{ margin: 0 }}>
-          Your brief is closed. If this was a mistake, email sourcing@rexyl.net and the team can reopen the conversation.
+          Your brief is closed. If this was a mistake, email {site.email} or {site.infoEmail} and the team can reopen the conversation.
         </p>
       </div>
     );
@@ -29,14 +30,14 @@ export function StatusActions({ token, canWithdraw }: { token: string; canWithdr
         const data = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
         setState("error");
         setBusy(false);
-        setMessage(data?.error?.message ?? "The brief could not be withdrawn. Please email sourcing@rexyl.net.");
+        setMessage(data?.error?.message ?? `The brief could not be withdrawn. Please email ${site.email} or ${site.infoEmail}.`);
         return;
       }
       setState("done");
     } catch {
       setState("error");
       setBusy(false);
-      setMessage("The brief could not be withdrawn. Please email sourcing@rexyl.net.");
+      setMessage(`The brief could not be withdrawn. Please email ${site.email} or ${site.infoEmail}.`);
     }
   }
 

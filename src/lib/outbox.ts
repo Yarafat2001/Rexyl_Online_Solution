@@ -1,5 +1,5 @@
 import { config } from "@/lib/config";
-import { acknowledgmentEmail, needsInfoEmail, sendEmail } from "@/lib/email";
+import { acknowledgmentEmail, customerMagicLinkEmail, needsInfoEmail, sendEmail, staffInvitationEmail } from "@/lib/email";
 import type { OutboxEvent, Repository } from "@/lib/repo";
 
 /**
@@ -58,6 +58,8 @@ async function handleEvent(repo: Repository, event: OutboxEvent): Promise<boolea
         buyerName: brief.contactName?.split(" ")[0] ?? "there",
         appUrl: config.appUrl,
         token: payloadString(payload, "token"),
+        portalUrl: payloadString(payload, "portalUrl"),
+        portalPending: payload.portalPending === true,
       });
       const existing = (await repo.listMessages(briefId)).find(
         (message) => message.direction === "OUTBOUND" && message.subject === template.subject,
@@ -136,6 +138,58 @@ async function handleEvent(repo: Repository, event: OutboxEvent): Promise<boolea
         throw error;
       }
       if (messageId) await repo.markMessageStatus(messageId, "SENT");
+      return true;
+    }
+
+    case "email.customer_magic_link": {
+      const to = payloadString(payload, "to");
+      const url = payloadString(payload, "url");
+      const name = payloadString(payload, "name") ?? "there";
+      const purpose = payloadString(payload, "purpose") ?? "LOGIN";
+      if (!to || !url) throw new Error("Customer magic-link event is missing the recipient or URL.");
+      const template = customerMagicLinkEmail({
+        name,
+        url,
+        expiresAt: payloadString(payload, "expiresAt"),
+        isVerification: purpose === "VERIFY_EMAIL",
+      });
+      await sendEmail({ ...template, to });
+      const customerId = payloadString(payload, "customerUserId");
+      if (customerId) {
+        await repo.audit({
+          actorType: "system",
+          action: "customer.magic_link_sent",
+          entityType: "CUSTOMER",
+          entityId: customerId,
+          after: { purpose, expiresAt: payloadString(payload, "expiresAt") ?? null },
+        });
+      }
+      return true;
+    }
+
+    case "email.staff_invitation": {
+      const to = payloadString(payload, "to");
+      const url = payloadString(payload, "url");
+      const expiresAt = payloadString(payload, "expiresAt");
+      if (!to || !url || !expiresAt) throw new Error("Staff invitation event is missing recipient, URL or expiry.");
+      const template = staffInvitationEmail({
+        name: payloadString(payload, "name") ?? "there",
+        role: payloadString(payload, "role") ?? "staff",
+        inviterName: payloadString(payload, "inviterName"),
+        url,
+        expiresAt,
+      });
+      await sendEmail({ ...template, to });
+      const invitationId = payloadString(payload, "invitationId");
+      if (invitationId) {
+        await repo.audit({
+          actorType: "system",
+          action: "staff.invitation_sent",
+          entityType: "INVITATION",
+          entityId: invitationId,
+          after: { to, role: payloadString(payload, "role") ?? null },
+        });
+      }
       return true;
     }
 

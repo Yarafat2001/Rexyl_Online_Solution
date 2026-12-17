@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow, Playfair_Display } from "next/font/google";
 import { site } from "@/content/site";
+import { BackToTop } from "@/components/site-chrome";
 import "./globals.css";
 
 const sans = Barlow({
@@ -16,6 +17,7 @@ const serif = Playfair_Display({
   style: ["normal", "italic"],
   variable: "--font-editorial",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -66,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
         />
         {children}
+        <BackToTop />
       </body>
     </html>
   );

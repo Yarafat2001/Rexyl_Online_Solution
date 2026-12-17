@@ -1,3 +1,4 @@
+import { DismissibleNotice } from "@/components/dismissible-notice";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
@@ -9,13 +10,15 @@ import {
   ROLE_PERMISSIONS,
   STAFF_ROLES,
   can,
+  canInviteStaff,
+  invitableRoles,
   type StaffRole,
 } from "@/domain/permissions";
 import { KB_CATEGORIES } from "@/lib/types";
 import { Badge, Callout } from "@/components/ui";
 import { formatDate, formatDateTime, relativeTime } from "@/lib/format";
 import { noticeFrom } from "@/lib/notices";
-import { createStaffAction, saveKbSourceAction, updateStaffAction } from "@/app/desk/actions";
+import { createStaffAction, inviteStaffAction, revokeInvitationAction, saveKbSourceAction, updateStaffAction } from "@/app/desk/actions";
 
 export const metadata: Metadata = { title: "Settings & Administration — Rexyl Desk", robots: { index: false } };
 
@@ -29,8 +32,13 @@ export default async function SettingsPage({
   const notice = noticeFrom(params);
   const repo = await getRepo();
 
-  const [people, sources, auditLogs] = await Promise.all([
-    can(staff.role, "user.manage") ? repo.listAllStaff() : Promise.resolve([]),
+  const canManageUsers = can(staff.role, "user.manage");
+  const canInvite = canInviteStaff(staff.role);
+
+  const [people, invitations, bootstrap, sources, auditLogs] = await Promise.all([
+    canManageUsers ? repo.listAllStaff() : Promise.resolve([]),
+    canInvite ? repo.listStaffInvitations() : Promise.resolve([]),
+    canManageUsers ? repo.getBootstrapState() : Promise.resolve(null),
     can(staff.role, "knowledge.read")
       ? can(staff.role, "knowledge.write")
         ? repo.listAllKbSources()
@@ -38,8 +46,6 @@ export default async function SettingsPage({
       : Promise.resolve([]),
     can(staff.role, "audit.read") ? repo.listAuditLogs(30) : Promise.resolve([]),
   ]);
-
-  const canManageUsers = can(staff.role, "user.manage");
   const canWriteKnowledge = can(staff.role, "knowledge.write");
   const canReadAudit = can(staff.role, "audit.read");
 
@@ -60,13 +66,7 @@ export default async function SettingsPage({
       </div>
 
       {notice ? (
-        <div
-          className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"}
-          role="status"
-          style={{ marginBottom: 18 }}
-        >
-          {notice.message}
-        </div>
+        <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 18 }} />
       ) : null}
 
       <div className="grid grid-2">
@@ -94,10 +94,18 @@ export default async function SettingsPage({
               <span className="small">Email delivery</span>
               <Badge tone={config.email.provider ? "ok" : "warn"}>{config.email.provider || "Console log (safe)"}</Badge>
             </li>
-            <li className="between" style={{ paddingBottom: 8 }}>
+            <li className="between" style={{ borderBottom: bootstrap ? "1px solid var(--line)" : undefined, paddingBottom: 8 }}>
               <span className="small">MFA enforcement</span>
               <Badge tone={staff.mfaEnabled ? "ok" : "warn"}>{staff.mfaEnabled ? "Enrolled" : "Not enrolled"}</Badge>
             </li>
+            {bootstrap ? (
+              <li className="between" style={{ paddingBottom: 8 }}>
+                <span className="small">First Super Admin bootstrap</span>
+                <Badge tone={bootstrap.enabled ? "warn" : "ok"}>
+                  {bootstrap.enabled ? "Awaiting server-side provisioning" : bootstrap.completedAt ? "Completed & disabled" : "Disabled"}
+                </Badge>
+              </li>
+            ) : null}
           </ul>
           {repo.kind === "memory" ? (
             <Callout tone="warn" title="Ephemeral Memory Adapter Active">
@@ -140,19 +148,24 @@ export default async function SettingsPage({
             <h2 id="staff-mgmt-title" style={{ fontSize: "1.15rem", marginBottom: 2 }}>Staff &amp; Role Management</h2>
             <p className="small muted" style={{ margin: 0 }}>
               {canManageUsers
-                ? "Manage staff accounts, assign BRD roles, or deactivate departed team members (restricted to Managing Director)."
-                : "Staff directory (user creation and role changes are restricted to the Managing Director role)."}
+                ? "Invite staff, manage roles, or deactivate departed team members. Staff onboarding is invitation-only and audited."
+                : canInvite
+                  ? "Invite operational staff with a time-limited, single-use link. Role administration remains with the Super Admin."
+                  : "Staff directory (invitations and role changes are restricted to authorized administrators)."}
             </p>
           </div>
-          {!canManageUsers ? (
-            <Badge tone="neutral">Managing Director Only</Badge>
+          {!canManageUsers && !canInvite ? (
+            <Badge tone="neutral">Admin Only</Badge>
+          ) : !canManageUsers ? (
+            <Badge tone="info">Delegated invitation access</Badge>
           ) : (
             <Badge tone="brand">{people.length} Accounts Registered</Badge>
           )}
         </div>
 
-        {canManageUsers ? (
+        {(canManageUsers || canInvite) ? (
           <>
+            {canManageUsers ? (
             <div className="table-wrap" style={{ marginTop: 16 }}>
               <table className="table">
                 <thead>
@@ -226,38 +239,120 @@ export default async function SettingsPage({
                 </tbody>
               </table>
             </div>
+            ) : null}
 
-            {/* Create new staff user */}
+            {/* Invitation-only staff onboarding */}
             <div style={{ marginTop: 20, paddingTop: 18, borderTop: "1px solid var(--line)" }}>
-              <h3 style={{ fontSize: "1rem", marginBottom: 6 }}>Create New Staff Member</h3>
+              <h3 style={{ fontSize: "1rem", marginBottom: 6 }}>Invite Staff Member</h3>
               <p className="small muted">
-                Provide work email, initial password, and role per BRD specifications.
+                Staff accounts are invitation-only. The recipient receives a time-limited link to verify their email and set a password.
+                {staff.role === "LEAD" ? " As Admin (delegated), you may invite only operational roles." : ""}
               </p>
-              <form action={createStaffAction} className="grid grid-4" style={{ gap: 12, alignItems: "end" }}>
+              <form action={inviteStaffAction} className="grid grid-4" style={{ gap: 12, alignItems: "end" }}>
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor="new-name">Full name</label>
-                  <input id="new-name" name="fullName" className="input" placeholder="e.g. Tariqul Islam" required />
+                  <label className="label" htmlFor="invite-name">Full name</label>
+                  <input id="invite-name" name="fullName" className="input" placeholder="e.g. Tariqul Islam" required />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor="new-email">Work email</label>
-                  <input id="new-email" name="email" type="email" className="input" placeholder="name@rexyl.net" required />
+                  <label className="label" htmlFor="invite-email">Work email</label>
+                  <input id="invite-email" name="email" type="email" className="input" placeholder="name@rexyl.net" required />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor="new-role">Role</label>
-                  <select id="new-role" name="role" className="select" defaultValue="COORDINATOR">
-                    {STAFF_ROLES.map((r) => (
+                  <label className="label" htmlFor="invite-role">Role</label>
+                  <select id="invite-role" name="role" className="select" defaultValue={invitableRoles(staff.role)[0] ?? "COORDINATOR"}>
+                    {invitableRoles(staff.role).map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor="new-password">Initial password</label>
-                  <input id="new-password" name="password" type="password" className="input" placeholder="Min 10 chars" required />
+                  <label className="label" htmlFor="invite-expiry">Invitation link</label>
+                  <div className="small muted" style={{ padding: "8px 0" }}>Emailed to the recipient · expires in 48 hours</div>
                 </div>
                 <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
-                  <button type="submit" className="btn btn-primary btn-sm">Add staff account</button>
+                  <button type="submit" className="btn btn-primary btn-sm">Send invitation</button>
                 </div>
               </form>
+
+              {invitations.length > 0 ? (
+                <div className="table-wrap" style={{ marginTop: 16 }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Invitee</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Invited by</th>
+                        <th scope="col">Expires</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invitations.slice(0, 12).map((invitation) => {
+                        const expired = !invitation.acceptedAt && new Date(invitation.expiresAt).getTime() <= Date.now();
+                        const status = invitation.acceptedAt ? "Accepted" : invitation.revokedAt ? "Revoked" : expired ? "Expired" : "Pending";
+                        const canRevoke = !invitation.acceptedAt && !invitation.revokedAt && !expired && (staff.role === "MD" || invitation.invitedBy === staff.id);
+                        return (
+                          <tr key={invitation.id}>
+                            <td className="small">
+                              <strong>{invitation.fullName}</strong>
+                              <div className="muted">{invitation.email}</div>
+                            </td>
+                            <td className="small"><Badge tone={invitation.role === "MD" ? "brand" : "neutral"}>{invitation.role}</Badge></td>
+                            <td className="small">{invitation.invitedByName ?? "—"}</td>
+                            <td className="small muted">{formatDateTime(invitation.expiresAt)}</td>
+                            <td className="small">
+                              <Badge tone={status === "Pending" ? "warn" : status === "Accepted" ? "ok" : "neutral"}>{status}</Badge>
+                            </td>
+                            <td className="small">
+                              {canRevoke ? (
+                                <form action={revokeInvitationAction} style={{ margin: 0 }}>
+                                  <input type="hidden" name="invitationId" value={invitation.id} />
+                                  <input type="hidden" name="returnTo" value="/desk/settings" />
+                                  <button type="submit" className="btn btn-sm" style={{ padding: "3px 7px", fontSize: "0.74rem" }}>Revoke</button>
+                                </form>
+                              ) : (
+                                <span className="muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
+              {canManageUsers ? (
+                <details style={{ marginTop: 16 }}>
+                  <summary className="small muted" style={{ cursor: "pointer" }}>Legacy direct staff creation (Super Admin only)</summary>
+                  <form action={createStaffAction} className="grid grid-4" style={{ gap: 12, alignItems: "end", marginTop: 12 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="new-name">Full name</label>
+                      <input id="new-name" name="fullName" className="input" placeholder="e.g. Tariqul Islam" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="new-email">Work email</label>
+                      <input id="new-email" name="email" type="email" className="input" placeholder="name@rexyl.net" required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="new-role">Role</label>
+                      <select id="new-role" name="role" className="select" defaultValue="COORDINATOR">
+                        {STAFF_ROLES.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="label" htmlFor="new-password">Initial password</label>
+                      <input id="new-password" name="password" type="password" className="input" placeholder="Min 10 chars" required />
+                    </div>
+                    <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+                      <button type="submit" className="btn btn-sm">Create account directly</button>
+                    </div>
+                  </form>
+                </details>
+              ) : null}
             </div>
           </>
         ) : (

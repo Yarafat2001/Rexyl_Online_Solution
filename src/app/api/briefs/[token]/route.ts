@@ -1,5 +1,5 @@
 import { draftPatchSchema } from "@/domain/brief";
-import { resolveBriefToken, buyerView } from "@/lib/brief-access";
+import { resolveBriefToken, buyerView, buyerBriefPayload } from "@/lib/brief-access";
 import { fail, ok, readJson, sameOrigin } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -10,7 +10,7 @@ export async function GET(
   const { token } = await params;
   const resolved = await resolveBriefToken(token);
   if (!resolved) return fail(_request, 404, "BRIEF_NOT_FOUND", "This brief link is invalid or has expired.");
-  return ok({ brief: resolved.brief, buyer: buyerView(resolved.brief) });
+  return ok({ brief: buyerBriefPayload(resolved.brief), buyer: buyerView(resolved.brief) });
 }
 
 export async function PATCH(
@@ -56,7 +56,7 @@ export async function PATCH(
       entityId: brief.id,
       after: { version: updated.version, completeness: updated.completenessScore },
     });
-    return ok({ brief: updated, buyer: buyerView(updated) }, { headers: { etag: `"${updated.version}"` } });
+    return ok({ brief: buyerBriefPayload(updated), buyer: buyerView(updated) }, { headers: { etag: `"${updated.version}"` } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The draft could not be saved.";
     return fail(request, 422, "DRAFT_SAVE_FAILED", message);

@@ -13,17 +13,21 @@ import {
   contactUpdateSchema,
   kbSourceSchema,
   staffCreateSchema,
+  staffInviteSchema,
   staffUpdateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   transitionSchema,
 } from "@/domain/brief";
-import { can, recordDenial } from "@/domain/permissions";
+import { can, canApproveBuyerAccess, canAssignRole, canInviteStaff, canMarkInvoicePaid, recordDenial } from "@/domain/permissions";
 import { STAGE_LABELS, type Stage } from "@/domain/stages";
 import { clearSessionCookie, requireStaff } from "@/lib/auth";
-import { hashPassword } from "@/lib/crypto";
+import { config } from "@/lib/config";
+import { hashPassword, randomToken, sha256 } from "@/lib/crypto";
 import { processOutbox } from "@/lib/outbox";
 import { getRepo } from "@/lib/repo-index";
+import type { OrderStatus, QuotationContent, QuotationLineItem } from "@/lib/types";
+import { customerMagicLinkFor } from "@/lib/customer-auth";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -61,6 +65,112 @@ function safePath(value: string, fallback: string): string {
 export async function signOutAction(): Promise<void> {
   await clearSessionCookie();
   redirect("/login");
+}
+
+export async function approveBuyerAccessAction(form: FormData): Promise<void> {
+  if (process.env.NEXT_PUBLIC_EXPERIMENT !== "1") {
+    redirect("/desk");
+  }
+  const staff = await requireStaff();
+  if (!canApproveBuyerAccess(staff.role)) {
+    flash("/desk", "Only MD or LEAD staff can approve buyer portal access.", "error");
+  }
+
+  const briefId = text(form, "briefId");
+  const back = briefId ? `/desk/briefs/${briefId}` : "/desk/briefs";
+  try {
+    const repo = await getRepo();
+    const brief = await repo.getBrief(briefId);
+    if (!brief || !brief.contactEmail) flash(back, "The buyer identity for this brief could not be found.", "error");
+    const customer = await repo.getCustomerByEmail(brief.contactEmail!);
+    if (!customer) flash(back, "No customer profile is linked to this brief.", "error");
+    if (customer.status === "APPROVED") flash(back, "Buyer portal access is already approved.", "ok");
+    if (customer.status !== "PENDING_APPROVAL") flash(back, "Only buyers pending review can be approved.", "error");
+
+    const approved = await repo.setCustomerStatus({
+      customerUserId: customer.id,
+      status: "APPROVED",
+      approvedByStaffId: staff.id,
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "customer.approved",
+      entityType: "CUSTOMER",
+      entityId: customer.id,
+      before: { status: customer.status },
+      after: { status: approved.status, approvedByStaffId: staff.id },
+    });
+    const link = await customerMagicLinkFor(repo, approved, {
+      purpose: approved.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL",
+      nextPath: "/customer/dashboard",
+    });
+    await repo.enqueue({
+      eventType: "email.customer_magic_link",
+      aggregateType: "CUSTOMER",
+      aggregateId: approved.id,
+      payload: {
+        customerUserId: approved.id,
+        to: approved.email,
+        name: approved.fullName,
+        url: link.url,
+        purpose: approved.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL",
+        expiresAt: link.expiresAt,
+      },
+      dedupeKey: `customer-approval:${approved.id}:${randomToken(8)}`,
+    });
+    after(async () => {
+      await processOutbox(repo, { limit: 5, workerId: `approve-buyer:${staff.id}` });
+    });
+    revalidatePath(back);
+    revalidatePath("/desk/companies");
+    flash(back, "Buyer access approved. The portal sign-in link has been queued.");
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Buyer access could not be approved.", "error");
+  }
+}
+
+export async function rejectBuyerAccessAction(form: FormData): Promise<void> {
+  if (process.env.NEXT_PUBLIC_EXPERIMENT !== "1") {
+    redirect("/desk");
+  }
+  const staff = await requireStaff();
+  if (!canApproveBuyerAccess(staff.role)) {
+    flash("/desk", "Only MD or LEAD staff can reject buyer portal access.", "error");
+  }
+
+  const briefId = text(form, "briefId");
+  const back = briefId ? `/desk/briefs/${briefId}` : "/desk/briefs";
+  try {
+    const repo = await getRepo();
+    const brief = await repo.getBrief(briefId);
+    if (!brief || !brief.contactEmail) flash(back, "The buyer identity for this brief could not be found.", "error");
+    const customer = await repo.getCustomerByEmail(brief.contactEmail!);
+    if (!customer) flash(back, "No customer profile is linked to this brief.", "error");
+    if (customer.status === "APPROVED") flash(back, "Approved buyer access cannot be rejected here.", "error");
+    if (customer.status !== "PENDING_APPROVAL") flash(back, "Only buyers pending review can be rejected.", "error");
+
+    const rejected = await repo.setCustomerStatus({
+      customerUserId: customer.id,
+      status: "REJECTED",
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "customer.rejected",
+      entityType: "CUSTOMER",
+      entityId: customer.id,
+      before: { status: customer.status },
+      after: { status: rejected.status },
+    });
+    revalidatePath(back);
+    revalidatePath("/desk/companies");
+    flash(back, "Buyer portal access was rejected. No portal link was sent.");
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Buyer access could not be rejected.", "error");
+  }
 }
 
 /* ------------------------------------------------------------------ inbox */
@@ -597,6 +707,109 @@ export async function updateStaffAction(form: FormData): Promise<void> {
   }
 }
 
+export async function inviteStaffAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const back = safePath(text(form, "returnTo"), "/desk/settings");
+  if (!canInviteStaff(staff.role)) {
+    flash(back, "Your role cannot invite staff accounts.", "error");
+  }
+
+  const parsed = staffInviteSchema.safeParse({
+    fullName: text(form, "fullName"),
+    email: text(form, "email"),
+    role: text(form, "role"),
+  });
+  if (!parsed.success) {
+    flash(back, parsed.error.issues[0]?.message ?? "Check invitation details.", "error");
+  }
+  if (!canAssignRole(staff.role, parsed.data.role)) {
+    await (await getRepo()).audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "staff.invite_denied",
+      entityType: "INVITATION",
+      after: { email: parsed.data.email.toLowerCase(), requestedRole: parsed.data.role, reason: "role_policy" },
+    });
+    flash(back, `Your role cannot assign the ${parsed.data.role} role.`, "error");
+  }
+
+  const email = parsed.data.email.trim().toLowerCase();
+  try {
+    const repo = await getRepo();
+    const existingStaff = await repo.findStaffByEmail(email);
+    if (existingStaff) flash(back, "A staff account with that email already exists.", "error");
+    const pending = (await repo.listStaffInvitations()).find(
+      (invitation) => invitation.email.toLowerCase() === email && !invitation.acceptedAt && !invitation.revokedAt && new Date(invitation.expiresAt).getTime() > Date.now(),
+    );
+    if (pending) flash(back, "An active invitation already exists for that email. Revoke it before sending a new one.", "error");
+
+    const token = randomToken(32);
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    const invitation = await repo.createStaffInvitation({
+      email,
+      fullName: parsed.data.fullName,
+      role: parsed.data.role,
+      invitedBy: staff.id,
+      tokenHash: sha256(token),
+      expiresAt,
+    });
+    const url = `${config.appUrl}/accept-invitation?token=${encodeURIComponent(token)}`;
+    await repo.enqueue({
+      eventType: "email.staff_invitation",
+      aggregateType: "INVITATION",
+      aggregateId: invitation.id,
+      payload: {
+        invitationId: invitation.id,
+        to: invitation.email,
+        name: invitation.fullName,
+        role: invitation.role,
+        inviterName: staff.fullName,
+        url,
+        expiresAt: invitation.expiresAt,
+      },
+      dedupeKey: `staff-invite:${invitation.id}`,
+    });
+    after(async () => {
+      try {
+        await processOutbox(repo, { limit: 5, workerId: "request-inline" });
+      } catch (error) {
+        console.error(JSON.stringify({
+          level: "error",
+          msg: "outbox.inline_drain_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
+    });
+    revalidatePath("/desk/settings");
+    flash(back, `Invitation sent to ${invitation.email} for the ${invitation.role} role.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not send the staff invitation.", "error");
+  }
+}
+
+export async function revokeInvitationAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const back = safePath(text(form, "returnTo"), "/desk/settings");
+  if (!canInviteStaff(staff.role)) flash(back, "Your role cannot revoke invitations.", "error");
+  const id = text(form, "invitationId");
+  try {
+    const repo = await getRepo();
+    const invitations = await repo.listStaffInvitations();
+    const target = invitations.find((invitation) => invitation.id === id);
+    if (!target) flash(back, "Invitation not found.", "error");
+    if (staff.role !== "MD" && target.invitedBy !== staff.id) {
+      flash(back, "You can only revoke invitations you sent.", "error");
+    }
+    await repo.revokeStaffInvitation({ id, actorId: staff.id });
+    revalidatePath("/desk/settings");
+    flash(back, `Invitation for ${target.email} revoked.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not revoke the invitation.", "error");
+  }
+}
+
 export async function saveKbSourceAction(form: FormData): Promise<void> {
   const staff = await requireStaff();
   const id = optional(form, "sourceId");
@@ -634,5 +847,429 @@ export async function saveKbSourceAction(form: FormData): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------- commercial records */
 
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function parseQuotationContent(form: FormData): QuotationContent {
+  const rawItems = text(form, "items");
+  const lineItems: QuotationLineItem[] = [];
+  for (const raw of rawItems.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.split("|").map((part) => part.trim());
+    if (parts.length < 4) {
+      throw new Error("Each line item must be written as: description | quantity | unit | unit price");
+    }
+    const description = parts[0] ?? "";
+    const quantity = Number(parts[1]);
+    const unit = parts[2] || "pcs";
+    const unitPrice = Number(parts[3]);
+    if (!description) throw new Error("Every line item needs a description.");
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error(`Invalid quantity for "${description}".`);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error(`Invalid unit price for "${description}".`);
+    lineItems.push({ description, quantity, unit, unitPrice, total: round2(quantity * unitPrice) });
+  }
+  if (lineItems.length === 0) {
+    throw new Error("Add at least one line item (description | quantity | unit | unit price).");
+  }
+  const subtotal = round2(lineItems.reduce((sum, item) => sum + item.total, 0));
+  const leadTime = text(form, "leadTime");
+  const paymentTerms = text(form, "paymentTerms");
+  const validityRaw = text(form, "validityDate");
+  if (!leadTime) throw new Error("Lead time is required.");
+  if (!paymentTerms) throw new Error("Payment terms are required.");
+  if (!validityRaw) throw new Error("Quotation validity date is required.");
+  const validity = new Date(validityRaw);
+  if (Number.isNaN(validity.getTime())) throw new Error("Enter a valid validity date.");
+  return {
+    lineItems,
+    subtotal,
+    total: subtotal,
+    leadTime: leadTime.slice(0, 160),
+    paymentTerms: paymentTerms.slice(0, 240),
+    validityDate: validity.toISOString(),
+    incoterms: optional(form, "incoterms")?.slice(0, 60),
+    notes: optional(form, "notes")?.slice(0, 2000),
+  };
+}
+
+export async function createQuotationAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const briefId = text(form, "briefId");
+  const back = safePath(text(form, "returnTo"), briefId ? `/desk/briefs/${briefId}` : "/desk/queue");
+  const repo = await getRepo();
+  if (!can(staff.role, "quotation.write")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "quotation.create_denied",
+      entityType: "QUOTATION",
+      entityId: briefId || undefined,
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot create quotations.", "error");
+  }
+  try {
+    const brief = await repo.getBrief(briefId);
+    if (!brief || !brief.companyId) flash(back, "Brief not found or has no company record.", "error");
+    const quotationNumber = (text(form, "quotationNumber") || `Q-${brief.reference}`).slice(0, 80);
+    const currency = (text(form, "currency") || "USD").toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) flash(back, "Enter a 3-letter currency code such as USD.", "error");
+    const content = parseQuotationContent(form);
+    const status = text(form, "status") === "DRAFT" ? "DRAFT" : "ISSUED";
+    const result = await repo.createQuotation({
+      briefId: brief.id,
+      companyId: brief.companyId,
+      quotationNumber,
+      currency,
+      createdBy: staff.id,
+      content,
+      status,
+    });
+    revalidatePath(`/desk/briefs/${brief.id}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Quotation ${result.quotation.quotationNumber} revision 1 saved (${status}).`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not create the quotation.", "error");
+  }
+}
+
+export async function reviseQuotationAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const quotationId = text(form, "quotationId");
+  const back = safePath(text(form, "returnTo"), "/desk/finance");
+  const repo = await getRepo();
+  if (!can(staff.role, "quotation.write")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "quotation.revise_denied",
+      entityType: "QUOTATION",
+      entityId: quotationId || undefined,
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot revise quotations.", "error");
+  }
+  try {
+    const quotation = await repo.getQuotation(quotationId);
+    if (!quotation) flash(back, "Quotation not found.", "error");
+    const content = parseQuotationContent(form);
+    const result = await repo.reviseQuotation({ quotationId: quotation.id, actorId: staff.id, content });
+    revalidatePath(`/desk/briefs/${quotation.briefId}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Quotation ${quotation.quotationNumber} revised to revision ${result.revision.revision}.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not revise the quotation.", "error");
+  }
+}
+
+export async function createOrderAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const briefId = text(form, "briefId");
+  const back = safePath(text(form, "returnTo"), briefId ? `/desk/briefs/${briefId}` : "/desk/finance");
+  const repo = await getRepo();
+  if (!can(staff.role, "quotation.write")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "order.create_denied",
+      entityType: "ORDER",
+      entityId: briefId || undefined,
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot create orders.", "error");
+  }
+  try {
+    const brief = await repo.getBrief(briefId);
+    if (!brief || !brief.companyId) flash(back, "Brief not found or has no company record.", "error");
+    const quotationId = optional(form, "quotationId");
+    let quotationRevisionId: string | undefined;
+    if (quotationId) {
+      const quotation = await repo.getQuotation(quotationId);
+      if (!quotation) flash(back, "Quotation not found.", "error");
+      if (quotation.briefId !== brief.id || quotation.companyId !== brief.companyId) {
+        flash(back, "That quotation belongs to a different brief or company.", "error");
+      }
+      const revisions = await repo.listQuotationRevisions(quotation.id);
+      quotationRevisionId = revisions.find((revision) => revision.status === "APPROVED")?.id
+        ?? revisions.find((revision) => revision.revision === quotation.currentRevision)?.id;
+    }
+    const orderNumber = (text(form, "orderNumber") || `ORD-${brief.reference}`).slice(0, 80);
+    const order = await repo.createOrder({
+      orderNumber,
+      companyId: brief.companyId,
+      briefId: brief.id,
+      quotationId,
+      quotationRevisionId,
+      status: "CONFIRMED",
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "order.created",
+      entityType: "ORDER",
+      entityId: order.id,
+      after: { orderNumber: order.orderNumber, briefId: brief.id, quotationId: quotationId ?? null },
+    });
+    revalidatePath(`/desk/briefs/${brief.id}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Order ${order.orderNumber} created.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not create the order.", "error");
+  }
+}
+
+export async function updateOrderMilestonesAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const orderId = text(form, "orderId");
+  const back = safePath(text(form, "returnTo"), "/desk/finance");
+  const repo = await getRepo();
+  if (!can(staff.role, "quotation.write")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "order.update_denied",
+      entityType: "ORDER",
+      entityId: orderId || undefined,
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot update order milestones.", "error");
+  }
+  try {
+    const order = await repo.getOrder(orderId);
+    if (!order) flash(back, "Order not found.", "error");
+    const statusRaw = text(form, "status");
+    const allowedOrderStatuses: OrderStatus[] = ["CONFIRMED", "IN_PRODUCTION", "INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"];
+    if (statusRaw && !allowedOrderStatuses.includes(statusRaw as OrderStatus)) {
+      flash(back, "Choose a valid order status.", "error");
+    }
+    const status = statusRaw ? (statusRaw as OrderStatus) : undefined;
+    const updated = await repo.updateOrderMilestones({
+      id: order.id,
+      actorId: staff.id,
+      status: status || undefined,
+      productionStage: optional(form, "productionStage"),
+      sampleStatus: optional(form, "sampleStatus"),
+      inspectionStatus: optional(form, "inspectionStatus"),
+      shipmentStatus: optional(form, "shipmentStatus"),
+      carrier: optional(form, "carrier"),
+      trackingNumber: optional(form, "trackingNumber"),
+      estimatedDelivery: isoDate(optional(form, "estimatedDelivery")),
+    });
+    if (order.briefId) revalidatePath(`/desk/briefs/${order.briefId}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Order ${updated.orderNumber} updated.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not update the order.", "error");
+  }
+}
+
+export async function createInvoiceAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const back = safePath(text(form, "returnTo"), "/desk/finance");
+  const repo = await getRepo();
+  if (!can(staff.role, "invoice.manage")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "invoice.create_denied",
+      entityType: "INVOICE",
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot issue invoices.", "error");
+  }
+  try {
+    const orderId = optional(form, "orderId");
+    const briefId = optional(form, "briefId");
+    let companyId = optional(form, "companyId");
+    if (orderId) {
+      const order = await repo.getOrder(orderId);
+      if (!order) flash(back, "Order not found.", "error");
+      if (companyId && companyId !== order.companyId) {
+        flash(back, "The order and company do not match.", "error");
+      }
+      companyId = order.companyId;
+      if (briefId && order.briefId && order.briefId !== briefId) {
+        flash(back, "The order belongs to a different brief.", "error");
+      }
+    }
+    if (briefId) {
+      const brief = await repo.getBrief(briefId);
+      if (!brief || !brief.companyId) flash(back, "Brief not found.", "error");
+      if (companyId && companyId !== brief.companyId) {
+        flash(back, "The brief and company do not match.", "error");
+      }
+      companyId = brief.companyId;
+    }
+    if (!companyId) flash(back, "Choose an order, brief or company to invoice.", "error");
+    const company = await repo.getCompany(companyId);
+    if (!company) flash(back, "Company not found.", "error");
+    const invoiceNumber = text(form, "invoiceNumber").slice(0, 80);
+    if (!invoiceNumber) flash(back, "Enter an invoice number.", "error");
+    const currency = (text(form, "currency") || "USD").toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) flash(back, "Enter a 3-letter currency code such as USD.", "error");
+    const amount = Number(text(form, "amount"));
+    if (!Number.isFinite(amount) || amount <= 0) flash(back, "Enter an invoice amount greater than zero.", "error");
+    const invoice = await repo.createInvoice({
+      invoiceNumber,
+      companyId,
+      orderId,
+      briefId,
+      currency,
+      amount: round2(amount),
+      dueDate: isoDate(optional(form, "dueDate")),
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "invoice.created",
+      entityType: "INVOICE",
+      entityId: invoice.id,
+      after: { invoiceNumber: invoice.invoiceNumber, amount: invoice.amount, currency: invoice.currency, orderId: orderId ?? null },
+    });
+    if (briefId) revalidatePath(`/desk/briefs/${briefId}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Invoice ${invoice.invoiceNumber} issued.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not issue the invoice.", "error");
+  }
+}
+
+export async function markInvoicePaidAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const invoiceId = text(form, "invoiceId");
+  const back = safePath(text(form, "returnTo"), "/desk/finance");
+  const repo = await getRepo();
+  if (!canMarkInvoicePaid(staff.role)) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "invoice.mark_paid_denied",
+      entityType: "INVOICE",
+      entityId: invoiceId || undefined,
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Only Finance or the Super Admin may mark an invoice as paid.", "error");
+  }
+  try {
+    const invoice = await repo.getInvoice(invoiceId);
+    if (!invoice) flash(back, "Invoice not found.", "error");
+    const amountRaw = text(form, "amount");
+    const amount = amountRaw ? Number(amountRaw) : invoice.amount;
+    const method = text(form, "method") || "BANK_TRANSFER";
+    const reference = text(form, "reference");
+    if (!Number.isFinite(amount) || amount <= 0) flash(back, "Enter a payment amount greater than zero.", "error");
+    if (reference.length < 2) flash(back, "Enter the payment reference or transaction ID.", "error");
+    const result = await repo.markInvoicePaid({
+      invoiceId: invoice.id,
+      actorId: staff.id,
+      amount: round2(amount),
+      method: method.slice(0, 60),
+      reference: reference.slice(0, 160),
+      note: optional(form, "note")?.slice(0, 500),
+    });
+    if (invoice.briefId) revalidatePath(`/desk/briefs/${invoice.briefId}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Payment recorded for ${invoice.invoiceNumber}. Invoice status: ${result.invoice.status}.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not record the payment.", "error");
+  }
+}
+
+export async function createDocumentAction(form: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const back = safePath(text(form, "returnTo"), "/desk/finance");
+  const repo = await getRepo();
+  if (!can(staff.role, "document.write")) {
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "document.upload_denied",
+      entityType: "DOCUMENT",
+      after: { reason: "role_not_authorized", role: staff.role },
+    });
+    flash(back, "Your role cannot attach documents.", "error");
+  }
+  try {
+    const briefId = optional(form, "briefId");
+    const orderId = optional(form, "orderId");
+    const invoiceId = optional(form, "invoiceId");
+    if (!briefId && !orderId && !invoiceId) {
+      flash(back, "A document must be linked to a brief, order or invoice.", "error");
+    }
+    let companyId: string | undefined;
+    if (briefId) {
+      const brief = await repo.getBrief(briefId);
+      if (!brief?.companyId) flash(back, "Brief not found.", "error");
+      companyId = brief.companyId;
+    }
+    if (orderId) {
+      const order = await repo.getOrder(orderId);
+      if (!order) flash(back, "Order not found.", "error");
+      if (companyId && companyId !== order.companyId) {
+        flash(back, "All linked records for a document must belong to the same company.", "error");
+      }
+      companyId = companyId ?? order.companyId;
+    }
+    if (invoiceId) {
+      const invoice = await repo.getInvoice(invoiceId);
+      if (!invoice) flash(back, "Invoice not found.", "error");
+      if (companyId && companyId !== invoice.companyId) {
+        flash(back, "All linked records for a document must belong to the same company.", "error");
+      }
+      companyId = companyId ?? invoice.companyId;
+    }
+    if (!companyId) flash(back, "Could not resolve the owning company for this document.", "error");
+    const title = text(form, "title");
+    const filename = text(form, "filename");
+    if (!title || !filename) flash(back, "Enter a document title and filename.", "error");
+    const contentText = optional(form, "contentText") ?? "";
+    const mime = text(form, "mime") || "text/plain";
+    const sizeBytes = Math.max(1, new TextEncoder().encode(contentText).length);
+    const document = await repo.createDocument({
+      companyId,
+      briefId,
+      orderId,
+      invoiceId,
+      title: title.slice(0, 200),
+      filename: filename.slice(0, 255),
+      mime: mime.slice(0, 120),
+      sizeBytes,
+      contentText: contentText || undefined,
+      customerVisible: checkbox(form, "customerVisible"),
+      uploadedByType: "STAFF",
+      uploadedById: staff.id,
+    });
+    await repo.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "document.uploaded",
+      entityType: "DOCUMENT",
+      entityId: document.id,
+      after: {
+        title: document.title,
+        filename: document.filename,
+        customerVisible: document.customerVisible,
+        briefId: document.briefId,
+        orderId: document.orderId,
+        invoiceId: document.invoiceId,
+      },
+    });
+    if (briefId) revalidatePath(`/desk/briefs/${briefId}`);
+    revalidatePath("/desk/finance");
+    flash(back, `Document "${document.title}" attached.`);
+  } catch (error) {
+    unstable_rethrow(error);
+    flash(back, error instanceof Error ? error.message : "Could not attach the document.", "error");
+  }
+}
 

@@ -291,7 +291,35 @@ Full contract: `spec/crm.openapi.yaml` (21 paths, 29 operations).
 fields are read-only; `estimated_value` is omitted unless the caller has `value.read`; merges require
 `LEAD`/`MD`; every mutation writes `audit_log`.
 
-### 3.4 System
+### 3.4 DPP module (current App Router paths)
+
+| Method | Path | Purpose | Authorization |
+|---|---|---|---|
+| GET/POST | `/api/dpp/parties` | Restricted party listing / create party | `dpp.restricted.read` / `dpp.write` |
+| GET/POST | `/api/dpp/facilities` | Restricted facility listing / create facility | `dpp.restricted.read` / `dpp.write` |
+| GET/POST | `/api/dpp/products` | Read product identifiers / create product | `dpp.read` / `dpp.write` |
+| GET/POST | `/api/dpp/passports` | List batch passports / create draft | `dpp.read` / `dpp.write` |
+| GET/PATCH | `/api/dpp/passports/{id}` | Read public-safe projection / update draft | `dpp.read` / `dpp.write` |
+| GET | `/api/dpp/passports/{id}/restricted` | Supplier tiers, certificate evidence metadata | `dpp.restricted.read` |
+| POST | `/api/dpp/passports/{id}/materials` | Add composition record | `dpp.write` |
+| POST | `/api/dpp/passports/{id}/traceability` | Add origin/supplier/facility reference | `dpp.write` |
+| PUT | `/api/dpp/passports/{id}/use-guidance` | Add care/repair/end-of-life guidance | `dpp.write` |
+| POST | `/api/dpp/passports/{id}/certificates` | Add certificate metadata/evidence reference | `dpp.write` |
+| POST | `/api/dpp/passports/{id}/events` | Append lifecycle event | `dpp.write` |
+| POST | `/api/dpp/passports/{id}/verification` | Set a section verification state with reason | `dpp.verify` |
+| POST | `/api/dpp/passports/{id}/publish` or `/revoke` | Publish or revoke a passport | `dpp.publish` |
+| GET | `/api/dpp/01/{gtin}/10/{batchLot}` | Public JSON-LD for a published batch passport | Public |
+| GET | `/01/{gtin}/10/{lot}` | Server-rendered public batch passport | Public; noindex/nofollow |
+
+Public output is a whitelisted projection, excludes restricted supplier/evidence details, and returns
+`X-Robots-Tag: noindex, nofollow`. The canonical Digital Link URI remains
+`https://{resolver-domain}/01/{GTIN}/10/{BatchLot}`. Staff pages are `/desk/dpp`,
+`/desk/dpp/new` and `/desk/dpp/{id}`; their navigation and pages require `NEXT_PUBLIC_EXPERIMENT=1`
+and the corresponding DPP staff permission. The staff detail page generates a QR preview/download
+from the canonical URI locally. Public page rendering uses the same whitelisted projection and does
+not send restricted supplier tiers or evidence URLs to the client.
+
+### 3.5 System
 
 | Method | Path | Purpose |
 |---|---|---|

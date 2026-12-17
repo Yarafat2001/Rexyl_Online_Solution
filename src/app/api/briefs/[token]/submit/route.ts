@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import { submitSchema } from "@/domain/brief";
-import { resolveBriefToken } from "@/lib/brief-access";
+import { buyerBriefPayload, resolveBriefToken } from "@/lib/brief-access";
+import { customerMagicLinkFor } from "@/lib/customer-auth";
+import { enrollCustomerForBrief } from "@/lib/customer-enrollment";
 import { signBriefToken } from "@/lib/auth";
 import { fail, ipHash, ok, sameOrigin } from "@/lib/http";
 import { processOutbox } from "@/lib/outbox";
@@ -54,10 +56,31 @@ export async function POST(
     // Re-issue the signed token so the acknowledgment email can carry a link
     // that outlives this browser tab.
     const emailToken = await signBriefToken(brief.id);
+    // Auto-enroll the guest buyer as a customer identity. Under the approval
+    // experiment the portal link is only sent after desk approval, so the
+    // acknowledgment email carries review copy instead of a magic link.
+    const experimentPending = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
+    const enrolled = await enrollCustomerForBrief(repo, brief, { ipHash: ip, source: brief.source ?? "inquiry" });
+    let portalUrl: string | undefined;
+    let portalPending = false;
+    if (enrolled?.customer) {
+      if (experimentPending && enrolled.customer.status !== "APPROVED") {
+        portalPending = true;
+      } else {
+        const link = await customerMagicLinkFor(repo, enrolled.customer, {
+          purpose: enrolled.customer.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL",
+          ipHash: ip,
+          nextPath: "/customer/briefs",
+        });
+        portalUrl = link.url;
+      }
+    }
     const submitted = await repo.submitBrief(brief.id, {
       ipHash: ip,
       userAgent: request.headers.get("user-agent") ?? undefined,
       token: emailToken,
+      portalUrl,
+      portalPending,
     });
     // With the in-memory adapter a separate worker cannot see this process's
     // outbox, so the acknowledgment is drained after the response. With
@@ -74,7 +97,7 @@ export async function POST(
         }));
       }
     });
-    return ok({ brief: submitted, token: emailToken }, { headers: { location: `/status/${emailToken}` } });
+    return ok({ brief: buyerBriefPayload(submitted), token: emailToken }, { headers: { location: `/status/${emailToken}` } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The brief could not be submitted.";
     return fail(request, 422, "SUBMIT_FAILED", message);

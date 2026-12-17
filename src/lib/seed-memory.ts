@@ -630,7 +630,7 @@ export function seedMemory(): MemorySeed {
       title: "Contacting the Rexyl team",
       category: "contact",
       body:
-        "Email info@rexyl.net or sourcing@rexyl.net, call +88 01713042328, or start a sourcing brief on this website. Our Dhaka office is at Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh, staffed Sunday to Thursday, 09:00 to 18:00 Bangladesh time. For a specific requirement, the brief is the fastest route to a named human answer because it carries the details the team needs.",
+        "Email khairul@rexyl.net or info@rexyl.net, call +88 01713042328, or start a sourcing brief on this website. Our Dhaka office is at Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh, staffed Sunday to Thursday, 09:00 to 18:00 Bangladesh time. For a specific requirement, the brief is the fastest route to a named human answer because it carries the details the team needs.",
       version: 2,
       status: "APPROVED",
       approvedOn: "2026-12-10",

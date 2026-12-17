@@ -36,9 +36,20 @@ export const PERMISSIONS = [
   "knowledge.approve",
   "report.read",
   "export.run",
+  "quotation.write",
+  "invoice.manage",
+  "invoice.mark_paid",
+  "document.read",
+  "document.write",
+  "dpp.read",
+  "dpp.write",
+  "dpp.verify",
+  "dpp.publish",
+  "dpp.restricted.read",
   "audit.read",
   "settings.write",
   "user.manage",
+  "staff.invite",
   "erasure.manage",
 ] as const;
 
@@ -54,7 +65,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<StaffRole, readonly Permission[]>
     "campaign.read", "campaign.write", "value.read",
     "template.read", "template.write", "template.approve",
     "knowledge.read", "knowledge.write", "knowledge.approve",
-    "report.read", "export.run", "audit.read",
+    "report.read", "export.run", "quotation.write", "document.read", "document.write", "audit.read",
+    "dpp.read", "dpp.write", "dpp.verify", "dpp.publish", "dpp.restricted.read",
+    "staff.invite",
   ],
   COORDINATOR: [
     "brief.read", "brief.write", "brief.transition", "brief.assign", "brief.decline",
@@ -63,34 +76,75 @@ export const ROLE_PERMISSIONS: Readonly<Record<StaffRole, readonly Permission[]>
     "activity.read", "activity.write", "task.read", "task.write",
     "campaign.read", "value.read",
     "template.read", "knowledge.read", "report.read",
+    "quotation.write", "document.read", "document.write",
+    "dpp.read", "dpp.write",
   ],
   FINANCE: [
     "brief.read", "company.read", "contact.read",
     "activity.read", "task.read", "campaign.read", "value.read",
-    "report.read", "export.run", "audit.read",
+    "report.read", "export.run", "invoice.manage", "invoice.mark_paid", "document.read", "audit.read",
+    "dpp.read",
   ],
-  VIEWER: ["brief.read", "company.read", "contact.read", "activity.read", "task.read", "report.read"],
+  VIEWER: ["brief.read", "company.read", "contact.read", "activity.read", "task.read", "report.read", "document.read", "dpp.read"],
 };
 
 export type RoleDirectoryEntry = {
   code: StaffRole | "PUBLIC_BUYER";
   title: string;
   brdLabel: string;
+  pdfLabel?: string;
   scopeSummary: string;
   demoEmail?: string;
 };
 
+/**
+ * Invitation policy (PDF §5.5 / §5.6).
+ * A Super Admin (MD) may invite any role. A delegated Admin (LEAD) may invite
+ * operational roles but never another Super Admin. No other role may invite.
+ */
+export const INVITABLE_ROLES: Readonly<Record<StaffRole, readonly StaffRole[]>> = {
+  MD: STAFF_ROLES,
+  LEAD: ["LEAD", "COORDINATOR", "FINANCE", "VIEWER"],
+  COORDINATOR: [],
+  FINANCE: [],
+  VIEWER: [],
+};
+
+export function canInviteStaff(actorRole: StaffRole): boolean {
+  return can(actorRole, "staff.invite");
+}
+
+export function invitableRoles(actorRole: StaffRole): readonly StaffRole[] {
+  return INVITABLE_ROLES[actorRole] ?? [];
+}
+
+export function canAssignRole(actorRole: StaffRole, targetRole: StaffRole): boolean {
+  return canInviteStaff(actorRole) && invitableRoles(actorRole).includes(targetRole);
+}
+
+/** Only Finance and Super Admin oversight may confirm payment (PDF §7.3). */
+export function canMarkInvoicePaid(role: StaffRole): boolean {
+  return role === "FINANCE" || role === "MD";
+}
+
+/** Buyer portal approval is restricted to the MD (Super Admin) and delegated LEAD admin. */
+export function canApproveBuyerAccess(role: StaffRole): boolean {
+  return role === "MD" || role === "LEAD";
+}
+
 export const ROLE_DIRECTORY: readonly RoleDirectoryEntry[] = [
   {
     code: "MD",
-    title: "Managing Director / Website Admin",
+    title: "Managing Director / Super Admin",
+    pdfLabel: "Super Admin / Owner",
     brdLabel: "Administrator / MD",
     scopeSummary: "Full CRM pipeline, user/role access management, AI knowledge & site content approval, audit logs, and CSV exports.",
     demoEmail: "md@rexyl.net",
   },
   {
     code: "LEAD",
-    title: "Sourcing Lead",
+    title: "Sourcing Lead / Admin",
+    pdfLabel: "Admin (delegated)",
     brdLabel: "Sourcing Manager / Team",
     scopeSummary: "Full desk triage, brief assignment across coordinators, stage transitions, buyer replies, reports, and exports.",
     demoEmail: "lead@rexyl.net",
@@ -98,6 +152,7 @@ export const ROLE_DIRECTORY: readonly RoleDirectoryEntry[] = [
   {
     code: "COORDINATOR",
     title: "Business Coordinator",
+    pdfLabel: "Operations Coordinator",
     brdLabel: "Sourcing Coordinator",
     scopeSummary: "Intake triage, self-assignment, requesting missing info, revising briefs, and replying in writing on owned briefs.",
     demoEmail: "coordinator@rexyl.net",
@@ -105,6 +160,7 @@ export const ROLE_DIRECTORY: readonly RoleDirectoryEntry[] = [
   {
     code: "FINANCE",
     title: "Finance & Compliance",
+    pdfLabel: "Finance",
     brdLabel: "Compliance / Finance Audit",
     scopeSummary: "Read-only CRM pipeline valuation, KPI analytics, CSV exports, and immutable system audit logs.",
     demoEmail: "finance@rexyl.net",
@@ -112,6 +168,7 @@ export const ROLE_DIRECTORY: readonly RoleDirectoryEntry[] = [
   {
     code: "PUBLIC_BUYER",
     title: "Public Buyer (No Account)",
+    pdfLabel: "Customer (portal after inquiry)",
     brdLabel: "Prospective Buyer",
     scopeSummary: "Explores categories, uses the grounded message assistant, submits a brief, and tracks status via signed link.",
   },

@@ -6,20 +6,39 @@ import { site } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "Capabilities",
-  description: "Knit, woven, denim and sweater sourcing from Bangladesh, coordinated by Rexyl.",
+  description: "Apparel sourcing from Bangladesh across core categories and additional product enquiries, coordinated by Rexyl.",
 };
 
-export default function CapabilitiesPage() {
+export default async function CapabilitiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const query = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
+  const cards = site.capabilities.cards.filter((category) =>
+    !query ||
+    `${category.name} ${category.examples} ${category.assessmentNotes} ${category.code}`.toLowerCase().includes(query),
+  );
+  const additionalCards = site.capabilities.additionalCards.filter((category) =>
+    !query ||
+    `${category.name} ${category.examples} ${category.assessmentNotes}`.toLowerCase().includes(query),
+  );
   return (
     <ContentPage
       eyebrow="Capabilities"
       title="What we source, and how we confirm it."
-      lede="Rexyl coordinates apparel sourcing from Bangladesh across four core categories. A category on this page means we can assess a requirement in it — not that a specific factory, capacity or certification is already committed."
+      lede="Rexyl coordinates apparel sourcing from Bangladesh across four core categories. Additional product enquiries can also be submitted for review. A category means we can assess a requirement — not that a specific factory, capacity or certification is already committed."
     >
       <AnalyticsPing event="product_category_view" source="capabilities_page" />
+      {query ? (
+        <p className="small muted" role="status" style={{ marginBottom: 18 }}>
+          Showing product results for <strong>{typeof params.q === "string" ? params.q : ""}</strong>.
+        </p>
+      ) : null}
 
       <div className="grid grid-2" style={{ marginBottom: 28 }}>
-        {site.capabilities.cards.map((category) => (
+        {cards.map((category) => (
           <section className="cap-card" key={category.code}>
             <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
             <div className="cap-card-body">
@@ -34,11 +53,30 @@ export default function CapabilitiesPage() {
         ))}
       </div>
 
+      <h2>Additional product enquiries</h2>
+      <p className="small muted" style={{ maxWidth: "68ch", marginBottom: 18 }}>
+        These requests are captured as Other / not sure in the brief. Product fit and any certification-related evidence are reviewed individually.
+      </p>
+      <div className="grid grid-2" style={{ marginBottom: 28 }}>
+        {additionalCards.map((category) => (
+          <section className="cap-card" key={category.id}>
+            <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
+            <div className="cap-card-body">
+              <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
+              <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
+              <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
+              <Link href="/brief?category=OTHER" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
+                Ask about {category.name.toLowerCase()}
+              </Link>
+            </div>
+          </section>
+        ))}
+      </div>
+
       <h2>Other requirements</h2>
       <p>
-        Workwear, uniforms and mixed programmes are handled as <strong>Other / not sure</strong> in the brief. Describe the
-        product in your own words; we will confirm whether it fits a partner’s capability during qualification, and say so
-        if it does not.
+        Describe any other product or mixed programme in your own words; we will confirm whether it fits a partner’s
+        capability during qualification, and say so if it does not.
       </p>
 
       <h2>What we do not claim here</h2>

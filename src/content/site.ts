@@ -29,7 +29,7 @@ export const qualifyTiming = pending(
 export const site = {
   name: "Rexyl Textile Limited",
   deskName: "Rexyl Sourcing Desk",
-  email: "sourcing@rexyl.net",
+  email: "khairul@rexyl.net",
   infoEmail: "info@rexyl.net",
   phone: "+88 01713042328",
   address: "Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan, Dhaka-1212, Bangladesh",
@@ -118,7 +118,45 @@ export const site = {
         assessmentNotes: "Yarn composition, machine gauge and panel construction are reviewed in writing prior to sampling.",
       },
     ],
-    note: "Workwear, uniforms or multi-category capsules? Describe your programme below and we will route it to the right team.",
+    additionalCards: [
+      {
+        id: "workwear",
+        code: "OTHER",
+        name: "Workwear",
+        examples: "Uniforms and occupational apparel, assessed against each brief.",
+        image: "/images/cat-workwear.jpg",
+        imageAlt: "Construction workers wearing protective workwear on site",
+        assessmentNotes: "Workwear is captured as Other / not sure in the brief; partner capability is confirmed after review.",
+      },
+      {
+        id: "terry-towels",
+        code: "OTHER",
+        name: "Terry towels",
+        examples: "Terry towels and bath linen, specified for individual programmes.",
+        image: "/images/cat-terry-towels.jpg",
+        imageAlt: "Folded white terry towels",
+        assessmentNotes: "Product details and partner capability are reviewed against the brief.",
+      },
+      {
+        id: "organic-cotton",
+        code: "OTHER",
+        name: "Organic-fibre enquiries",
+        examples: "Garments with organic-fibre requirements and supporting documentation.",
+        image: "/images/cat-organic-cotton.jpg",
+        imageAlt: "Plain white cotton T-shirt shown as an illustrative product image",
+        assessmentNotes: "Fibre content and any related claim require supporting records; this image is not a certification claim.",
+      },
+      {
+        id: "fair-trade",
+        code: "OTHER",
+        name: "Fair-trade enquiries",
+        examples: "Programmes with fair-trade requirements, reviewed against supplied evidence.",
+        image: "/images/cat-fair-trade.jpg",
+        imageAlt: "Garment workers at a textile production line",
+        assessmentNotes: "No fair-trade status is claimed here; relevant scope and supporting evidence must be verified.",
+      },
+    ],
+    note: "Workwear, terry towels, organic-fibre or fair-trade requirements, and mixed programmes can be described under Other / not sure. Product fit and supporting documents are reviewed for each brief.",
   },
   assistant: {
     kicker: "Ask Rexyl · Message desk",
@@ -149,6 +187,31 @@ export const site = {
         body: "Specialty yarns, interlinings, hardware and custom trims coordinated cleanly where the programme depends on them.",
       },
     ],
+  },
+  mediaDemo: {
+    kicker: "Client demo · sustainability & media",
+    title: "Video, certificates and social links — clearly sourced.",
+    intro:
+      "This preview uses a public Tuli Trading video as an attributed reference, not as Rexyl media. No Rexyl certificates or social profiles are represented; add only verified source documents and official URLs.",
+    video: {
+      id: "_PCdYRCgQ_w",
+      title: "Recycling Meets Fashion",
+      publisher: "Tuli Trading",
+    },
+    records: [
+      {
+        title: "Certification documents",
+        status: "Not supplied for this demo",
+        detail: "Add only current documents with a verified holder, scope, issuer and validity.",
+      },
+      {
+        title: "Official social profiles",
+        status: "Links pending verification",
+        detail: "Connect only profile URLs confirmed as official Rexyl accounts.",
+      },
+    ],
+    note:
+      "Demo preview only. No Rexyl certification or social account is represented here.",
   },
   howWeWork: {
     kicker: "Operating model",

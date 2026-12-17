@@ -9,30 +9,36 @@ export function ContentPage({
   lede,
   children,
   cta = true,
+  maxContentWidth = 1320,
+  headerVariant = "default",
+  className = "",
 }: {
   eyebrow: string;
   title: string;
   lede: string;
   children: ReactNode;
   cta?: boolean;
+  maxContentWidth?: number;
+  headerVariant?: "default" | "glass";
+  className?: string;
 }) {
   return (
-    <>
-      <SiteHeader />
-      <main id="main">
-        <section className="section" style={{ paddingBottom: 20 }}>
-          <div className="container" style={{ maxWidth: 860 }}>
+    <div className="public-home content-page-shell">
+      <SiteHeader variant={headerVariant} />
+      <main id="main" className={className}>
+        <section className="section content-page-intro">
+          <div className="container" style={{ maxWidth: maxContentWidth }}>
             <p className="eyebrow">{eyebrow}</p>
             <h1>{title}</h1>
             <p className="lede">{lede}</p>
           </div>
         </section>
-        <section className="section" style={{ paddingTop: 12 }}>
-          <div className="container" style={{ maxWidth: 860 }}>{children}</div>
+        <section className="section content-page-body">
+          <div className="container" style={{ maxWidth: maxContentWidth }}>{children}</div>
         </section>
         {cta ? (
           <section className="section section-alt">
-            <div className="container" style={{ maxWidth: 860 }}>
+            <div className="container" style={{ maxWidth: maxContentWidth }}>
               <div className="between">
                 <div>
                   <h2 style={{ marginBottom: 4 }}>Have a specific requirement?</h2>
@@ -48,6 +54,6 @@ export function ContentPage({
         ) : null}
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }

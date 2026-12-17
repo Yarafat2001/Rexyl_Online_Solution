@@ -286,6 +286,22 @@ export const staffUpdateSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+export const staffInviteSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter the staff member's full name.").max(120),
+  email: z.email("Enter a valid work email address.").max(254),
+  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]),
+});
+
+export const invitationAcceptSchema = z
+  .object({
+    password: z.string().min(10, "Password must be at least 10 characters.").max(128),
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match.",
+  });
+
 export const kbSourceSchema = z.object({
   slug: z
     .string()
