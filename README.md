@@ -240,7 +240,13 @@ The root [`render.yaml`](render.yaml) is a free Render Blueprint for the Next.js
 for `DATABASE_URL` instead of creating a database, so you can connect an existing free Render
 PostgreSQL database (Render allows one active free database per workspace). Only use a database
 that is safe to share with this test app: the web service runs migrations and seeds demo staff/data
-as part of each deploy build, not every time the free service wakes. Existing staff accounts are
+as part of each deploy build, not every time the free service wakes.
+
+The Blueprint enables `NEXT_PUBLIC_EXPERIMENT=1` and sets
+`NEXT_PUBLIC_DPP_RESOLVER_DOMAIN=rexyl-sourcing-desk.onrender.com` so the Render deployment matches
+the experimental local build (buyer portal, approval workflow, navbar search, Insights/DPP). Both
+are public build-time variables: after changing either one, trigger a fresh deploy so Next.js
+rebuilds with the new value. Existing staff accounts are
 reused without changing their passwords; newly created
 accounts use `SEED_STAFF_PASSWORD`. Seed logs never print this value. Sign in as `md@rexyl.net`
 with its existing password if the account was already present.

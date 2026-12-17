@@ -22,6 +22,10 @@ services:
           type: web
           name: rexyl-sourcing-desk
           envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_PUBLIC_EXPERIMENT
+        value: "1"
+      - key: NEXT_PUBLIC_DPP_RESOLVER_DOMAIN
+        value: "rexyl-sourcing-desk.onrender.com"
       - key: SESSION_SECRET
         generateValue: true
       - key: SEED_STAFF_PASSWORD
