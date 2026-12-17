@@ -1,6 +1,7 @@
-import { resolveBriefToken } from "@/lib/brief-access";
+import { buyerBriefPayload, resolveBriefToken } from "@/lib/brief-access";
 import { fail, ok, sameOrigin } from "@/lib/http";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { site } from "@/content/site";
 
 export async function POST(
   request: Request,
@@ -13,7 +14,7 @@ export async function POST(
 
   const limit = rateLimit(`brief:withdraw:${resolved.brief.id}`, 4, 60 * 60 * 1000);
   if (!limit.allowed) {
-    return fail(request, 429, "RATE_LIMITED", "This request was already received. Please email sourcing@rexyl.net.", undefined);
+    return fail(request, 429, "RATE_LIMITED", `This request was already received. Please email ${site.email} or ${site.infoEmail}.`, undefined);
   }
 
   try {
@@ -23,7 +24,7 @@ export async function POST(
       actorType: "buyer",
       reason: "Buyer withdrew from the status page.",
     });
-    return ok({ brief }, { headers: rateLimitHeaders(limit) });
+    return ok({ brief: buyerBriefPayload(brief) }, { headers: rateLimitHeaders(limit) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The brief could not be withdrawn.";
     return fail(request, 409, "WITHDRAW_FAILED", message);

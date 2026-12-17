@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { ContentPage } from "@/components/content-page";
 
 export const metadata: Metadata = {
@@ -14,6 +15,17 @@ export default function MaterialsPage() {
       title="Imported fabrics and raw materials, coordinated with your order."
       lede="If your requirement depends on fabric or raw material sourced outside Bangladesh, we coordinate that alongside your manufacturing partner. Availability, options and cost depend on your specification and are confirmed after the brief is reviewed."
     >
+      <figure className="content-editorial-photo">
+        <Image
+          src="/images/hero-atelier.jpg"
+          alt="Folded textile samples arranged on a worktable"
+          width={928}
+          height={1152}
+          sizes="(max-width: 640px) 100vw, 1320px"
+          loading="eager"
+          fetchPriority="high"
+        />
+      </figure>
       <div className="grid grid-2" style={{ marginBottom: 24 }}>
         <section className="card card-accent">
           <h2 style={{ fontSize: "1.15rem" }}>Imported clothing fabrics</h2>

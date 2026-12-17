@@ -2,22 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { AssistantPanel } from "@/components/assistant-panel";
-import { RexylMark } from "@/components/brand-logo";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
+import { communicationSteps } from "@/content/communication-steps";
+import { digitalProductPassport } from "@/content/insights";
+
+const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
 const homeCategories = [
-  ...site.capabilities.cards,
-  {
-    code: "OTHER",
-    name: "Workwear & Other",
-    examples: "Workwear, uniforms and multi-category programmes",
-    image: "/images/hero-atelier.jpg",
-    imageAlt: "Apparel inspection and coordination at Rexyl Textile Limited",
-  },
+  ...site.capabilities.cards.map((category) => ({ ...category, id: category.code })),
+  ...site.capabilities.additionalCards,
 ] as const;
+const heroCategories = experimentEnabled
+  ? site.capabilities.cards.map((category) => ({ ...category, id: category.code }))
+  : homeCategories;
 
 function ArrowIcon() {
   return (
@@ -28,17 +29,48 @@ function ArrowIcon() {
 }
 
 function getHomeCategory(index: number) {
-  const category = homeCategories[index];
+  const category = heroCategories[index];
   if (!category) throw new RangeError("Homepage category selection is out of range.");
   return category;
 }
 
+function matchesHomeCategory(category: (typeof homeCategories)[number], query: string) {
+  const terms = query
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[-/]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (terms.length === 0) return true;
+
+  const keywords = "keywords" in category ? category.keywords : [];
+  const searchableText = [
+    category.name,
+    category.examples,
+    category.imageAlt,
+    category.assessmentNotes,
+    ...keywords,
+  ]
+    .join(" ")
+    .toLocaleLowerCase()
+    .replace(/[-/]/g, " ");
+
+  return terms.every((term) => searchableText.includes(term));
+}
+
 export default function HomePage() {
   const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const [demoVideoLoaded, setDemoVideoLoaded] = useState(false);
+  const [categorySearch, setCategorySearch] = useState("");
+  const [galleryHovered, setGalleryHovered] = useState(false);
+  const [galleryFocused, setGalleryFocused] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMounted, setChatMounted] = useState(false);
   const chatLauncherRef = useRef<HTMLButtonElement>(null);
   const heroSlide = getHomeCategory(activeHeroSlide);
+  const matchingCategories = homeCategories
+    .map((category, index) => ({ category, index }))
+    .filter(({ category }) => matchesHomeCategory(category, categorySearch));
 
   function openChat() {
     setChatMounted(true);
@@ -51,6 +83,21 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (
+        galleryHovered ||
+        galleryFocused ||
+        document.visibilityState !== "visible" ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+      setActiveHeroSlide((index) => (index + 1) % heroCategories.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [galleryFocused, galleryHovered]);
+
+  useEffect(() => {
     if (!chatOpen) return;
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") closeChat();
@@ -60,7 +107,7 @@ export default function HomePage() {
   }, [chatOpen, closeChat]);
 
   return (
-    <div className="public-home">
+    <div className={`public-home${experimentEnabled ? " experiment-home" : ""}`}>
       <SiteHeader />
       <main id="main">
         <section className="home-hero" id="home">
@@ -87,17 +134,42 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="home-hero-visual">
+            <div
+              className="home-hero-visual"
+              role="region"
+              aria-label="Featured product categories"
+              aria-roledescription="carousel"
+              onMouseEnter={() => setGalleryHovered(true)}
+              onMouseLeave={() => setGalleryHovered(false)}
+              onFocusCapture={() => setGalleryFocused(true)}
+              onBlurCapture={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                  setGalleryFocused(false);
+                }
+              }}
+            >
               <div className="home-gallery-media">
-                <img
-                  key={heroSlide.image}
-                  className="home-gallery-photo"
-                  src={heroSlide.image}
-                  alt={heroSlide.imageAlt}
-                  fetchPriority="high"
-                />
-                <div className="home-gallery-label" aria-live="polite">
-                  <span>Bangladesh sourcing</span>
+                {experimentEnabled ? (
+                  <Image
+                    key={heroSlide.image}
+                    className="home-gallery-photo"
+                    src={heroSlide.image}
+                    alt={heroSlide.imageAlt}
+                    fill
+                    sizes="(max-width: 1000px) 100vw, 48vw"
+                    fetchPriority="high"
+                    preload
+                  />
+                ) : (
+                  <img
+                    key={heroSlide.image}
+                    className="home-gallery-photo"
+                    src={heroSlide.image}
+                    alt={heroSlide.imageAlt}
+                    fetchPriority="high"
+                  />
+                )}
+                <div className="home-gallery-label">
                   <strong>{heroSlide.name}</strong>
                 </div>
                 <Link
@@ -108,16 +180,17 @@ export default function HomePage() {
                   <ArrowIcon />
                 </Link>
               </div>
-              <div className="home-gallery-controls" role="group" aria-label="Preview product categories">
-                {homeCategories.map((category, index) => (
+              <div className="home-gallery-controls" role="group" aria-label="Browse product categories">
+                {heroCategories.map((category, index) => (
                   <button
-                    key={category.code}
+                    key={category.id}
                     type="button"
                     aria-pressed={activeHeroSlide === index}
                     aria-label={`Preview ${category.name}`}
                     onClick={() => setActiveHeroSlide(index)}
                   >
-                    {category.name === "Workwear & Other" ? "Workwear" : category.name}
+                    <img src={category.image} alt="" loading="lazy" />
+                    <span>{category.name}</span>
                   </button>
                 ))}
               </div>
@@ -127,78 +200,6 @@ export default function HomePage() {
                   Discuss this category <ArrowIcon />
                 </Link>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <div className="home-proofline" aria-label="Rexyl sourcing standards">
-          <ul className="container">
-            {site.hero.trust.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-        </div>
-
-        <section id="products" className="home-section home-products">
-          <div className="container">
-            <div className="home-section-heading">
-              <div>
-                <p className="k">Discover</p>
-                <h2>What are you looking to make?</h2>
-                <p>Choose a category to start a written inquiry. A Rexyl coordinator reviews every requirement.</p>
-              </div>
-              <Link href="/capabilities" className="home-text-link">
-                View all capabilities <ArrowIcon />
-              </Link>
-            </div>
-
-            <div className="pd home-category-grid">
-              {homeCategories.map((category, index) => (
-                <Link
-                  key={category.code}
-                  href={`/brief?category=${category.code}`}
-                  className="pc"
-                  aria-label={`Start an inquiry about ${category.name}`}
-                >
-                  <img src={category.image} alt={category.imageAlt} loading="lazy" />
-                  <div className="in2">
-                    <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
-                    <h3>{category.name}</h3>
-                    <p>{category.examples}</p>
-                    <span className="home-card-action">Start an inquiry <ArrowIcon /></span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="dk home-chat" id="ask">
-          <div className="container home-chat-layout">
-            <div className="home-chat-copy">
-              <p className="home-kicker">Ask Rexyl</p>
-              <h2>Questions about sourcing? <span>Let’s talk.</span></h2>
-              <p>
-                Ask about product categories, our written brief process, materials or office details.
-                The assistant checks approved Rexyl information and points you to a coordinator for order-specific questions.
-              </p>
-              <div className="home-chat-actions">
-                <button className="btn btn-primary" type="button" onClick={openChat}>
-                  Open the chat <ArrowIcon />
-                </button>
-                <Link href="/brief" className="btn btn-ghost">
-                  Start a sourcing brief
-                </Link>
-              </div>
-              <p className="home-chat-note">{site.assistant.footnote}</p>
-            </div>
-            <div className="home-chat-card">
-              <div className="home-chat-card-mark"><RexylMark size={26} /></div>
-              <div>
-                <strong>Ask Rexyl</strong>
-                <p>Clear answers from approved company information, with a direct route to your sourcing brief.</p>
-              </div>
-              <button type="button" onClick={openChat} aria-label="Open chat from this section">
-                Ask a question <ArrowIcon />
-              </button>
             </div>
           </div>
         </section>
@@ -214,35 +215,106 @@ export default function HomePage() {
                 See the communication standard <ArrowIcon />
               </Link>
             </div>
-            <ol className="home-process-steps">
-              {site.howWeWork.steps.map((step) => (
-                <li key={step.n}>
-                  <span>{step.n}</span>
-                  <h3>{step.title}</h3>
-                  <p>{step.body}</p>
-                </li>
-              ))}
+            <ol className={`home-process-steps${experimentEnabled ? " experiment-process-grid" : ""}`}>
+              {experimentEnabled
+                ? communicationSteps.map((step, index) => (
+                    <li key={step.title}>
+                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      <h3>{step.title}</h3>
+                      <p>{step.whatYouGet}</p>
+                    </li>
+                  ))
+                : site.howWeWork.steps.map((step) => (
+                    <li key={step.n}>
+                      <span>{step.n}</span>
+                      <h3>{step.title}</h3>
+                      <p>{step.body}</p>
+                    </li>
+                  ))}
             </ol>
+            <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
+              {site.hero.trust.map((item) => <li key={item}>{item}</li>)}
+            </ul>
           </div>
         </section>
 
-        <section className="home-section home-why" id="why">
+        <section id="products" className="home-section home-products">
           <div className="container">
             <div className="home-section-heading">
               <div>
-                <p className="k">Why Rexyl</p>
-                <h2>{site.why.title}</h2>
+                <p className="k">Discover</p>
+                <h2>What are you looking to make?</h2>
+                <p>Choose a category to start a written inquiry. A Rexyl coordinator reviews every requirement.</p>
               </div>
+              <Link href="/capabilities" className="home-text-link">
+                View all capabilities <ArrowIcon />
+              </Link>
             </div>
-            <div className="home-why-grid">
-              {site.why.reasons.map((reason) => (
-                <article key={reason.n}>
-                  <span>{reason.n}</span>
-                  <h3>{reason.title}</h3>
-                  <p>{reason.body}</p>
-                </article>
-              ))}
-            </div>
+
+            {experimentEnabled ? (
+              <div className="home-product-search" role="search" aria-label="Search product categories">
+                <div className="home-product-search-field">
+                  <label htmlFor="home-product-search">Find a product category</label>
+                  <div className="home-product-search-control">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                      <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.8" />
+                      <path d="m16 16 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    </svg>
+                    <input
+                      id="home-product-search"
+                      type="search"
+                      value={categorySearch}
+                      onChange={(event) => setCategorySearch(event.target.value)}
+                      placeholder="Try denim, polo, workwear or organic fibre"
+                      autoComplete="off"
+                      aria-controls="home-category-results"
+                    />
+                    {categorySearch ? (
+                      <button
+                        type="button"
+                        className="home-product-search-clear"
+                        aria-label="Clear product category search"
+                        onClick={() => setCategorySearch("")}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
+                          <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <p className="home-product-search-status" aria-live="polite">
+                  {categorySearch.trim()
+                    ? `${matchingCategories.length} of ${homeCategories.length} categories match`
+                    : `Search ${homeCategories.length} categories by product, fabric or sourcing requirement`}
+                </p>
+              </div>
+            ) : null}
+
+            {matchingCategories.length > 0 ? (
+              <div className="pd home-category-grid" id="home-category-results">
+                {matchingCategories.map(({ category, index }) => (
+                  <Link
+                    key={category.id}
+                    href={`/brief?category=${category.code}`}
+                    className="pc"
+                    aria-label={`Start an inquiry about ${category.name}`}
+                  >
+                    <img src={category.image} alt={category.imageAlt} loading="lazy" />
+                    <div className="in2">
+                      <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
+                      <h3>{category.name}</h3>
+                      <p>{category.examples}</p>
+                      <span className="home-card-action">Start an inquiry <ArrowIcon /></span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="home-category-empty" id="home-category-results">
+                No categories match that search. Try another product term or <Link href="/brief">describe your requirement</Link>.
+              </p>
+            )}
           </div>
         </section>
 
@@ -268,7 +340,138 @@ export default function HomePage() {
                 </Link>
               ))}
             </div>
-            <p className="note">{site.standard.callout}</p>
+            <aside className="home-materials-policy">
+              <p className="home-materials-policy-title">{site.standard.calloutTitle}</p>
+              <p>{site.standard.callout}</p>
+            </aside>
+          </div>
+        </section>
+
+        {experimentEnabled ? (
+          <section className="home-section experiment-insights" id="insights">
+            <div className="container">
+              <div className="home-section-heading">
+                <div>
+                  <p className="k">Insights</p>
+                  <h2>Perspectives for apparel buyers.</h2>
+                </div>
+              </div>
+              <Link
+                href="/insights/digital-product-passport"
+                className="experiment-story-card"
+              >
+                <div className="experiment-story-image">
+                  <img src={digitalProductPassport.image} alt={digitalProductPassport.imageAlt} loading="lazy" />
+                </div>
+                <div className="experiment-story-copy">
+                  <p className="experiment-story-category">{digitalProductPassport.category}</p>
+                  <h3>{digitalProductPassport.title}</h3>
+                  <p className="experiment-story-summary">{digitalProductPassport.cardSummary}</p>
+                  <span className="experiment-story-link">Read the insight <ArrowIcon /></span>
+                </div>
+              </Link>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="home-section home-media-demo" id="media-demo">
+          <div className="container">
+            <div className="home-section-heading">
+              <div>
+                <p className="k">{site.mediaDemo.kicker}</p>
+                <h2>{site.mediaDemo.title}</h2>
+                <p>{site.mediaDemo.intro}</p>
+              </div>
+            </div>
+            <div className="home-media-demo-grid">
+              <article className="home-video-card">
+                {demoVideoLoaded ? (
+                  <div className="home-video-frame">
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${site.mediaDemo.video.id}?autoplay=1&rel=0`}
+                      title={`${site.mediaDemo.video.title} — third-party reference from ${site.mediaDemo.video.publisher}`}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="home-video-trigger"
+                    aria-label={`Play third-party reference video: ${site.mediaDemo.video.title} by ${site.mediaDemo.video.publisher}`}
+                    onClick={() => setDemoVideoLoaded(true)}
+                  >
+                    <img
+                      src={`https://img.youtube.com/vi/${site.mediaDemo.video.id}/hqdefault.jpg`}
+                      alt=""
+                      loading="lazy"
+                      width="480"
+                      height="360"
+                    />
+                    <span className="home-video-play" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor">
+                        <path d="M8 5.7c0-.8.9-1.3 1.6-.9l10.1 5.8a1.6 1.6 0 0 1 0 2.8L9.6 19.2c-.7.4-1.6-.1-1.6-.9V5.7Z" />
+                      </svg>
+                    </span>
+                    <span className="home-video-overlay">
+                      <span>Third-party reference · {site.mediaDemo.video.publisher}</span>
+                      <strong>{site.mediaDemo.video.title}</strong>
+                    </span>
+                  </button>
+                )}
+                <div className="home-video-caption">
+                  <div>
+                    <p className="home-media-label">Reference video</p>
+                    <h3>{site.mediaDemo.video.title}</h3>
+                    <p>Published by {site.mediaDemo.video.publisher}; shown only as a client-demo reference.</p>
+                  </div>
+                  <a
+                    href={`https://www.youtube.com/watch?v=${site.mediaDemo.video.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on YouTube <ArrowIcon />
+                  </a>
+                </div>
+              </article>
+              <aside className="home-media-records" aria-label="Demo documentation and social links">
+                <p className="k">Source checklist</p>
+                <h3>Proof first. Links only when verified.</h3>
+                <div className="home-media-record-list">
+                  {site.mediaDemo.records.map((record) => (
+                    <article key={record.title}>
+                      <div>
+                        <h4>{record.title}</h4>
+                        <span>{record.status}</span>
+                      </div>
+                      <p>{record.detail}</p>
+                    </article>
+                  ))}
+                </div>
+                <p className="home-media-demo-note">{site.mediaDemo.note}</p>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section home-why" id="why">
+          <div className="container">
+            <div className="home-section-heading">
+              <div>
+                <p className="k">Why Rexyl</p>
+                <h2>{site.why.title}</h2>
+              </div>
+            </div>
+            <div className="home-why-grid">
+              {site.why.reasons.map((reason) => (
+                <article key={reason.n}>
+                  <span>{reason.n}</span>
+                  <h3>{reason.title}</h3>
+                  <p>{reason.body}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -20,6 +20,7 @@ import {
 import type { Brief } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { trackEvent } from "@/components/analytics-ping";
+import { site } from "@/content/site";
 
 type FormState = {
   fullName: string;
@@ -379,7 +380,7 @@ export function BriefWizard({
       }
     } catch {
       setState("error");
-      setMessage("We could not submit your brief. Your draft is preserved. Please retry or email sourcing@rexyl.net.");
+      setMessage(`We could not submit your brief. Your draft is preserved. Please retry or email ${site.email} or ${site.infoEmail}.`);
     }
   }
 
@@ -389,7 +390,9 @@ export function BriefWizard({
         <p className="eyebrow" style={{ justifyContent: "center" }}>Brief received</p>
         <h1 className="num" style={{ fontSize: "clamp(1.7rem, 3vw, 2.3rem)" }}>{brief.reference}</h1>
         <p className="lede" style={{ margin: "0 auto 20px" }}>
-          A named Rexyl coordinator will review your requirement and reply in writing. Your acknowledgment email is on its way.
+          {process.env.NEXT_PUBLIC_EXPERIMENT === "1"
+            ? "Your brief was received. Rexyl desk staff will review it; portal access will be emailed after Rexyl desk review."
+            : "A named Rexyl coordinator will review your requirement and reply in writing. Your acknowledgment email is on its way."}
         </p>
         <div className="grid grid-2" style={{ textAlign: "left", marginBottom: 22 }}>
           <div className="card card-flat">
@@ -414,7 +417,7 @@ export function BriefWizard({
   }
 
   return (
-    <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "start", gap: 24 }}>
+    <div className="grid brief-wizard-layout">
       <section className="card card-accent" aria-labelledby="wizard-step-title">
         <div className="between" style={{ marginBottom: 18 }}>
           <div>

@@ -1,3 +1,4 @@
+import { DismissibleNotice } from "@/components/dismissible-notice";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
@@ -52,9 +53,7 @@ export default async function ActivitiesPage({
       </div>
 
       {notice ? (
-        <div className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"} role="status" style={{ marginBottom: 16 }}>
-          <p className="small" style={{ margin: 0 }}>{notice.message}</p>
-        </div>
+        <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 16 }} />
       ) : null}
 
       <div className="tabs" role="navigation" aria-label="Activity type filter">

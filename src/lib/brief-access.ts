@@ -41,6 +41,25 @@ export type BuyerBriefView = {
   canEdit: boolean;
 };
 
+/**
+ * Explicit allow-list payload for the account-free brief wizard and status
+ * endpoints. Never spread the internal Brief row into a buyer response.
+ */
+export type BuyerBriefPayload = BuyerBriefView & {
+  id: string;
+  contactEmail: string | null;
+  countryCode: string | null;
+};
+
+export function buyerBriefPayload(brief: Brief): BuyerBriefPayload {
+  return {
+    ...buyerView(brief),
+    id: brief.id,
+    contactEmail: brief.contactEmail,
+    countryCode: brief.countryCode,
+  };
+}
+
 export function buyerView(brief: Brief): BuyerBriefView {
   return {
     reference: brief.reference,

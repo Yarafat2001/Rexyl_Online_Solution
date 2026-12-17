@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { AssistantReply } from "@/lib/assistant";
 import { RexylMark } from "@/components/brand-logo";
 import { trackEvent } from "@/components/analytics-ping";
+import { site } from "@/content/site";
 
 type ChatMessage =
   | { id: string; role: "assistant"; text: string; reply?: AssistantReply; isError?: boolean }
@@ -87,7 +88,7 @@ export function AssistantPanel({
           {
             id: `a-err-${Date.now()}`,
             role: "assistant",
-            text: "error" in data ? data.error.message : "The assistant is unavailable right now. You can start a brief or email sourcing@rexyl.net.",
+            text: "error" in data ? data.error.message : `The assistant is unavailable right now. You can start a brief or email ${site.email} or ${site.infoEmail}.`,
             isError: true,
           },
         ]);

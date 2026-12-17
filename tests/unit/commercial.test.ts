@@ -41,6 +41,22 @@ describe("staff permissions", () => {
     expect(can("FINANCE", "brief.write")).toBe(false);
   });
 
+  it("maps DPP permissions to the approved staff roles", () => {
+    for (const permission of ["dpp.read", "dpp.write", "dpp.verify", "dpp.publish", "dpp.restricted.read"] as const) {
+      expect(can("MD", permission)).toBe(true);
+      expect(can("LEAD", permission)).toBe(true);
+    }
+    expect(can("COORDINATOR", "dpp.read")).toBe(true);
+    expect(can("COORDINATOR", "dpp.write")).toBe(true);
+    expect(can("COORDINATOR", "dpp.verify")).toBe(false);
+    expect(can("COORDINATOR", "dpp.restricted.read")).toBe(false);
+    for (const role of ["FINANCE", "VIEWER"] as const) {
+      expect(can(role, "dpp.read")).toBe(true);
+      expect(can(role, "dpp.write")).toBe(false);
+      expect(can(role, "dpp.restricted.read")).toBe(false);
+    }
+  });
+
   it("only references known permissions", () => {
     const known = new Set<string>(PERMISSIONS);
     for (const role of STAFF_ROLES) {

@@ -24,6 +24,7 @@ function int(name: string, fallback: number): number {
 
 export const config = {
   appUrl: str("APP_URL", "http://localhost:3000"),
+  dppResolverDomain: str("NEXT_PUBLIC_DPP_RESOLVER_DOMAIN"),
   nodeEnv: str("NODE_ENV", "development"),
   databaseUrl: str("DATABASE_URL"),
   /** When no database is configured the app runs on the in-memory adapter. */

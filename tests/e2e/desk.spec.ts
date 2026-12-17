@@ -116,9 +116,16 @@ test("a buyer can complete the four-step brief wizard", async ({ page }) => {
   await expect(page.locator(".timeline")).toContainText("Submitted");
 });
 
-test("demo role quick-fill signs staff into the CRM", async ({ page }) => {
+test("demo role quick-fill (memory) or staff credentials (Postgres) signs into the CRM", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: /coordinator: business/i }).click();
+  const quickFill = page.getByRole("button", { name: /coordinator: business/i });
+  if (await quickFill.count()) {
+    // The quick-fill panel is shown only with the in-memory demo adapter.
+    await quickFill.click();
+  } else {
+    await page.fill("#email", "coordinator@rexyl.net");
+    await page.fill("#password", "ChangeMe!2026");
+  }
   await expect(page.locator("#email")).toHaveValue("coordinator@rexyl.net");
   await expect(page.locator("#password")).toHaveValue("ChangeMe!2026");
   await page.getByRole("button", { name: /sign in to the desk/i }).click();

@@ -45,8 +45,10 @@ The in-memory seed is demo data. Restarting the server resets it.
 
 ## 2. Run with PostgreSQL
 
-The production adapter is PostgreSQL 17+ with `pgvector` (used by the knowledge base). A local
-compose file is included:
+The production adapter is PostgreSQL 17+ with `pgvector` (used by the knowledge base). Two ways to
+run it locally:
+
+### With Docker
 
 ```bash
 docker compose up -d
@@ -56,6 +58,24 @@ npm run db:seed                     # staff, companies, contacts, demo briefs, a
 npm run db:smoke                    # 26 schema assertions, rolled back
 npm run dev
 ```
+
+### Without Docker (rootless local PostgreSQL)
+
+`scripts/local-pg.sh` runs PostgreSQL 18 extracted from Ubuntu packages under
+`~/.local/opt/rexyl-pg`, with data in `~/.local/share/rexyl-pgdata` on `127.0.0.1:5432`.
+
+```bash
+npm run db:local:start              # initdb on first run, then start PostgreSQL
+cp .env.example .env.local          # set DATABASE_URL=postgres://rexyl:rexyl@127.0.0.1:5432/rexyl
+npm run db:migrate
+npm run db:seed
+npm run db:smoke
+npm run dev
+```
+
+`npm run db:local:stop`, `npm run db:local:status` and `npm run db:local:psql` manage the
+local server. The script only needs the extracted packages already installed on this machine
+(`postgresql-18`, `postgresql-client-18`, `postgresql-18-pgvector`, `libpq5`).
 
 `db:seed` uses the same repository methods as the application, so it cannot drift from the state
 machine or the schema. It is idempotent for staff and knowledge; demo briefs are only created when the

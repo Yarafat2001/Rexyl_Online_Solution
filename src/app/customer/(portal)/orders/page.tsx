@@ -1,0 +1,139 @@
+import { DismissibleNotice } from "@/components/dismissible-notice";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { requireCustomer } from "@/lib/customer-auth";
+import { getRepo } from "@/lib/repo-index";
+import { customerDocumentDtos, customerInvoiceDtos, customerOrderDtos } from "@/lib/customer-data";
+import { Badge } from "@/components/ui";
+import { formatDate, formatMoney } from "@/lib/format";
+import { noticeFrom } from "@/lib/notices";
+
+export const metadata: Metadata = { title: "Orders, invoices & documents — Rexyl Customer Portal", robots: { index: false } };
+
+export default async function CustomerOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const auth = await requireCustomer("/customer/orders");
+  const repo = await getRepo();
+  const notice = noticeFrom(await searchParams);
+  const [orders, invoices, documents] = await Promise.all([
+    customerOrderDtos(repo, auth),
+    customerInvoiceDtos(repo, auth),
+    customerDocumentDtos(repo, auth),
+  ]);
+
+  return (
+    <>
+      <div className="desk-head">
+        <div>
+          <p className="eyebrow" style={{ marginBottom: 4 }}>Customer portal</p>
+          <h1 style={{ marginBottom: 4 }}>Orders, invoices &amp; documents</h1>
+          <p className="muted" style={{ margin: 0 }}>Confirmed orders, issued invoices and shared documents for your company.</p>
+        </div>
+      </div>
+      {notice ? (
+        <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 18 }} />
+      ) : null}
+
+      <section className="card" aria-labelledby="orders-heading" style={{ marginBottom: 20 }}>
+        <h2 id="orders-heading" style={{ fontSize: "1.1rem" }}>Orders</h2>
+        {orders.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>No confirmed orders yet.</p>
+        ) : (
+          <div className="stack">
+            {orders.map((order) => (
+              <div key={order.id} className="card card-flat" style={{ padding: 14 }}>
+                <div className="between" style={{ alignItems: "flex-start" }}>
+                  <div>
+                    <strong className="num">{order.orderNumber}</strong>
+                    <div className="small muted">
+                      {order.briefReference ? `Brief ${order.briefReference}` : "Order"} · updated {formatDate(order.updatedAt)}
+                    </div>
+                  </div>
+                  <Badge tone={order.status === "DELIVERED" ? "ok" : order.status === "CANCELLED" ? "danger" : "info"}>{order.status}</Badge>
+                </div>
+                <dl className="small" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "8px 14px", margin: "12px 0 0" }}>
+                  <div><dt className="muted">Production</dt><dd style={{ margin: 0 }}>{order.productionStage}</dd></div>
+                  <div><dt className="muted">Sample</dt><dd style={{ margin: 0 }}>{order.sampleStatus}</dd></div>
+                  <div><dt className="muted">Inspection</dt><dd style={{ margin: 0 }}>{order.inspectionStatus}</dd></div>
+                  <div><dt className="muted">Shipment</dt><dd style={{ margin: 0 }}>{order.shipmentStatus}</dd></div>
+                  {order.carrier ? <div><dt className="muted">Carrier</dt><dd style={{ margin: 0 }}>{order.carrier}</dd></div> : null}
+                  {order.trackingNumber ? <div><dt className="muted">Tracking</dt><dd className="num" style={{ margin: 0 }}>{order.trackingNumber}</dd></div> : null}
+                  {order.estimatedDelivery ? <div><dt className="muted">Est. delivery</dt><dd style={{ margin: 0 }}>{formatDate(order.estimatedDelivery)}</dd></div> : null}
+                </dl>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="invoices-heading" style={{ marginBottom: 20 }}>
+        <h2 id="invoices-heading" style={{ fontSize: "1.1rem" }}>Invoices</h2>
+        {invoices.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>No invoices have been issued.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Invoice</th><th>Order</th><th>Issued</th><th>Due</th><th>Amount</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {invoices.map((invoice) => (
+                  <tr key={invoice.id}>
+                    <td className="small num">{invoice.invoiceNumber}</td>
+                    <td className="small muted">{invoice.orderNumber ?? "—"}</td>
+                    <td className="small muted">{formatDate(invoice.issuedAt)}</td>
+                    <td className="small muted">{formatDate(invoice.dueDate)}</td>
+                    <td className="small num">{formatMoney(invoice.amount, invoice.currency)}</td>
+                    <td className="small">
+                      <Badge tone={invoice.status === "PAID" ? "ok" : invoice.status === "VOID" ? "neutral" : "warn"}>{invoice.status}</Badge>
+                      {invoice.payments.length > 0 ? (
+                        <div className="small muted" style={{ marginTop: 4 }}>
+                          {invoice.payments.map((payment, i) => (
+                            <div key={i}>{payment.method} · {payment.reference} · {formatMoney(payment.amount, payment.currency)}</div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="docs-heading">
+        <h2 id="docs-heading" style={{ fontSize: "1.1rem" }}>Shared documents</h2>
+        {documents.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>No documents have been shared yet.</p>
+        ) : (
+          <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "10px 0 0" }}>
+            {documents.map((document) => (
+              <li key={document.id} className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+                <div>
+                  <a href={`/api/documents/${document.id}/download`}>{document.title}</a>
+                  <div className="small muted">{document.filename} · {formatDate(document.createdAt)}</div>
+                </div>
+                <Link
+                  href={
+                    document.briefId
+                      ? `/customer/briefs/${document.briefId}`
+                      : document.orderId
+                        ? "/customer/orders"
+                        : "/customer/orders"
+                  }
+                  className="small muted"
+                >
+                  View record →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

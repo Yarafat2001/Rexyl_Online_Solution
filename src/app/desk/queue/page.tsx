@@ -4,8 +4,8 @@ import { requireStaff } from "@/lib/auth";
 import { getRepo } from "@/lib/repo-index";
 import { can } from "@/domain/permissions";
 import { STAGES, STAGE_LABELS } from "@/domain/stages";
-import { EmptyState, PriorityBadge, SlaBadge, StageBadge } from "@/components/ui";
-import { formatDateTime, relativeTime } from "@/lib/format";
+import { EmptyState } from "@/components/ui";
+import { QueueTable } from "@/components/queue-table";
 import { single } from "@/lib/notices";
 
 export const metadata: Metadata = { title: "Queue — Rexyl Desk", robots: { index: false } };
@@ -73,38 +73,21 @@ export default async function QueuePage({
       {filtered.length === 0 ? (
         <EmptyState title="No briefs match." body="Clear the filters or wait for the next submission." />
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Brief</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Response window</th>
-                <th scope="col">Owner</th>
-                <th scope="col">Priority</th>
-                <th scope="col">Last activity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((brief) => (
-                <tr key={brief.id}>
-                  <td>
-                    <Link href={`/desk/briefs/${brief.id}`} style={{ fontWeight: 600 }}>{brief.companyName ?? "Unknown company"}</Link>
-                    <div className="small muted">{brief.reference} · {brief.contactName ?? "No contact"}</div>
-                  </td>
-                  <td><StageBadge stage={brief.stage} /></td>
-                  <td>
-                    <SlaBadge state={brief.slaState} hours={brief.hoursRemaining} />
-                    {brief.slaDueAt ? <div className="small muted">{formatDateTime(brief.slaDueAt)}</div> : null}
-                  </td>
-                  <td className="small">{brief.ownerName ?? <span style={{ color: "var(--danger)" }}>Unassigned</span>}</td>
-                  <td><PriorityBadge priority={brief.priority} /></td>
-                  <td className="small muted">{relativeTime(brief.lastActivityAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <QueueTable
+          rows={filtered.map((brief) => ({
+            id: brief.id,
+            companyName: brief.companyName,
+            reference: brief.reference,
+            contactName: brief.contactName,
+            ownerName: brief.ownerName,
+            stage: brief.stage,
+            priority: brief.priority,
+            slaState: brief.slaState,
+            hoursRemaining: brief.hoursRemaining,
+            slaDueAt: brief.slaDueAt,
+            lastActivityAt: brief.lastActivityAt,
+          }))}
+        />
       )}
 
       {can(staff.role, "brief.assign") && queue.some((b) => !b.ownerId) ? (

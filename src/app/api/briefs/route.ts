@@ -1,6 +1,8 @@
 import { draftCreateSchema } from "@/domain/brief";
 import { getRepo } from "@/lib/repo-index";
 import { signBriefToken } from "@/lib/auth";
+import { buyerBriefPayload } from "@/lib/brief-access";
+import { enrollCustomerForBrief } from "@/lib/customer-enrollment";
 import { created, fail, fieldErrors, ipHash, ok, requestId } from "@/lib/http";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { sha256 } from "@/lib/crypto";
@@ -44,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       if (stored?.token && stored.briefId) {
         const brief = await repo.getBrief(stored.briefId);
         if (brief) {
-          return ok({ token: stored.token, brief }, { status: existing.responseStatus ?? 201, headers: rateLimitHeaders(limit) });
+          return ok({ token: stored.token, brief: buyerBriefPayload(brief) }, { status: existing.responseStatus ?? 201, headers: rateLimitHeaders(limit) });
         }
       }
     }
@@ -61,6 +63,7 @@ export async function POST(request: Request): Promise<Response> {
       userAgent: request.headers.get("user-agent") ?? undefined,
     });
     const token = await signBriefToken(brief.id);
+    await enrollCustomerForBrief(repo, brief, { ipHash: ip, source: parsed.data.source ?? "website" });
     await repo.audit({
       actorType: "buyer",
       action: "brief.created",
@@ -80,7 +83,7 @@ export async function POST(request: Request): Promise<Response> {
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       });
     }
-    return created({ token, brief }, `/status/${token}`);
+    return created({ token, brief: buyerBriefPayload(brief) }, `/status/${token}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : "The brief could not be created.";
     return fail(request, 500, "BRIEF_CREATE_FAILED", message);

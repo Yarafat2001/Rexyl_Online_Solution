@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, scryptSync } from "node:crypto";
 import type {
   Activity,
   AnalyticsSummary,
   AuditLogEntry,
+  BootstrapState,
   Brief,
   BriefEvent,
   BriefFilter,
@@ -11,28 +12,71 @@ import type {
   Company,
   CompanySummary,
   Contact,
+  CustomerMembership,
+  CustomerRole,
+  CustomerUser,
   DashboardStats,
   DeskQueueRow,
+  DppCertificate,
+  DppFacility,
+  DppLifecycleEvent,
+  DppMaterial,
+  DppParty,
+  DppPassport,
+  DppPassportDetail,
+  DppPassportSection,
+  DppPassportSummary,
+  DppProduct,
+  DppTraceability,
+  DppUseGuidance,
+  DppVerificationStatus,
+  DocumentRecord,
+  Invoice,
   KbSource,
   Notification,
+  OrderRecord,
+  OrderStatus,
   Paginated,
+  Payment,
   PipelineRow,
   Priority,
+  Quotation,
+  QuotationContent,
+  QuotationRevision,
+  QuotationStatus,
+  StaffInvitation,
   StaffUser,
   Task,
   TaskStatus,
 } from "@/lib/types";
 import type {
+  CustomerSessionAuth,
+  CustomerSessionRecord,
   IdempotencyRecord,
   KbMatch,
   NewActivity,
   NewBriefInput,
+  NewDppCertificateInput,
+  NewDppFacilityInput,
+  NewDppLifecycleEventInput,
+  NewDppMaterialInput,
+  NewDppPartyInput,
+  NewDppPassportInput,
+  NewDppProductInput,
+  NewDppTraceabilityInput,
+  NewDocumentInput,
+  NewInvoiceInput,
+  NewOrderInput,
+  NewQuotationInput,
   NewTask,
   OutboxEvent,
   Repository,
   SessionRecord,
   TransitionExtras,
+  UpdateDppPassportDraftInput,
+  UpsertDppUseGuidanceInput,
 } from "@/lib/repo";
+import { DppError, gtin14Schema } from "@/domain/dpp";
 import { scoreBrief, type Requirements } from "@/domain/brief";
 import {
   canTransition,
@@ -50,10 +94,33 @@ import { seedMemory } from "@/lib/seed-memory";
 
 type StoredStaff = StaffUser & { passwordHash: string; lastLoginAt: string | null };
 type StoredBrief = Brief & { deletedAt: string | null };
+type StoredCustomerUser = CustomerUser & { passwordHash: string | null };
+type StoredCustomerSession = CustomerSessionRecord & { ipHash?: string; userAgent?: string };
 
 type MemoryState = {
   staff: StoredStaff[];
   sessions: SessionRecord[];
+  invitations: Array<StaffInvitation & { tokenHash: string }>;
+  bootstrap: BootstrapState;
+  customers: StoredCustomerUser[];
+  customerMemberships: CustomerMembership[];
+  customerLoginTokens: Array<{ id: string; customerUserId: string; tokenHash: string; purpose: "LOGIN" | "VERIFY_EMAIL"; expiresAt: string; usedAt: string | null; ipHash?: string; createdAt: string }>;
+  customerSessions: StoredCustomerSession[];
+  quotations: Quotation[];
+  quotationRevisions: QuotationRevision[];
+  dppParties: DppParty[];
+  dppFacilities: DppFacility[];
+  dppProducts: DppProduct[];
+  dppPassports: DppPassport[];
+  dppMaterials: DppMaterial[];
+  dppTraceability: DppTraceability[];
+  dppUseGuidance: DppUseGuidance[];
+  dppCertificates: DppCertificate[];
+  dppLifecycleEvents: DppLifecycleEvent[];
+  orders: OrderRecord[];
+  invoices: Invoice[];
+  payments: Payment[];
+  documents: DocumentRecord[];
   companies: Company[];
   contacts: Contact[];
   briefs: StoredBrief[];
@@ -72,6 +139,9 @@ type MemoryState = {
   idempotency: Map<string, IdempotencyRecord>;
   audit: Array<Record<string, unknown>>;
   referenceSeq: number;
+  orderSeq: number;
+  invoiceSeq: number;
+  quotationSeq: number;
 };
 
 const now = () => new Date().toISOString();
@@ -122,33 +192,63 @@ export class MemoryRepository implements Repository {
   readonly kind = "memory" as const;
   private state: MemoryState;
 
-  constructor() {
-    this.state = this.buildSeed();
+  constructor(options: { seed?: boolean } = {}) {
+    this.state = this.buildSeed(options.seed !== false);
   }
 
-  private buildSeed(): MemoryState {
-    const seed = seedMemory();
+  private buildSeed(seedData = true): MemoryState {
+    const seed = seedData ? seedMemory() : null;
     return {
-      staff: seed.staff.map((s) => ({ ...s, lastLoginAt: null })),
+      staff: seed ? seed.staff.map((s) => ({ ...s, lastLoginAt: null })) : [],
       sessions: [],
-      companies: seed.companies,
-      contacts: seed.contacts,
-      briefs: seed.briefs.map((b) => ({ ...b, deletedAt: null })),
-      stageEvents: seed.stageEvents,
-      messages: seed.messages,
-      activities: seed.activities,
-      tasks: seed.tasks,
+      invitations: [],
+      bootstrap: {
+        completedAt: null,
+        completedByEmail: null,
+        superAdminId: null,
+        hasActiveSuperAdmin: false,
+        enabled: true,
+      },
+      customers: [],
+      customerMemberships: [],
+      customerLoginTokens: [],
+      customerSessions: [],
+      quotations: [],
+      quotationRevisions: [],
+      dppParties: [],
+      dppFacilities: [],
+      dppProducts: [],
+      dppPassports: [],
+      dppMaterials: [],
+      dppTraceability: [],
+      dppUseGuidance: [],
+      dppCertificates: [],
+      dppLifecycleEvents: [],
+      orders: [],
+      invoices: [],
+      payments: [],
+      documents: [],
+      companies: seed ? seed.companies : [],
+      contacts: seed ? seed.contacts : [],
+      briefs: seed ? seed.briefs.map((b) => ({ ...b, deletedAt: null })) : [],
+      stageEvents: seed ? seed.stageEvents : [],
+      messages: seed ? seed.messages : [],
+      activities: seed ? seed.activities : [],
+      tasks: seed ? seed.tasks : [],
       ownership: [],
-      consents: seed.consents,
-      briefVersions: seed.briefVersions,
-      kbSources: seed.kbSources,
+      consents: seed ? seed.consents : [],
+      briefVersions: seed ? seed.briefVersions : [],
+      kbSources: seed ? seed.kbSources : [],
       assistantSessions: [],
       assistantMessages: [],
       notifications: [],
       outbox: [],
       idempotency: new Map(),
       audit: [],
-      referenceSeq: seed.referenceSeq,
+      referenceSeq: seed ? seed.referenceSeq : 1000,
+      orderSeq: 1000,
+      invoiceSeq: 1000,
+      quotationSeq: 1000,
     };
   }
 
@@ -213,19 +313,39 @@ export class MemoryRepository implements Repository {
   async updateStaffUser(input: { id: string; actorId: string; role?: StaffRole; isActive?: boolean }): Promise<StaffUser> {
     const staff = this.state.staff.find((s) => s.id === input.id);
     if (!staff) throw new Error("Staff user not found.");
-    if (staff.id === input.actorId && input.isActive === false) {
-      throw new Error("You cannot deactivate your own active session.");
+    if (staff.id === input.actorId) {
+      if (input.isActive === false) throw new Error("You cannot deactivate your own active session.");
+      if (input.role !== undefined && input.role !== staff.role) throw new Error("You cannot change your own role.");
     }
     const before = { role: staff.role, isActive: staff.isActive };
+    const nextRole = input.role ?? staff.role;
+    const nextActive = input.isActive ?? staff.isActive;
+    const wasActiveSuperAdmin = staff.isActive && staff.role === "MD";
+    const remainsActiveSuperAdmin = nextActive && nextRole === "MD";
+    if (wasActiveSuperAdmin && !remainsActiveSuperAdmin) {
+      const activeSuperAdmins = this.state.staff.filter((s) => s.isActive && s.role === "MD").length;
+      if (activeSuperAdmins <= 1) {
+        throw new Error("The last active Super Admin (MD) cannot be disabled or demoted.");
+      }
+    }
     if (input.role !== undefined) staff.role = input.role;
     if (input.isActive !== undefined) {
       staff.isActive = input.isActive;
       if (!input.isActive) await this.revokeAllSessions(staff.id);
     }
+    const roleChanged = before.role !== staff.role;
+    const activeChanged = before.isActive !== staff.isActive;
+    const action = roleChanged
+      ? "staff.role_changed"
+      : activeChanged
+        ? staff.isActive
+          ? "staff.reactivated"
+          : "staff.deactivated"
+        : "staff.updated";
     await this.audit({
       actorType: "staff",
       actorId: input.actorId,
-      action: "staff.updated",
+      action,
       entityType: "STAFF",
       entityId: staff.id,
       before,
@@ -277,6 +397,344 @@ export class MemoryRepository implements Repository {
     }
   }
 
+  /* -------------------------------------------- invitations and bootstrap */
+
+  private sanitizeInvitation(invitation: StaffInvitation & { tokenHash?: string }): StaffInvitation {
+    const { tokenHash: _tokenHash, ...rest } = invitation;
+    return clone({
+      ...rest,
+      invitedByName: this.state.staff.find((s) => s.id === rest.invitedBy)?.fullName ?? null,
+    });
+  }
+
+  async createStaffInvitation(input: { email: string; fullName: string; role: StaffRole; invitedBy: string; tokenHash: string; expiresAt: string }): Promise<StaffInvitation> {
+    const email = input.email.trim().toLowerCase();
+    if (this.state.staff.some((s) => s.email.toLowerCase() === email)) {
+      throw new Error("A staff account with that email already exists.");
+    }
+    const invitation: StaffInvitation & { tokenHash: string } = {
+      id: randomUUID(),
+      email,
+      fullName: input.fullName.trim(),
+      role: input.role,
+      invitedBy: input.invitedBy,
+      expiresAt: input.expiresAt,
+      acceptedAt: null,
+      acceptedBy: null,
+      revokedAt: null,
+      createdAt: now(),
+      tokenHash: input.tokenHash,
+    };
+    this.state.invitations.push(invitation);
+    await this.audit({
+      actorType: "staff",
+      actorId: input.invitedBy,
+      action: "staff.invited",
+      entityType: "INVITATION",
+      entityId: invitation.id,
+      after: { email: invitation.email, role: invitation.role, invitedBy: input.invitedBy, expiresAt: invitation.expiresAt },
+    });
+    return this.sanitizeInvitation(invitation);
+  }
+
+  async listStaffInvitations(): Promise<StaffInvitation[]> {
+    return [...this.state.invitations]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((invitation) => this.sanitizeInvitation(invitation));
+  }
+
+  async getInvitationByTokenHash(tokenHash: string): Promise<StaffInvitation | null> {
+    const found = this.state.invitations.find((invitation) => invitation.tokenHash === tokenHash);
+    return found ? this.sanitizeInvitation(found) : null;
+  }
+
+  async revokeStaffInvitation(input: { id: string; actorId: string }): Promise<StaffInvitation> {
+    const invitation = this.state.invitations.find((item) => item.id === input.id);
+    if (!invitation) throw new Error("Invitation not found.");
+    if (invitation.acceptedAt) throw new Error("An accepted invitation cannot be revoked.");
+    if (!invitation.revokedAt) invitation.revokedAt = now();
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "staff.invitation_revoked",
+      entityType: "INVITATION",
+      entityId: invitation.id,
+      after: { email: invitation.email, role: invitation.role },
+    });
+    return this.sanitizeInvitation(invitation);
+  }
+
+  async acceptStaffInvitation(input: { tokenHash: string; passwordHash: string }): Promise<{ staff: StaffUser; invitation: StaffInvitation }> {
+    const invitation = this.state.invitations.find((item) => item.tokenHash === input.tokenHash);
+    if (!invitation) throw new Error("This invitation link is invalid.");
+    if (invitation.revokedAt) throw new Error("This invitation has been revoked.");
+    if (invitation.acceptedAt) throw new Error("This invitation has already been accepted.");
+    if (new Date(invitation.expiresAt).getTime() <= Date.now()) throw new Error("This invitation has expired.");
+    if (this.state.staff.some((s) => s.email.toLowerCase() === invitation.email.toLowerCase())) {
+      throw new Error("A staff account with that email already exists.");
+    }
+    const staff: StoredStaff = {
+      id: randomUUID(),
+      email: invitation.email.toLowerCase(),
+      fullName: invitation.fullName,
+      role: invitation.role,
+      isActive: true,
+      mfaEnabled: false,
+      passwordHash: input.passwordHash,
+      lastLoginAt: null,
+    };
+    this.state.staff.push(staff);
+    invitation.acceptedAt = now();
+    invitation.acceptedBy = staff.id;
+    await this.audit({
+      actorType: "staff",
+      actorId: staff.id,
+      action: "staff.invitation_accepted",
+      entityType: "STAFF",
+      entityId: staff.id,
+      after: { email: staff.email, role: staff.role, invitationId: invitation.id },
+    });
+    return { staff: this.publicStaff(staff), invitation: this.sanitizeInvitation(invitation) };
+  }
+
+  async getBootstrapState(): Promise<BootstrapState> {
+    const hasActiveSuperAdmin = this.state.staff.some((s) => s.isActive && s.role === "MD");
+    return {
+      ...this.state.bootstrap,
+      hasActiveSuperAdmin,
+      enabled: !this.state.bootstrap.completedAt && !hasActiveSuperAdmin,
+    };
+  }
+
+  async completeBootstrap(input: { email: string; fullName: string; passwordHash: string; actorLabel?: string }): Promise<{ staff: StaffUser; state: BootstrapState }> {
+    if (this.state.bootstrap.completedAt) throw new Error("Bootstrap has already been completed.");
+    if (this.state.staff.some((s) => s.isActive && s.role === "MD")) {
+      throw new Error("An active Super Admin already exists; bootstrap is disabled.");
+    }
+    const email = input.email.trim().toLowerCase();
+    if (this.state.staff.some((s) => s.email.toLowerCase() === email)) {
+      throw new Error("A staff account with that email already exists.");
+    }
+    const staff: StoredStaff = {
+      id: randomUUID(),
+      email,
+      fullName: input.fullName.trim(),
+      role: "MD",
+      isActive: true,
+      mfaEnabled: false,
+      passwordHash: input.passwordHash,
+      lastLoginAt: null,
+    };
+    this.state.staff.push(staff);
+    this.state.bootstrap = {
+      completedAt: now(),
+      completedByEmail: email,
+      superAdminId: staff.id,
+      hasActiveSuperAdmin: true,
+      enabled: false,
+    };
+    await this.audit({
+      actorType: "system",
+      action: "super_admin.bootstrapped",
+      entityType: "BOOTSTRAP",
+      entityId: staff.id,
+      after: { email, role: "MD", actor: input.actorLabel ?? "bootstrap-cli" },
+    });
+    const state = await this.getBootstrapState();
+    return { staff: this.publicStaff(staff), state };
+  }
+
+  /* ------------------------------------------------------ customer identity */
+
+  private publicCustomer(customer: StoredCustomerUser): CustomerUser {
+    const { passwordHash: _passwordHash, ...rest } = customer;
+    return clone(rest);
+  }
+
+  async ensureCustomerForInquiry(input: { email: string; fullName: string; phone?: string; roleTitle?: string; companyId: string; status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" }): Promise<{ customer: CustomerUser; membership: CustomerMembership; created: boolean }> {
+    const email = input.email.trim().toLowerCase();
+    let customer = this.state.customers.find((item) => item.email.toLowerCase() === email);
+    let created = false;
+    if (!customer) {
+      customer = {
+        id: randomUUID(),
+        email,
+        fullName: input.fullName.trim(),
+        phone: input.phone?.trim() || null,
+        status: input.status ?? "APPROVED",
+        passwordHash: null,
+        isActive: true,
+        emailVerifiedAt: null,
+        createdAt: now(),
+      };
+      this.state.customers.push(customer);
+      created = true;
+    } else {
+      if (!customer.fullName && input.fullName.trim()) customer.fullName = input.fullName.trim();
+      if (!customer.phone && input.phone?.trim()) customer.phone = input.phone.trim();
+    }
+    let membership = this.state.customerMemberships.find(
+      (item) => item.customerUserId === customer.id && item.companyId === input.companyId,
+    );
+    if (!membership) {
+      const companyHasAdmin = this.state.customerMemberships.some(
+        (item) => item.companyId === input.companyId && item.isActive && item.role === "COMPANY_ADMIN",
+      );
+      membership = {
+        id: randomUUID(),
+        customerUserId: customer.id,
+        companyId: input.companyId,
+        companyName: this.state.companies.find((c) => c.id === input.companyId)?.name ?? null,
+        role: companyHasAdmin ? "MEMBER" : "COMPANY_ADMIN",
+        isActive: true,
+        createdAt: now(),
+      };
+      this.state.customerMemberships.push(membership);
+    }
+    return {
+      customer: this.publicCustomer(customer),
+      membership: { ...membership, companyName: this.state.companies.find((c) => c.id === membership!.companyId)?.name ?? membership.companyName ?? null },
+      created,
+    };
+  }
+
+  async getCustomerUser(id: string): Promise<CustomerUser | null> {
+    const found = this.state.customers.find((customer) => customer.id === id);
+    return found ? this.publicCustomer(found) : null;
+  }
+
+  async getCustomerByEmail(email: string): Promise<CustomerUser | null> {
+    const found = this.state.customers.find((customer) => customer.email.toLowerCase() === email.trim().toLowerCase());
+    return found ? this.publicCustomer(found) : null;
+  }
+
+  async setCustomerStatus(input: { customerUserId: string; status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED"; approvedByStaffId?: string }): Promise<CustomerUser> {
+    const customer = this.state.customers.find((item) => item.id === input.customerUserId);
+    if (!customer) throw new Error("Customer user not found.");
+    customer.status = input.status;
+    if (input.status !== "APPROVED") customer.isActive = true;
+    return this.publicCustomer(customer);
+  }
+
+  async updateCustomerProfile(input: { customerUserId: string; fullName: string; phone: string | null }): Promise<CustomerUser> {
+    const customer = this.state.customers.find((item) => item.id === input.customerUserId);
+    if (!customer) throw new Error("Customer user not found.");
+    customer.fullName = input.fullName.trim();
+    customer.phone = input.phone?.trim() || null;
+    return this.publicCustomer(customer);
+  }
+
+  async listCustomerMemberships(customerUserId: string): Promise<CustomerMembership[]> {
+    return this.state.customerMemberships
+      .filter((membership) => membership.customerUserId === customerUserId && membership.isActive)
+      .map((membership) => ({
+        ...clone(membership),
+        companyName: this.state.companies.find((company) => company.id === membership.companyId)?.name ?? membership.companyName ?? null,
+      }));
+  }
+
+  async listCompanyCustomerUsers(companyId: string): Promise<CustomerUser[]> {
+    const ids = new Set(
+      this.state.customerMemberships
+        .filter((membership) => membership.companyId === companyId && membership.isActive)
+        .map((membership) => membership.customerUserId),
+    );
+    return this.state.customers
+      .filter((customer) => ids.has(customer.id) && customer.isActive)
+      .map((customer) => this.publicCustomer(customer));
+  }
+
+  async addCustomerMembership(input: { customerUserId: string; companyId: string; role?: CustomerRole }): Promise<CustomerMembership> {
+    const customer = this.state.customers.find((item) => item.id === input.customerUserId);
+    if (!customer) throw new Error("Customer user not found.");
+    const company = this.state.companies.find((item) => item.id === input.companyId);
+    if (!company) throw new Error("Company not found.");
+    const existing = this.state.customerMemberships.find(
+      (item) => item.customerUserId === input.customerUserId && item.companyId === input.companyId,
+    );
+    if (existing) {
+      if (!existing.isActive) {
+        existing.isActive = true;
+        existing.role = input.role ?? existing.role;
+      }
+      return { ...clone(existing), companyName: company.name };
+    }
+    const membership: CustomerMembership = {
+      id: randomUUID(),
+      customerUserId: input.customerUserId,
+      companyId: input.companyId,
+      companyName: company.name,
+      role: input.role ?? "MEMBER",
+      isActive: true,
+      createdAt: now(),
+    };
+    this.state.customerMemberships.push(membership);
+    return clone(membership);
+  }
+
+  async createCustomerLoginToken(input: { customerUserId: string; tokenHash: string; purpose: "LOGIN" | "VERIFY_EMAIL"; expiresAt: string; ipHash?: string }): Promise<void> {
+    const createdAt = now();
+    for (const token of this.state.customerLoginTokens) {
+      if (token.customerUserId === input.customerUserId && token.purpose === input.purpose && !token.usedAt) {
+        token.usedAt = createdAt;
+      }
+    }
+    this.state.customerLoginTokens.push({
+      id: randomUUID(),
+      customerUserId: input.customerUserId,
+      tokenHash: input.tokenHash,
+      purpose: input.purpose,
+      expiresAt: input.expiresAt,
+      usedAt: null,
+      ipHash: input.ipHash,
+      createdAt,
+    });
+  }
+
+  async consumeCustomerLoginToken(input: { tokenHash: string; purpose: "LOGIN" | "VERIFY_EMAIL" }): Promise<CustomerUser | null> {
+    const token = this.state.customerLoginTokens.find(
+      (item) => item.tokenHash === input.tokenHash && item.purpose === input.purpose && !item.usedAt,
+    );
+    if (!token || new Date(token.expiresAt).getTime() <= Date.now()) return null;
+    const customer = this.state.customers.find((item) => item.id === token.customerUserId && item.isActive);
+    if (!customer) return null;
+    token.usedAt = now();
+    if (!customer.emailVerifiedAt) customer.emailVerifiedAt = token.usedAt;
+    return this.publicCustomer(customer);
+  }
+
+  async createCustomerSession(input: { tokenHash: string; customerUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
+    this.state.customerSessions.push({
+      tokenHash: input.tokenHash,
+      customerUserId: input.customerUserId,
+      expiresAt: input.expiresAt,
+      revokedAt: null,
+      ipHash: input.ipHash,
+      userAgent: input.userAgent,
+    });
+  }
+
+  async getCustomerSession(tokenHash: string): Promise<CustomerSessionAuth | null> {
+    const session = this.state.customerSessions.find((entry) => entry.tokenHash === tokenHash && !entry.revokedAt);
+    if (!session || new Date(session.expiresAt).getTime() <= Date.now()) return null;
+    const customer = this.state.customers.find((entry) => entry.id === session.customerUserId && entry.isActive);
+    if (!customer) return null;
+    const memberships = await this.listCustomerMemberships(customer.id);
+    if (memberships.length === 0) return null;
+    return { customer: this.publicCustomer(customer), memberships };
+  }
+
+  async revokeCustomerSession(tokenHash: string): Promise<void> {
+    const session = this.state.customerSessions.find((entry) => entry.tokenHash === tokenHash);
+    if (session) session.revokedAt = now();
+  }
+
+  async revokeAllCustomerSessions(customerUserId: string): Promise<void> {
+    for (const session of this.state.customerSessions) {
+      if (session.customerUserId === customerUserId) session.revokedAt = now();
+    }
+  }
+
   private publicStaff(staff: StoredStaff): StaffUser {
     const { passwordHash: _passwordHash, lastLoginAt: _lastLoginAt, ...rest } = staff;
     return rest;
@@ -302,6 +760,8 @@ export class MemoryRepository implements Repository {
       companyName: company.name,
       contactName: contact.fullName,
       contactEmail: contact.email,
+      contactPhone: contact.phone,
+      contactRole: contact.roleTitle,
       countryCode: company.countryCode,
       ownerName: null,
       completenessScore: score,
@@ -401,6 +861,8 @@ export class MemoryRepository implements Repository {
       companyName: company?.name ?? null,
       contactName: contact?.fullName ?? null,
       contactEmail: contact?.email ?? null,
+      contactPhone: contact?.phone ?? null,
+      contactRole: contact?.roleTitle ?? null,
       countryCode: company?.countryCode ?? null,
       ownerName: owner?.fullName ?? null,
     };
@@ -508,7 +970,7 @@ export class MemoryRepository implements Repository {
     });
   }
 
-  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string }): Promise<Brief> {
+  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean }): Promise<Brief> {
     const brief = this.requireBrief(id);
     if (brief.stage !== "DRAFT") throw new Error("This brief has already been submitted.");
     const consent = this.state.consents.find((c) => c.briefId === id && c.type === "PRIVACY" && c.granted);
@@ -553,13 +1015,6 @@ export class MemoryRepository implements Repository {
         dedupeKey: `brief-new:${brief.id}`,
       });
       await this.enqueue({
-        eventType: "email.brief_acknowledgment",
-        aggregateType: "BRIEF",
-        aggregateId: brief.id,
-        payload: { briefId: brief.id, to: brief.contactEmail, reference: brief.reference, token: ctx.token },
-        dedupeKey: `ack:${brief.id}`,
-      });
-      await this.enqueue({
         eventType: "notification.staff_new_brief",
         aggregateType: "BRIEF",
         aggregateId: brief.id,
@@ -567,6 +1022,20 @@ export class MemoryRepository implements Repository {
         dedupeKey: `notify-new:${brief.id}`,
       });
     }
+    await this.enqueue({
+      eventType: "email.brief_acknowledgment",
+      aggregateType: "BRIEF",
+      aggregateId: brief.id,
+      payload: {
+        briefId: brief.id,
+        to: brief.contactEmail,
+        reference: brief.reference,
+        token: ctx.token,
+        portalUrl: ctx.portalUrl,
+        portalPending: ctx.portalPending === true,
+      },
+      dedupeKey: `ack:${brief.id}`,
+    });
     await this.audit({ actorType: "buyer", action: "brief.submitted", entityType: "BRIEF", entityId: brief.id, after: { stage: "SUBMITTED" }, ipHash: ctx.ipHash });
     return clone(this.toBrief(brief));
   }
@@ -576,6 +1045,7 @@ export class MemoryRepository implements Repository {
     if (filter.stage) rows = rows.filter((b) => b.stage === filter.stage);
     if (filter.commercialStage) rows = rows.filter((b) => b.commercialStage === filter.commercialStage);
     if (filter.ownerId) rows = rows.filter((b) => b.ownerId === filter.ownerId);
+    if (filter.companyId) rows = rows.filter((b) => b.companyId === filter.companyId);
     if (filter.unassigned) rows = rows.filter((b) => !b.ownerId);
     if (filter.search) {
       const q = filter.search.toLowerCase();
@@ -1223,6 +1693,880 @@ export class MemoryRepository implements Repository {
     void error;
   }
 
+  /* ----------------------------------------------- quotations and revisions */
+
+  private quotationRevisionView(revision: QuotationRevision): QuotationRevision {
+    return clone(revision);
+  }
+
+  async listQuotations(filter: { briefId?: string; companyId?: string }): Promise<Quotation[]> {
+    return this.state.quotations
+      .filter((quotation) => (!filter.briefId || quotation.briefId === filter.briefId) && (!filter.companyId || quotation.companyId === filter.companyId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((quotation) => clone(quotation));
+  }
+
+  async getQuotation(id: string): Promise<Quotation | null> {
+    const found = this.state.quotations.find((quotation) => quotation.id === id);
+    return found ? clone(found) : null;
+  }
+
+  async createQuotation(input: NewQuotationInput): Promise<{ quotation: Quotation; revision: QuotationRevision }> {
+    if (this.state.quotations.some((quotation) => quotation.quotationNumber.toLowerCase() === input.quotationNumber.toLowerCase())) {
+      throw new Error("A quotation with that number already exists.");
+    }
+    const at = now();
+    const status: QuotationStatus = input.status === "DRAFT" ? "DRAFT" : "ISSUED";
+    const quotation: Quotation = {
+      id: randomUUID(),
+      quotationNumber: input.quotationNumber.trim(),
+      briefId: input.briefId,
+      companyId: input.companyId,
+      currency: input.currency.toUpperCase(),
+      currentRevision: 1,
+      status,
+      createdBy: input.createdBy,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const revision: QuotationRevision = {
+      id: randomUUID(),
+      quotationId: quotation.id,
+      revision: 1,
+      status,
+      currency: quotation.currency,
+      content: clone(input.content),
+      createdBy: input.createdBy,
+      createdAt: at,
+      approvedByCustomerUserId: null,
+      approvedAt: null,
+      approvalTermsRef: null,
+      rejectionReason: null,
+    };
+    this.state.quotations.push(quotation);
+    this.state.quotationRevisions.push(revision);
+    await this.audit({
+      actorType: "staff",
+      actorId: input.createdBy,
+      action: "quotation.created",
+      entityType: "QUOTATION",
+      entityId: quotation.id,
+      after: { quotationNumber: quotation.quotationNumber, revision: 1, status },
+    });
+    return { quotation: clone(quotation), revision: this.quotationRevisionView(revision) };
+  }
+
+  async reviseQuotation(input: { quotationId: string; actorId: string; content: QuotationContent }): Promise<{ quotation: Quotation; revision: QuotationRevision }> {
+    const quotation = this.state.quotations.find((item) => item.id === input.quotationId);
+    if (!quotation) throw new Error("Quotation not found.");
+    const priorRevisions = this.state.quotationRevisions.filter((item) => item.quotationId === quotation.id);
+    const nextRevision = Math.max(0, ...priorRevisions.map((item) => item.revision)) + 1;
+    const at = now();
+    for (const prior of priorRevisions) {
+      if (prior.status === "ISSUED") prior.status = "SUPERSEDED";
+    }
+    const revision: QuotationRevision = {
+      id: randomUUID(),
+      quotationId: quotation.id,
+      revision: nextRevision,
+      status: "ISSUED",
+      currency: quotation.currency,
+      content: clone(input.content),
+      createdBy: input.actorId,
+      createdAt: at,
+      approvedByCustomerUserId: null,
+      approvedAt: null,
+      approvalTermsRef: null,
+      rejectionReason: null,
+    };
+    this.state.quotationRevisions.push(revision);
+    quotation.currentRevision = nextRevision;
+    quotation.status = "ISSUED";
+    quotation.updatedAt = at;
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "quotation.revised",
+      entityType: "QUOTATION",
+      entityId: quotation.id,
+      before: { currentRevision: nextRevision - 1 },
+      after: { revision: nextRevision, status: "ISSUED" },
+    });
+    return { quotation: clone(quotation), revision: this.quotationRevisionView(revision) };
+  }
+
+  async listQuotationRevisions(quotationId: string): Promise<QuotationRevision[]> {
+    return this.state.quotationRevisions
+      .filter((revision) => revision.quotationId === quotationId)
+      .sort((a, b) => b.revision - a.revision)
+      .map((revision) => this.quotationRevisionView(revision));
+  }
+
+  async getQuotationRevision(quotationId: string, revision: number): Promise<QuotationRevision | null> {
+    const found = this.state.quotationRevisions.find((item) => item.quotationId === quotationId && item.revision === revision);
+    return found ? this.quotationRevisionView(found) : null;
+  }
+
+  async approveQuotation(input: { quotationId: string; revision: number; customerUserId: string; termsRef: string }): Promise<QuotationRevision> {
+    const quotation = this.state.quotations.find((item) => item.id === input.quotationId);
+    if (!quotation) throw new Error("Quotation not found.");
+    const revision = this.state.quotationRevisions.find((item) => item.quotationId === input.quotationId && item.revision === input.revision);
+    if (!revision) throw new Error("Quotation revision not found.");
+    if (revision.status === "APPROVED") throw new Error("This quotation revision is already approved and immutable.");
+    if (revision.status !== "ISSUED") throw new Error("Only an issued quotation revision can be approved.");
+    if (quotation.currentRevision !== revision.revision) throw new Error("A newer quotation revision has been issued.");
+    const at = now();
+    const before = { status: revision.status };
+    revision.status = "APPROVED";
+    revision.approvedByCustomerUserId = input.customerUserId;
+    revision.approvedAt = at;
+    revision.approvalTermsRef = input.termsRef;
+    quotation.status = "APPROVED";
+    quotation.updatedAt = at;
+    await this.audit({
+      actorType: "buyer",
+      actorId: input.customerUserId,
+      action: "quotation.approved",
+      entityType: "QUOTATION",
+      entityId: quotation.id,
+      before,
+      after: { revision: revision.revision, status: "APPROVED", approvedAt: at, termsRef: input.termsRef },
+    });
+    return this.quotationRevisionView(revision);
+  }
+
+  async rejectQuotation(input: { quotationId: string; revision: number; customerUserId: string; reason: string }): Promise<QuotationRevision> {
+    const quotation = this.state.quotations.find((item) => item.id === input.quotationId);
+    if (!quotation) throw new Error("Quotation not found.");
+    const revision = this.state.quotationRevisions.find((item) => item.quotationId === input.quotationId && item.revision === input.revision);
+    if (!revision) throw new Error("Quotation revision not found.");
+    if (revision.status === "APPROVED") throw new Error("An approved quotation revision is immutable.");
+    if (revision.status !== "ISSUED") throw new Error("Only an issued quotation revision can be rejected.");
+    if (quotation.currentRevision !== revision.revision) throw new Error("A newer quotation revision has been issued.");
+    const at = now();
+    revision.status = "REJECTED";
+    revision.rejectionReason = input.reason;
+    quotation.status = "REJECTED";
+    quotation.updatedAt = at;
+    await this.audit({
+      actorType: "buyer",
+      actorId: input.customerUserId,
+      action: "quotation.rejected",
+      entityType: "QUOTATION",
+      entityId: quotation.id,
+      after: { revision: revision.revision, status: "REJECTED", reason: input.reason },
+    });
+    return this.quotationRevisionView(revision);
+  }
+
+  /* ------------------------------------------------------ orders & invoices */
+
+  async listOrders(filter: { companyId?: string; briefId?: string }): Promise<OrderRecord[]> {
+    return this.state.orders
+      .filter((order) => (!filter.companyId || order.companyId === filter.companyId) && (!filter.briefId || order.briefId === filter.briefId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((order) => clone(order));
+  }
+
+  async getOrder(id: string): Promise<OrderRecord | null> {
+    const found = this.state.orders.find((order) => order.id === id);
+    return found ? clone(found) : null;
+  }
+
+  async createOrder(input: NewOrderInput): Promise<OrderRecord> {
+    if (this.state.orders.some((order) => order.orderNumber.toLowerCase() === input.orderNumber.toLowerCase())) {
+      throw new Error("An order with that number already exists.");
+    }
+    const at = now();
+    const order: OrderRecord = {
+      id: randomUUID(),
+      orderNumber: input.orderNumber.trim(),
+      companyId: input.companyId,
+      briefId: input.briefId ?? null,
+      quotationId: input.quotationId ?? null,
+      quotationRevisionId: input.quotationRevisionId ?? null,
+      status: input.status ?? "CONFIRMED",
+      productionStage: input.productionStage ?? "Not started",
+      sampleStatus: input.sampleStatus ?? "Pending",
+      inspectionStatus: input.inspectionStatus ?? "Not scheduled",
+      shipmentStatus: input.shipmentStatus ?? "Not shipped",
+      carrier: input.carrier ?? null,
+      trackingNumber: input.trackingNumber ?? null,
+      estimatedDelivery: input.estimatedDelivery ?? null,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.orders.push(order);
+    return clone(order);
+  }
+
+  async updateOrderMilestones(input: { id: string; actorId: string; status?: OrderStatus; productionStage?: string; sampleStatus?: string; inspectionStatus?: string; shipmentStatus?: string; carrier?: string; trackingNumber?: string; estimatedDelivery?: string }): Promise<OrderRecord> {
+    const order = this.state.orders.find((item) => item.id === input.id);
+    if (!order) throw new Error("Order not found.");
+    const before = {
+      status: order.status,
+      productionStage: order.productionStage,
+      sampleStatus: order.sampleStatus,
+      inspectionStatus: order.inspectionStatus,
+      shipmentStatus: order.shipmentStatus,
+      carrier: order.carrier,
+      trackingNumber: order.trackingNumber,
+      estimatedDelivery: order.estimatedDelivery,
+    };
+    if (input.status !== undefined) order.status = input.status;
+    if (input.productionStage !== undefined) order.productionStage = input.productionStage;
+    if (input.sampleStatus !== undefined) order.sampleStatus = input.sampleStatus;
+    if (input.inspectionStatus !== undefined) order.inspectionStatus = input.inspectionStatus;
+    if (input.shipmentStatus !== undefined) order.shipmentStatus = input.shipmentStatus;
+    if (input.carrier !== undefined) order.carrier = input.carrier;
+    if (input.trackingNumber !== undefined) order.trackingNumber = input.trackingNumber;
+    if (input.estimatedDelivery !== undefined) order.estimatedDelivery = input.estimatedDelivery;
+    order.updatedAt = now();
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "order.milestones_updated",
+      entityType: "ORDER",
+      entityId: order.id,
+      before,
+      after: {
+        status: order.status,
+        productionStage: order.productionStage,
+        sampleStatus: order.sampleStatus,
+        inspectionStatus: order.inspectionStatus,
+        shipmentStatus: order.shipmentStatus,
+      },
+    });
+    return clone(order);
+  }
+
+  async listInvoices(filter: { companyId?: string; briefId?: string; orderId?: string }): Promise<Invoice[]> {
+    return this.state.invoices
+      .filter((invoice) => (!filter.companyId || invoice.companyId === filter.companyId) && (!filter.briefId || invoice.briefId === filter.briefId) && (!filter.orderId || invoice.orderId === filter.orderId))
+      .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+      .map((invoice) => clone(invoice));
+  }
+
+  async getInvoice(id: string): Promise<Invoice | null> {
+    const found = this.state.invoices.find((invoice) => invoice.id === id);
+    return found ? clone(found) : null;
+  }
+
+  async createInvoice(input: NewInvoiceInput): Promise<Invoice> {
+    if (this.state.invoices.some((invoice) => invoice.invoiceNumber.toLowerCase() === input.invoiceNumber.toLowerCase())) {
+      throw new Error("An invoice with that number already exists.");
+    }
+    const at = now();
+    const invoice: Invoice = {
+      id: randomUUID(),
+      invoiceNumber: input.invoiceNumber.trim(),
+      companyId: input.companyId,
+      orderId: input.orderId ?? null,
+      briefId: input.briefId ?? null,
+      currency: input.currency.toUpperCase(),
+      amount: input.amount,
+      status: "ISSUED",
+      dueDate: input.dueDate ?? null,
+      issuedAt: input.issuedAt ?? at,
+      paidAt: null,
+      paymentReference: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.invoices.push(invoice);
+    return clone(invoice);
+  }
+
+  async markInvoicePaid(input: { invoiceId: string; actorId: string; amount: number; method: string; reference: string; note?: string; ipHash?: string }): Promise<{ invoice: Invoice; payment: Payment }> {
+    const actor = this.state.staff.find((item) => item.id === input.actorId && item.isActive);
+    if (!actor || (actor.role !== "FINANCE" && actor.role !== "MD")) {
+      await this.audit({
+        actorType: "staff",
+        actorId: input.actorId,
+        action: "invoice.mark_paid_denied",
+        entityType: "INVOICE",
+        entityId: input.invoiceId,
+        after: { reason: "role_not_authorized", role: actor?.role ?? null },
+        ipHash: input.ipHash,
+      });
+      throw new Error("Only Finance or the Super Admin may mark an invoice as paid.");
+    }
+    const invoice = this.state.invoices.find((item) => item.id === input.invoiceId);
+    if (!invoice) throw new Error("Invoice not found.");
+    if (invoice.status === "PAID") throw new Error("This invoice is already marked paid.");
+    if (invoice.status === "VOID") throw new Error("A void invoice cannot be paid.");
+    if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Payment amount must be greater than zero.");
+    const at = now();
+    const payment: Payment = {
+      id: randomUUID(),
+      invoiceId: invoice.id,
+      amount: input.amount,
+      currency: invoice.currency,
+      method: input.method,
+      reference: input.reference,
+      recordedByStaffId: input.actorId,
+      recordedAt: at,
+      note: input.note ?? null,
+    };
+    this.state.payments.push(payment);
+    const totalPaid = this.state.payments
+      .filter((item) => item.invoiceId === invoice.id)
+      .reduce((sum, item) => sum + item.amount, 0);
+    const before = { status: invoice.status };
+    if (totalPaid + 0.005 >= invoice.amount) {
+      invoice.status = "PAID";
+      invoice.paidAt = at;
+      invoice.paymentReference = input.reference;
+    }
+    invoice.updatedAt = at;
+    await this.audit({
+      actorType: "staff",
+      actorId: input.actorId,
+      action: "invoice.payment_recorded",
+      entityType: "INVOICE",
+      entityId: invoice.id,
+      before,
+      after: { status: invoice.status, paymentId: payment.id, amount: input.amount, method: input.method, reference: input.reference },
+      ipHash: input.ipHash,
+    });
+    return { invoice: clone(invoice), payment: clone(payment) };
+  }
+
+  async listPayments(invoiceId: string): Promise<Payment[]> {
+    return this.state.payments
+      .filter((payment) => payment.invoiceId === invoiceId)
+      .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
+      .map((payment) => clone(payment));
+  }
+
+  /* ---------------------------------------------------------- DPP module */
+
+  async listDppParties(): Promise<DppParty[]> {
+    return this.state.dppParties
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => clone(party));
+  }
+
+  async createDppParty(input: NewDppPartyInput): Promise<DppParty> {
+    if (input.companyId && !this.state.companies.some((company) => company.id === input.companyId)) {
+      throw new DppError("INVALID_REFERENCE", 422, "CRM company not found.");
+    }
+    const at = now();
+    const party: DppParty = {
+      id: randomUUID(),
+      companyId: input.companyId ?? null,
+      partyKind: input.partyKind,
+      name: input.name.trim(),
+      externalReference: input.externalReference?.trim() || null,
+      countryCode: input.countryCode?.toUpperCase() ?? null,
+      verificationStatus: "unknown",
+      createdBy: input.createdBy,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.dppParties.push(party);
+    return clone(party);
+  }
+
+  async listDppFacilities(partyId?: string): Promise<DppFacility[]> {
+    return this.state.dppFacilities
+      .filter((facility) => !partyId || facility.partyId === partyId)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((facility) => clone(facility));
+  }
+
+  async createDppFacility(input: NewDppFacilityInput): Promise<DppFacility> {
+    if (!this.state.dppParties.some((party) => party.id === input.partyId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP party not found.");
+    }
+    const at = now();
+    const facility: DppFacility = {
+      id: randomUUID(),
+      partyId: input.partyId,
+      facilityCode: input.facilityCode?.trim() || null,
+      name: input.name.trim(),
+      countryCode: input.countryCode?.toUpperCase() ?? null,
+      externalReference: input.externalReference?.trim() || null,
+      verificationStatus: "unknown",
+      createdBy: input.createdBy,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.dppFacilities.push(facility);
+    return clone(facility);
+  }
+
+  async listDppProducts(): Promise<DppProduct[]> {
+    return this.state.dppProducts
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((product) => clone(product));
+  }
+
+  async createDppProduct(input: NewDppProductInput): Promise<DppProduct> {
+    const gtin = gtin14Schema.parse(input.gtin);
+    if (this.state.dppProducts.some((product) => product.gtin === gtin)) {
+      throw new DppError("CONFLICT", 409, "A DPP product with that GTIN already exists.");
+    }
+    if (!this.state.dppParties.some((party) => party.id === input.responsiblePartyId)) {
+      throw new DppError("NOT_FOUND", 404, "Responsible DPP party not found.");
+    }
+    const at = now();
+    const product: DppProduct = {
+      id: randomUUID(),
+      gtin,
+      sku: input.sku?.trim() || null,
+      styleCode: input.styleCode?.trim() || null,
+      productName: input.productName?.trim() || null,
+      responsiblePartyId: input.responsiblePartyId,
+      createdBy: input.createdBy,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.dppProducts.push(product);
+    return clone(product);
+  }
+
+  async listDppPassports(limit = 100): Promise<DppPassportSummary[]> {
+    return this.state.dppPassports
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, Math.max(1, Math.min(200, limit)))
+      .flatMap((passport) => {
+        const product = this.state.dppProducts.find((item) => item.id === passport.productId);
+        return product ? [{ ...clone(passport), product: clone(product) }] : [];
+      });
+  }
+
+  async getDppPassport(id: string): Promise<DppPassportDetail | null> {
+    const passport = this.state.dppPassports.find((item) => item.id === id);
+    if (!passport) return null;
+    const product = this.state.dppProducts.find((item) => item.id === passport.productId);
+    const responsibleParty = product
+      ? this.state.dppParties.find((party) => party.id === product.responsiblePartyId)
+      : null;
+    if (!product || !responsibleParty) return null;
+    return {
+      ...clone(passport),
+      product: clone(product),
+      responsibleParty: clone(responsibleParty),
+      materials: this.state.dppMaterials
+        .filter((item) => item.passportId === id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((item) => clone(item)),
+      traceability: this.state.dppTraceability
+        .filter((item) => item.passportId === id)
+        .sort((a, b) => a.tier - b.tier || a.createdAt.localeCompare(b.createdAt))
+        .map((item) => clone(item)),
+      useGuidance: clone(this.state.dppUseGuidance.find((item) => item.passportId === id) ?? null),
+      certificates: this.state.dppCertificates
+        .filter((item) => item.passportId === id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((item) => clone(item)),
+      lifecycleEvents: this.state.dppLifecycleEvents
+        .filter((item) => item.passportId === id)
+        .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+        .map((item) => clone(item)),
+    };
+  }
+
+  async getPublishedDppPassport(gtin: string, batchLot: string): Promise<DppPassportDetail | null> {
+    const normalizedGtin = gtin14Schema.parse(gtin);
+    const product = this.state.dppProducts.find((item) => item.gtin === normalizedGtin);
+    if (!product) return null;
+    const passport = this.state.dppPassports.find(
+      (item) =>
+        item.productId === product.id &&
+        item.batchLot === batchLot &&
+        item.publicationStatus === "PUBLISHED",
+    );
+    return passport ? this.getDppPassport(passport.id) : null;
+  }
+
+  async createDppPassport(input: NewDppPassportInput): Promise<DppPassport> {
+    if (!this.state.dppProducts.some((product) => product.id === input.productId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP product not found.");
+    }
+    if (input.orderId && !this.state.orders.some((order) => order.id === input.orderId)) {
+      throw new DppError("NOT_FOUND", 404, "Order not found.");
+    }
+    if (input.briefId && !this.state.briefs.some((brief) => brief.id === input.briefId)) {
+      throw new DppError("NOT_FOUND", 404, "Brief not found.");
+    }
+    if (this.state.dppPassports.some((passport) => passport.productId === input.productId && passport.batchLot === input.batchLot)) {
+      throw new Error("A passport already exists for this product and batch/lot.");
+    }
+    const at = now();
+    const passport: DppPassport = {
+      id: randomUUID(),
+      productId: input.productId,
+      batchLot: input.batchLot.trim(),
+      orderId: input.orderId ?? null,
+      briefId: input.briefId ?? null,
+      productionDate: input.productionDate ?? null,
+      fabricWeightGsm: input.fabricWeightGsm ?? null,
+      schemaVersion: "eu-espr-textile-draft-v1",
+      publicationStatus: "DRAFT",
+      verificationStatus: "pending_verification",
+      identityStatus: "pending_verification",
+      materialsStatus: input.fabricWeightGsm == null ? "unknown" : "pending_verification",
+      traceabilityStatus: "unknown",
+      sustainabilityStatus: "unknown",
+      useCircularityStatus: "unknown",
+      publishedAt: null,
+      createdBy: input.createdBy,
+      updatedBy: input.createdBy,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.state.dppPassports.push(passport);
+    this.state.dppLifecycleEvents.push({
+      id: randomUUID(),
+      passportId: passport.id,
+      eventType: "CREATED",
+      occurredAt: at,
+      actorId: input.createdBy,
+      partyId: null,
+      facilityId: null,
+      details: {},
+      sourceReference: null,
+      createdAt: at,
+    });
+    return clone(passport);
+  }
+
+  async updateDppPassportDraft(input: UpdateDppPassportDraftInput): Promise<DppPassport> {
+    const passport = this.state.dppPassports.find((item) => item.id === input.id);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    if (passport.publicationStatus !== "DRAFT") {
+      throw new DppError("INVALID_STATE", 409, "Only draft DPP passports can be edited.");
+    }
+    if (input.productionDate !== undefined) passport.productionDate = input.productionDate;
+    if (input.fabricWeightGsm !== undefined) passport.fabricWeightGsm = input.fabricWeightGsm;
+    passport.updatedBy = input.actorId;
+    passport.updatedAt = now();
+    return clone(passport);
+  }
+
+  async addDppMaterial(input: NewDppMaterialInput): Promise<DppMaterial> {
+    const passport = this.requireDraftDppPassport(input.passportId);
+    const material: DppMaterial = {
+      id: randomUUID(),
+      passportId: input.passportId,
+      materialName: input.materialName.trim(),
+      fibreName: input.fibreName.trim(),
+      percentage: input.percentage,
+      verificationStatus: "pending_verification",
+      sourceReference: input.sourceReference?.trim() || null,
+      createdBy: input.createdBy,
+      createdAt: now(),
+    };
+    this.state.dppMaterials.push(material);
+    passport.materialsStatus = "pending_verification";
+    passport.updatedBy = input.createdBy;
+    passport.updatedAt = material.createdAt;
+    return clone(material);
+  }
+
+  async addDppTraceability(input: NewDppTraceabilityInput): Promise<DppTraceability> {
+    const passport = this.requireDraftDppPassport(input.passportId);
+    if (input.partyId && !this.state.dppParties.some((party) => party.id === input.partyId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP party not found.");
+    }
+    if (input.facilityId) {
+      const facility = this.state.dppFacilities.find((item) => item.id === input.facilityId);
+      if (!facility) throw new DppError("NOT_FOUND", 404, "DPP facility not found.");
+      if (input.partyId && facility.partyId !== input.partyId) {
+        throw new DppError("INVALID_REFERENCE", 422, "DPP facility does not belong to the selected party.");
+      }
+    }
+    const traceability: DppTraceability = {
+      id: randomUUID(),
+      passportId: input.passportId,
+      tier: input.tier,
+      stage: input.stage,
+      partyId: input.partyId ?? null,
+      facilityId: input.facilityId ?? null,
+      countryCode: input.countryCode?.toUpperCase() ?? null,
+      publicVisible: input.publicVisible ?? false,
+      verificationStatus: "pending_verification",
+      sourceReference: input.sourceReference?.trim() || null,
+      createdBy: input.createdBy,
+      createdAt: now(),
+    };
+    this.state.dppTraceability.push(traceability);
+    passport.traceabilityStatus = "pending_verification";
+    passport.updatedBy = input.createdBy;
+    passport.updatedAt = traceability.createdAt;
+    return clone(traceability);
+  }
+
+  async upsertDppUseGuidance(input: UpsertDppUseGuidanceInput): Promise<DppUseGuidance> {
+    const passport = this.requireDraftDppPassport(input.passportId);
+    const at = now();
+    let guidance = this.state.dppUseGuidance.find((item) => item.passportId === input.passportId);
+    if (guidance) {
+      guidance.careInstructions = input.careInstructions?.trim() || null;
+      guidance.repairabilityGuidance = input.repairabilityGuidance?.trim() || null;
+      guidance.endOfLifeInstructions = input.endOfLifeInstructions?.trim() || null;
+      guidance.sourceReference = input.sourceReference?.trim() || null;
+      guidance.verificationStatus = "pending_verification";
+      guidance.updatedBy = input.actorId;
+      guidance.updatedAt = at;
+    } else {
+      guidance = {
+        id: randomUUID(),
+        passportId: input.passportId,
+        careInstructions: input.careInstructions?.trim() || null,
+        repairabilityGuidance: input.repairabilityGuidance?.trim() || null,
+        endOfLifeInstructions: input.endOfLifeInstructions?.trim() || null,
+        verificationStatus: "pending_verification",
+        sourceReference: input.sourceReference?.trim() || null,
+        createdBy: input.actorId,
+        updatedBy: input.actorId,
+        createdAt: at,
+        updatedAt: at,
+      };
+      this.state.dppUseGuidance.push(guidance);
+    }
+    passport.useCircularityStatus = "pending_verification";
+    passport.updatedBy = input.actorId;
+    passport.updatedAt = at;
+    return clone(guidance);
+  }
+
+  async addDppCertificate(input: NewDppCertificateInput): Promise<DppCertificate> {
+    const passport = this.requireDraftDppPassport(input.passportId);
+    if (input.partyId && !this.state.dppParties.some((party) => party.id === input.partyId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP party not found.");
+    }
+    if (input.documentId && !this.state.documents.some((document) => document.id === input.documentId)) {
+      throw new DppError("NOT_FOUND", 404, "Document not found.");
+    }
+    const certificate: DppCertificate = {
+      id: randomUUID(),
+      passportId: input.passportId,
+      partyId: input.partyId ?? null,
+      certificateType: input.certificateType.trim(),
+      issuer: input.issuer?.trim() || null,
+      reference: input.reference?.trim() || null,
+      scope: input.scope?.trim() || null,
+      validFrom: input.validFrom ?? null,
+      validUntil: input.validUntil ?? null,
+      verificationStatus: "pending_verification",
+      evidenceUrl: input.evidenceUrl ?? null,
+      documentId: input.documentId ?? null,
+      sha256Hash: input.sha256Hash?.toLowerCase() ?? null,
+      publicVisible: input.publicVisible ?? false,
+      createdBy: input.createdBy,
+      createdAt: now(),
+    };
+    this.state.dppCertificates.push(certificate);
+    passport.sustainabilityStatus = "pending_verification";
+    passport.updatedBy = input.createdBy;
+    passport.updatedAt = certificate.createdAt;
+    return clone(certificate);
+  }
+
+  async appendDppLifecycleEvent(input: NewDppLifecycleEventInput): Promise<DppLifecycleEvent> {
+    const passport = this.state.dppPassports.find((item) => item.id === input.passportId);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    if (passport.publicationStatus === "REVOKED") {
+      throw new DppError("INVALID_STATE", 409, "A revoked DPP passport cannot receive lifecycle events.");
+    }
+    if (input.partyId && !this.state.dppParties.some((party) => party.id === input.partyId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP party not found.");
+    }
+    if (input.facilityId && !this.state.dppFacilities.some((facility) => facility.id === input.facilityId)) {
+      throw new DppError("NOT_FOUND", 404, "DPP facility not found.");
+    }
+    const event: DppLifecycleEvent = {
+      id: randomUUID(),
+      passportId: input.passportId,
+      eventType: input.eventType,
+      occurredAt: input.occurredAt,
+      actorId: input.actorId,
+      partyId: input.partyId ?? null,
+      facilityId: input.facilityId ?? null,
+      details: clone(input.details ?? {}),
+      sourceReference: input.sourceReference?.trim() || null,
+      createdAt: now(),
+    };
+    this.state.dppLifecycleEvents.push(event);
+    return clone(event);
+  }
+
+  async setDppPassportSectionStatus(input: {
+    id: string;
+    actorId: string;
+    section: DppPassportSection;
+    status: DppVerificationStatus;
+  }): Promise<DppPassport> {
+    const passport = this.state.dppPassports.find((item) => item.id === input.id);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    if (passport.publicationStatus === "REVOKED") {
+      throw new DppError("INVALID_STATE", 409, "A revoked DPP passport cannot be verified.");
+    }
+    if (input.status === "verified" && !this.dppSectionHasRecords(passport, input.section)) {
+      throw new DppError("INVALID_STATE", 409, "A section cannot be verified without a supplied record.");
+    }
+
+    switch (input.section) {
+      case "identity":
+        passport.identityStatus = input.status;
+        break;
+      case "materials":
+        passport.materialsStatus = input.status;
+        for (const material of this.state.dppMaterials.filter((item) => item.passportId === passport.id)) {
+          material.verificationStatus = input.status;
+        }
+        break;
+      case "traceability":
+        passport.traceabilityStatus = input.status;
+        for (const record of this.state.dppTraceability.filter((item) => item.passportId === passport.id)) {
+          record.verificationStatus = input.status;
+        }
+        break;
+      case "sustainability":
+        passport.sustainabilityStatus = input.status;
+        for (const certificate of this.state.dppCertificates.filter((item) => item.passportId === passport.id)) {
+          certificate.verificationStatus = input.status;
+        }
+        break;
+      case "use_circularity":
+        passport.useCircularityStatus = input.status;
+        for (const guidance of this.state.dppUseGuidance.filter((item) => item.passportId === passport.id)) {
+          guidance.verificationStatus = input.status;
+          guidance.updatedBy = input.actorId;
+          guidance.updatedAt = now();
+        }
+        break;
+    }
+    passport.verificationStatus = this.aggregateDppStatus(passport);
+    passport.updatedBy = input.actorId;
+    passport.updatedAt = now();
+    return clone(passport);
+  }
+
+  async publishDppPassport(input: { id: string; actorId: string }): Promise<DppPassport> {
+    const passport = this.state.dppPassports.find((item) => item.id === input.id);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    if (passport.publicationStatus === "REVOKED") {
+      throw new DppError("INVALID_STATE", 409, "A revoked DPP passport cannot be published.");
+    }
+    if (passport.publicationStatus === "DRAFT") {
+      passport.publicationStatus = "PUBLISHED";
+      passport.publishedAt = now();
+    }
+    passport.updatedBy = input.actorId;
+    passport.updatedAt = now();
+    return clone(passport);
+  }
+
+  async revokeDppPassport(input: { id: string; actorId: string }): Promise<DppPassport> {
+    const passport = this.state.dppPassports.find((item) => item.id === input.id);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    passport.publicationStatus = "REVOKED";
+    passport.verificationStatus = "revoked";
+    passport.publishedAt ??= now();
+    passport.updatedBy = input.actorId;
+    passport.updatedAt = now();
+    return clone(passport);
+  }
+
+  private requireDraftDppPassport(id: string): DppPassport {
+    const passport = this.state.dppPassports.find((item) => item.id === id);
+    if (!passport) throw new DppError("NOT_FOUND", 404, "DPP passport not found.");
+    if (passport.publicationStatus !== "DRAFT") {
+      throw new DppError("INVALID_STATE", 409, "DPP passport content is immutable after publication.");
+    }
+    return passport;
+  }
+
+  private dppSectionHasRecords(passport: DppPassport, section: DppPassportSection): boolean {
+    switch (section) {
+      case "identity":
+        return Boolean(this.state.dppProducts.find((item) => item.id === passport.productId)?.gtin);
+      case "materials": {
+        const materials = this.state.dppMaterials.filter((item) => item.passportId === passport.id);
+        const percentageTotal = materials.reduce((sum, item) => sum + item.percentage, 0);
+        return materials.length > 0 && Math.abs(percentageTotal - 100) <= 0.01;
+      }
+      case "traceability":
+        return this.state.dppTraceability.some((item) => item.passportId === passport.id);
+      case "sustainability":
+        return this.state.dppCertificates.some(
+          (item) =>
+            item.passportId === passport.id &&
+            (item.evidenceUrl !== null || item.documentId !== null),
+        );
+      case "use_circularity":
+        return this.state.dppUseGuidance.some((item) => item.passportId === passport.id);
+    }
+  }
+
+  private aggregateDppStatus(passport: DppPassport): DppVerificationStatus {
+    const statuses = [
+      passport.identityStatus,
+      passport.materialsStatus,
+      passport.traceabilityStatus,
+      passport.sustainabilityStatus,
+      passport.useCircularityStatus,
+    ];
+    if (statuses.includes("revoked")) return "revoked";
+    if (statuses.includes("expired")) return "expired";
+    if (statuses.every((status) => status === "unknown")) return "unknown";
+    if (statuses.every((status) => status === "verified")) return "verified";
+    return "pending_verification";
+  }
+
+  /* --------------------------------------------------------------- documents */
+
+  async listDocuments(filter: { companyId?: string; briefId?: string; orderId?: string; invoiceId?: string; customerVisible?: boolean }): Promise<DocumentRecord[]> {
+    return this.state.documents
+      .filter((document) =>
+        (!filter.companyId || document.companyId === filter.companyId) &&
+        (!filter.briefId || document.briefId === filter.briefId) &&
+        (!filter.orderId || document.orderId === filter.orderId) &&
+        (!filter.invoiceId || document.invoiceId === filter.invoiceId) &&
+        (filter.customerVisible === undefined || document.customerVisible === filter.customerVisible))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((document) => clone(document));
+  }
+
+  async getDocument(id: string): Promise<DocumentRecord | null> {
+    const found = this.state.documents.find((document) => document.id === id);
+    return found ? clone(found) : null;
+  }
+
+  async createDocument(input: NewDocumentInput): Promise<DocumentRecord> {
+    if (!input.briefId && !input.orderId && !input.quotationRevisionId && !input.invoiceId) {
+      throw new Error("A document must be linked to a business record.");
+    }
+    const at = now();
+    const document: DocumentRecord = {
+      id: randomUUID(),
+      companyId: input.companyId,
+      briefId: input.briefId ?? null,
+      orderId: input.orderId ?? null,
+      quotationRevisionId: input.quotationRevisionId ?? null,
+      invoiceId: input.invoiceId ?? null,
+      title: input.title.trim(),
+      filename: input.filename.trim(),
+      mime: input.mime,
+      sizeBytes: input.sizeBytes,
+      storageKey: input.storageKey ?? `private/${randomUUID()}`,
+      contentText: input.contentText ?? null,
+      customerVisible: input.customerVisible ?? false,
+      uploadedByType: input.uploadedByType ?? "STAFF",
+      uploadedById: input.uploadedById ?? null,
+      createdAt: at,
+    };
+    this.state.documents.push(document);
+    return clone(document);
+  }
+
   /* ------------------------------------------------------- idempotency/audit */
 
   async getIdempotency(scope: string, key: string): Promise<IdempotencyRecord | null> {
@@ -1258,11 +2602,12 @@ export class MemoryRepository implements Repository {
       .map((entry) => {
         const actorId = (entry.actorId as string | null) ?? null;
         const staff = actorId ? this.state.staff.find((s) => s.id === actorId) : null;
+        const customer = actorId ? this.state.customers.find((c) => c.id === actorId) : null;
         return {
           id: String(entry.id),
           actorType: String(entry.actorType ?? "SYSTEM"),
           actorId,
-          actorName: staff?.fullName ?? null,
+          actorName: staff?.fullName ?? customer?.fullName ?? null,
           action: String(entry.action ?? ""),
           entityType: String(entry.entityType ?? ""),
           entityId: (entry.entityId as string | null) ?? null,
@@ -1318,7 +2663,7 @@ const KB_SYNONYMS: Record<string, string[]> = {
   director: ["khairul", "managing"],
   khairul: ["managing", "director"],
   phone: ["01713042328", "contact"],
-  email: ["info@rexyl.net", "sourcing@rexyl.net", "contact"],
+  email: ["khairul@rexyl.net", "info@rexyl.net", "contact"],
   reach: ["contact", "email", "brief"],
   submit: ["brief", "six-step", "acknowledgment"],
   after: ["acknowledgment", "qualify", "brief"],

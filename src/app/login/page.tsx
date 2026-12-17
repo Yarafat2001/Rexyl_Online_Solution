@@ -10,15 +10,21 @@ import { getRepo } from "@/lib/repo-index";
 import { ROLE_DIRECTORY } from "@/domain/permissions";
 import { Badge } from "@/components/ui";
 import { site } from "@/content/site";
+import { noticeFrom } from "@/lib/notices";
 
 export const metadata: Metadata = {
   title: "Sign in — Rexyl Sourcing Desk",
   robots: { index: false, follow: false },
 };
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const staff = await currentStaff();
   if (staff) redirect("/desk");
+  const notice = noticeFrom(await searchParams);
 
   const isMemory = config.isProduction ? false : (await getRepo()).kind === "memory";
 
@@ -42,9 +48,26 @@ export default async function LoginPage() {
             <p className="small muted" style={{ marginBottom: 18 }}>
               Internal sourcing desk for coordinators, managers, finance auditors, and administrators.
             </p>
+            {notice ? (
+              <div
+                className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"}
+                role="status"
+                style={{ marginBottom: 14 }}
+              >
+                {notice.message}
+              </div>
+            ) : null}
             <Suspense fallback={<p className="small muted">Loading login controls…</p>}>
               <LoginForm isMemoryAdapter={isMemory} />
             </Suspense>
+            <p className="small muted" style={{ marginTop: 14, marginBottom: 0 }}>
+              Customers sign in separately through the <Link href="/customer/login">customer portal</Link>. Staff accounts are invitation-only.
+            </p>
+            {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? (
+              <p className="small" style={{ marginTop: 10, marginBottom: 0 }}>
+                <Link href="/customer/login">Approved buyer? Access the Buyer Portal →</Link>
+              </p>
+            ) : null}
           </div>
 
           {/* Right: BRD Role Architecture Directory */}
