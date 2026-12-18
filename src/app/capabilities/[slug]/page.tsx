@@ -1,0 +1,268 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { SiteHeader, SiteFooter } from "@/components/site-chrome";
+import { CategoryChat } from "@/components/category-chat";
+import { AnalyticsPing } from "@/components/analytics-ping";
+import {
+  categoryBriefHref,
+  categoryDetails,
+  categoryHref,
+  getCategoryDetail,
+} from "@/content/categories";
+import { site } from "@/content/site";
+
+function ArrowIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+      <path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function generateStaticParams() {
+  return categoryDetails.map((category) => ({ slug: category.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const category = getCategoryDetail(slug);
+  if (!category) return { title: "Category not found" };
+  return {
+    title: `${category.name} sourcing`,
+    description: `${category.summary} ${category.examples}. Explore the category details and ask the Rexyl desk a grounded question.`,
+  };
+}
+
+export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const category = getCategoryDetail(slug);
+  if (!category) notFound();
+
+  const briefHref = categoryBriefHref(category);
+  const related = category.related
+    .map((relatedSlug) => getCategoryDetail(relatedSlug))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  return (
+    <div className="public-home category-page">
+      <SiteHeader />
+      <main id="main">
+        <section className="category-hero">
+          <div className="container">
+            <nav className="category-breadcrumb" aria-label="Breadcrumb">
+              <Link href="/">Home</Link>
+              <span aria-hidden="true">/</span>
+              <Link href="/capabilities">Products</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">{category.name}</span>
+            </nav>
+
+            <div className="category-hero-grid">
+              <div className="category-hero-copy">
+                <p className="home-eyebrow">
+                  {category.isCore ? `Core category · ${category.index}` : "Additional product enquiry"}
+                </p>
+                <h1 className="category-hero-title">{category.name}</h1>
+                <p className="category-hero-summary">{category.summary}</p>
+                <p className="category-hero-intro">{category.intro}</p>
+
+                <div className="category-hero-actions">
+                  <Link href={briefHref} className="btn btn-primary">
+                    Start a {category.name.toLowerCase()} brief <ArrowIcon />
+                  </Link>
+                  <a href="#category-chat" className="btn btn-ghost">
+                    Ask about this category
+                  </a>
+                </div>
+
+                <dl className="category-hero-facts">
+                  <div>
+                    <dt>Best for</dt>
+                    <dd>{category.examples}</dd>
+                  </div>
+                  <div>
+                    <dt>Confirmed in writing</dt>
+                    <dd>{category.confirmations[0]}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <figure className="category-hero-visual">
+                <div className="category-hero-image">
+                  <Image
+                    src={category.image}
+                    alt={category.imageAlt}
+                    fill
+                    sizes="(max-width: 1000px) 100vw, 46vw"
+                    preload
+                  />
+                  <span className="category-hero-badge">
+                    <strong>{category.index}</strong>
+                    <span>{category.isCore ? "Core category" : "Reviewed per brief"}</span>
+                  </span>
+                </div>
+                <figcaption>
+                  <span className="category-hero-caption-kicker">Sourcing note</span>
+                  {category.assessmentNotes}
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        <section className="section category-overview" id="category-details">
+          <div className="container">
+            <div className="category-section-head">
+              <div>
+                <p className="k">At a glance</p>
+                <h2>What this category covers.</h2>
+              </div>
+              <p>{category.assessmentNotes}</p>
+            </div>
+
+            <div className="category-focus-grid">
+              {category.focus.map((item, index) => (
+                <article key={item.label}>
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <h3>{item.label}</h3>
+                  <p>{item.value}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="category-detail-grid">
+              <div className="category-panel">
+                <p className="k">Written confirmation</p>
+                <h3>What we confirm before sampling</h3>
+                <ul className="category-check-list">
+                  {category.confirmations.map((item) => (
+                    <li key={item}>
+                      <span aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
+                          <path d="m4 10.5 4 4 8-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </span>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="category-panel category-panel-accent">
+                <p className="k">Brief checklist</p>
+                <h3>What to include in your brief</h3>
+                <ul className="category-check-list">
+                  {category.checklist.map((item) => (
+                    <li key={item}>
+                      <span aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
+                          <path d="M4 10h12M10 4v12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                        </svg>
+                      </span>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <Link href={briefHref} className="category-panel-link">
+                  Open a pre-filled brief <ArrowIcon />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="category-chat-section" id="category-chat">
+          <div className="container">
+            <div className="category-chat-heading">
+              <div>
+                <p className="k">Ask Rexyl</p>
+                <h2>Questions about {category.name.toLowerCase()}?</h2>
+                <p>
+                  Use the desk assistant for category, process and materials questions. It answers from approved Rexyl
+                  documentation and cites what it used.
+                </p>
+              </div>
+              <aside className="category-chat-note">
+                <strong>Grounded by design</strong>
+                <p>
+                  Prices, MOQs, lead times and factory capability are confirmed in writing by a named coordinator — never
+                  guessed in chat.
+                </p>
+              </aside>
+            </div>
+
+            <CategoryChat
+              categoryName={category.name}
+              categoryCode={category.code}
+              categorySlug={category.slug}
+              prompts={category.chatPrompts}
+              briefHref={briefHref}
+            />
+          </div>
+        </section>
+
+        {related.length > 0 ? (
+          <section className="section category-related">
+            <div className="container">
+              <div className="home-section-heading">
+                <div>
+                  <p className="k">Keep exploring</p>
+                  <h2>Related categories.</h2>
+                </div>
+                <Link href="/capabilities" className="home-text-link">
+                  All capabilities <ArrowIcon />
+                </Link>
+              </div>
+              <div className="category-related-grid">
+                {related.map((item) => (
+                  <Link key={item.slug} href={categoryHref(item)} className="category-related-card">
+                    <span className="category-related-image">
+                      <Image src={item.image} alt={item.imageAlt} fill sizes="(max-width: 680px) 100vw, 33vw" />
+                    </span>
+                    <span className="category-related-body">
+                      <span className="category-related-index">{item.index}</span>
+                      <strong>{item.name}</strong>
+                      <span className="category-related-examples">{item.examples}</span>
+                      <span className="category-related-link">
+                        Explore category <ArrowIcon />
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="band home-cta category-cta">
+          <div className="container home-cta-inner">
+            <div>
+              <h2>Ready to take {category.name.toLowerCase()} forward?</h2>
+              <p>
+                Start with a structured brief. You get a reference number immediately and a written reply from the Dhaka
+                desk.
+              </p>
+            </div>
+            <div className="home-cta-actions">
+              <Link href={briefHref} className="btn btn-wh">
+                Start your brief <ArrowIcon />
+              </Link>
+              <a href={`mailto:${site.email}`} className="btn btn-dark">
+                Email the desk
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+      <AnalyticsPing event="product_category_view" source={`category_page:${category.slug}`} />
+    </div>
+  );
+}

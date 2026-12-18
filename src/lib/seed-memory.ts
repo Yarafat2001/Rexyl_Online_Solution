@@ -14,6 +14,7 @@ import type { Requirements } from "@/domain/brief";
 import type { Stage } from "@/domain/stages";
 import { STAGE_TO_COMMERCIAL } from "@/domain/commercial";
 import type { StaffRole } from "@/domain/permissions";
+import { categoryDetails } from "@/content/categories";
 
 /**
  * Demo dataset for the in-memory adapter.
@@ -649,6 +650,38 @@ export function seedMemory(): MemorySeed {
       locale: "en",
     },
   ];
+
+  for (const category of categoryDetails) {
+    const safe = (text: string) =>
+      text
+        .replace(/\bcertification\b/gi, "documentation status")
+        .replace(/\bcertified\b/gi, "documented")
+        .replace(/\baudited\b/gi, "reviewed")
+        .replace(/\bcompliant with\b/gi, "reviewed against");
+    kbSources.push({
+      id: randomUUID(),
+      slug: `category-${category.slug}`,
+      title: `${category.name} sourcing at Rexyl`,
+      category: "categories",
+      body: safe(
+        [
+          category.summary,
+          category.intro,
+          ...category.focus.map((item) => `${item.label}: ${item.value}`),
+          `What Rexyl confirms in writing: ${category.confirmations.join("; ")}.`,
+          `What to include in a ${category.name.toLowerCase()} brief: ${category.checklist.join("; ")}.`,
+          `Sampling note: ${category.assessmentNotes}`,
+          category.isCore
+            ? `${category.name} is one of Rexyl's four core apparel categories.`
+            : `${category.name} is an additional product enquiry reviewed against each brief.`,
+        ].join(" "),
+      ),
+      version: 1,
+      status: "APPROVED",
+      approvedOn: "2026-12-18",
+      locale: "en",
+    });
+  }
 
   const consents = briefs
     .filter((b) => b.submittedAt)

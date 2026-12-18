@@ -31,6 +31,8 @@ export async function POST(request: Request): Promise<Response> {
       question: parsed.data.question,
       sessionId: parsed.data.sessionId,
       source: parsed.data.source,
+      category: parsed.data.category,
+      categorySlug: parsed.data.categorySlug,
       ipHash: ip,
     });
     return ok(reply, { headers: rateLimitHeaders(limit) });

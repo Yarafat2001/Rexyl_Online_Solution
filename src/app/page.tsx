@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
@@ -13,12 +13,32 @@ import { digitalProductPassport } from "@/content/insights";
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
 const homeCategories = [
-  ...site.capabilities.cards.map((category) => ({ ...category, id: category.code })),
-  ...site.capabilities.additionalCards,
+  ...site.capabilities.cards.map((category) => ({
+    ...category,
+    id: category.code,
+    href: `/capabilities/${category.code.toLowerCase()}`,
+  })),
+  ...site.capabilities.additionalCards.map((category) => ({
+    ...category,
+    href: `/capabilities/${category.id}`,
+  })),
 ] as const;
-const heroCategories = experimentEnabled
-  ? site.capabilities.cards.map((category) => ({ ...category, id: category.code }))
-  : homeCategories;
+const heroCategories = homeCategories;
+const heroCategoryCount = heroCategories.length;
+const heroGalleryVisible = 4;
+const heroGalleryCells = Array.from({ length: heroCategoryCount * 3 }, (_, cellIndex) => ({
+  category: getHomeCategory(cellIndex % heroCategoryCount),
+  categoryIndex: cellIndex % heroCategoryCount,
+  cellIndex,
+}));
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function normalizeGalleryPosition(position: number) {
+  return heroCategoryCount + (((position % heroCategoryCount) + heroCategoryCount) % heroCategoryCount);
+}
 
 function ArrowIcon() {
   return (
@@ -59,7 +79,8 @@ function matchesHomeCategory(category: (typeof homeCategories)[number], query: s
 }
 
 export default function HomePage() {
-  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const [galleryPosition, setGalleryPosition] = useState(heroCategoryCount);
+  const [gallerySnapping, setGallerySnapping] = useState(false);
   const [demoVideoLoaded, setDemoVideoLoaded] = useState(false);
   const [categorySearch, setCategorySearch] = useState("");
   const [galleryHovered, setGalleryHovered] = useState(false);
@@ -67,6 +88,7 @@ export default function HomePage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMounted, setChatMounted] = useState(false);
   const chatLauncherRef = useRef<HTMLButtonElement>(null);
+  const activeHeroSlide = galleryPosition % heroCategoryCount;
   const heroSlide = getHomeCategory(activeHeroSlide);
   const matchingCategories = homeCategories
     .map((category, index) => ({ category, index }))
@@ -92,10 +114,43 @@ export default function HomePage() {
       ) {
         return;
       }
-      setActiveHeroSlide((index) => (index + 1) % heroCategories.length);
+      setGalleryPosition((position) => position + 1);
     }, 5200);
     return () => window.clearInterval(timer);
   }, [galleryFocused, galleryHovered]);
+
+  useEffect(() => {
+    if (!gallerySnapping) return;
+    const frame = window.requestAnimationFrame(() => setGallerySnapping(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [gallerySnapping]);
+
+  function moveGalleryBy(delta: number) {
+    if (gallerySnapping) return;
+    setGalleryPosition((position) => {
+      const next = position + delta;
+      if (prefersReducedMotion() || next < 0 || next >= heroCategoryCount * 3) {
+        return normalizeGalleryPosition(next);
+      }
+      return next;
+    });
+  }
+
+  function selectGalleryCell(cellIndex: number) {
+    if (gallerySnapping) return;
+    setGalleryPosition((position) => {
+      if (cellIndex < position || cellIndex > position + heroGalleryVisible - 1) return position;
+      return prefersReducedMotion() ? normalizeGalleryPosition(cellIndex) : cellIndex;
+    });
+  }
+
+  function handleGalleryTransitionEnd(event: ReactTransitionEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+    if (galleryPosition < heroCategoryCount || galleryPosition >= heroCategoryCount * 2) {
+      setGallerySnapping(true);
+      setGalleryPosition(normalizeGalleryPosition(galleryPosition));
+    }
+  }
 
   useEffect(() => {
     if (!chatOpen) return;
@@ -132,6 +187,14 @@ export default function HomePage() {
                   Explore products
                 </Link>
               </div>
+              <ul className="home-hero-stats" aria-label="Rexyl at a glance">
+                {site.hero.stats.map((stat) => (
+                  <li key={stat.label}>
+                    <strong className="num">{stat.value}</strong>
+                    <span>{stat.label}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div
@@ -172,31 +235,64 @@ export default function HomePage() {
                 <div className="home-gallery-label">
                   <strong>{heroSlide.name}</strong>
                 </div>
+                <div className="home-gallery-nav" aria-label="Move between featured categories">
+                  <button
+                    type="button"
+                    aria-label="Previous featured category"
+                    onClick={() => moveGalleryBy(-1)}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
+                      <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next featured category"
+                    onClick={() => moveGalleryBy(1)}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
+                      <path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                </div>
                 <Link
-                  href={`/brief?category=${heroSlide.code}`}
+                  href={heroSlide.href}
                   className="home-gallery-action"
-                  aria-label={`Discuss ${heroSlide.name} sourcing`}
+                  aria-label={`Explore ${heroSlide.name} sourcing`}
                 >
                   <ArrowIcon />
                 </Link>
               </div>
               <div className="home-gallery-controls" role="group" aria-label="Browse product categories">
-                {heroCategories.map((category, index) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    aria-pressed={activeHeroSlide === index}
-                    aria-label={`Preview ${category.name}`}
-                    onClick={() => setActiveHeroSlide(index)}
-                  >
-                    <img src={category.image} alt="" loading="lazy" />
-                    <span>{category.name}</span>
-                  </button>
-                ))}
+                <div
+                  className={`home-gallery-track${gallerySnapping ? " is-snapping" : ""}`}
+                  style={{ transform: `translateX(calc(var(--gallery-step) * -${galleryPosition}))` }}
+                  onTransitionEnd={handleGalleryTransitionEnd}
+                >
+                  {heroGalleryCells.map(({ category, categoryIndex, cellIndex }) => {
+                    const isVisible =
+                      cellIndex >= galleryPosition && cellIndex < galleryPosition + heroGalleryVisible;
+                    const isActive = activeHeroSlide === categoryIndex;
+                    return (
+                      <button
+                        key={cellIndex}
+                        type="button"
+                        tabIndex={isVisible ? 0 : -1}
+                        aria-hidden={isVisible ? undefined : true}
+                        aria-pressed={isVisible ? isActive : undefined}
+                        aria-label={`Preview ${category.name}`}
+                        onClick={() => selectGalleryCell(cellIndex)}
+                      >
+                        <img src={category.image} alt="" loading="eager" decoding="async" />
+                        <span>{category.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="home-gallery-caption">
                 <span>{heroSlide.examples}</span>
-                <Link href={`/brief?category=${heroSlide.code}`}>
+                <Link href={heroSlide.href}>
                   Discuss this category <ArrowIcon />
                 </Link>
               </div>
@@ -296,16 +392,16 @@ export default function HomePage() {
                 {matchingCategories.map(({ category, index }) => (
                   <Link
                     key={category.id}
-                    href={`/brief?category=${category.code}`}
+                    href={category.href}
                     className="pc"
-                    aria-label={`Start an inquiry about ${category.name}`}
+                    aria-label={`Explore ${category.name} sourcing`}
                   >
                     <img src={category.image} alt={category.imageAlt} loading="lazy" />
                     <div className="in2">
                       <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
                       <h3>{category.name}</h3>
                       <p>{category.examples}</p>
-                      <span className="home-card-action">Start an inquiry <ArrowIcon /></span>
+                      <span className="home-card-action">Explore category <ArrowIcon /></span>
                     </div>
                   </Link>
                 ))}
