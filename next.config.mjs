@@ -5,6 +5,9 @@ const nextConfig = {
   output: "standalone",
   images: { unoptimized: true },
   serverExternalPackages: ["postgres"],
+  env: {
+    NEXT_PUBLIC_EXPERIMENT: process.env.NEXT_PUBLIC_EXPERIMENT ?? "1",
+  },
   async headers() {
     return [
       {
