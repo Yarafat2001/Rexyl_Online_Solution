@@ -549,23 +549,50 @@ const socialProfiles = [
 
 export function BackToTop() {
   const [visible, setVisible] = useState(false);
+  const pathname = usePathname();
+
   useEffect(() => {
-    const update = () => setVisible(window.scrollY > 640);
+    const update = () => {
+      const scrollY = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+      setVisible(scrollY > 200);
+    };
+
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
-  }, []);
+  }, [pathname]);
 
-  if (!visible) return null;
+  const scrollToTop = () => {
+    const isReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: isReduced ? "auto" : "smooth" });
+    if (document.documentElement) {
+      document.documentElement.scrollTo({ top: 0, behavior: isReduced ? "auto" : "smooth" });
+    }
+  };
+
   return (
     <button
       type="button"
-      className="back-to-top"
-      aria-label="Go to top"
-      onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+      className={`back-to-top${visible ? " is-visible" : ""}`}
+      aria-label="Back to top"
+      title="Back to top"
+      tabIndex={visible ? 0 : -1}
+      aria-hidden={!visible}
+      onClick={scrollToTop}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="m5 14 7-7 7 7M12 7v12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <svg
+        viewBox="0 0 20 20"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M10 15.5V4.5m0 0-4.5 4.5M10 4.5l4.5 4.5" />
       </svg>
     </button>
   );
