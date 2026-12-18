@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
@@ -24,6 +24,21 @@ const homeCategories = [
   })),
 ] as const;
 const heroCategories = homeCategories;
+const heroCategoryCount = heroCategories.length;
+const heroGalleryVisible = 4;
+const heroGalleryCells = Array.from({ length: heroCategoryCount * 3 }, (_, cellIndex) => ({
+  category: getHomeCategory(cellIndex % heroCategoryCount),
+  categoryIndex: cellIndex % heroCategoryCount,
+  cellIndex,
+}));
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function normalizeGalleryPosition(position: number) {
+  return heroCategoryCount + (((position % heroCategoryCount) + heroCategoryCount) % heroCategoryCount);
+}
 
 function ArrowIcon() {
   return (
@@ -64,7 +79,8 @@ function matchesHomeCategory(category: (typeof homeCategories)[number], query: s
 }
 
 export default function HomePage() {
-  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const [galleryPosition, setGalleryPosition] = useState(heroCategoryCount);
+  const [gallerySnapping, setGallerySnapping] = useState(false);
   const [demoVideoLoaded, setDemoVideoLoaded] = useState(false);
   const [categorySearch, setCategorySearch] = useState("");
   const [galleryHovered, setGalleryHovered] = useState(false);
@@ -72,6 +88,7 @@ export default function HomePage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMounted, setChatMounted] = useState(false);
   const chatLauncherRef = useRef<HTMLButtonElement>(null);
+  const activeHeroSlide = galleryPosition % heroCategoryCount;
   const heroSlide = getHomeCategory(activeHeroSlide);
   const matchingCategories = homeCategories
     .map((category, index) => ({ category, index }))
@@ -97,10 +114,43 @@ export default function HomePage() {
       ) {
         return;
       }
-      setActiveHeroSlide((index) => (index + 1) % heroCategories.length);
+      setGalleryPosition((position) => position + 1);
     }, 5200);
     return () => window.clearInterval(timer);
   }, [galleryFocused, galleryHovered]);
+
+  useEffect(() => {
+    if (!gallerySnapping) return;
+    const frame = window.requestAnimationFrame(() => setGallerySnapping(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [gallerySnapping]);
+
+  function moveGalleryBy(delta: number) {
+    if (gallerySnapping) return;
+    setGalleryPosition((position) => {
+      const next = position + delta;
+      if (prefersReducedMotion() || next < 0 || next >= heroCategoryCount * 3) {
+        return normalizeGalleryPosition(next);
+      }
+      return next;
+    });
+  }
+
+  function selectGalleryCell(cellIndex: number) {
+    if (gallerySnapping) return;
+    setGalleryPosition((position) => {
+      if (cellIndex < position || cellIndex > position + heroGalleryVisible - 1) return position;
+      return prefersReducedMotion() ? normalizeGalleryPosition(cellIndex) : cellIndex;
+    });
+  }
+
+  function handleGalleryTransitionEnd(event: ReactTransitionEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+    if (galleryPosition < heroCategoryCount || galleryPosition >= heroCategoryCount * 2) {
+      setGallerySnapping(true);
+      setGalleryPosition(normalizeGalleryPosition(galleryPosition));
+    }
+  }
 
   useEffect(() => {
     if (!chatOpen) return;
@@ -189,9 +239,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     aria-label="Previous featured category"
-                    onClick={() =>
-                      setActiveHeroSlide((index) => (index - 1 + heroCategories.length) % heroCategories.length)
-                    }
+                    onClick={() => moveGalleryBy(-1)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
                       <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -200,7 +248,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     aria-label="Next featured category"
-                    onClick={() => setActiveHeroSlide((index) => (index + 1) % heroCategories.length)}
+                    onClick={() => moveGalleryBy(1)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
                       <path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -216,18 +264,31 @@ export default function HomePage() {
                 </Link>
               </div>
               <div className="home-gallery-controls" role="group" aria-label="Browse product categories">
-                {heroCategories.map((category, index) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    aria-pressed={activeHeroSlide === index}
-                    aria-label={`Preview ${category.name}`}
-                    onClick={() => setActiveHeroSlide(index)}
-                  >
-                    <img src={category.image} alt="" loading="lazy" />
-                    <span>{category.name}</span>
-                  </button>
-                ))}
+                <div
+                  className={`home-gallery-track${gallerySnapping ? " is-snapping" : ""}`}
+                  style={{ transform: `translateX(calc(var(--gallery-step) * -${galleryPosition}))` }}
+                  onTransitionEnd={handleGalleryTransitionEnd}
+                >
+                  {heroGalleryCells.map(({ category, categoryIndex, cellIndex }) => {
+                    const isVisible =
+                      cellIndex >= galleryPosition && cellIndex < galleryPosition + heroGalleryVisible;
+                    const isActive = activeHeroSlide === categoryIndex;
+                    return (
+                      <button
+                        key={cellIndex}
+                        type="button"
+                        tabIndex={isVisible ? 0 : -1}
+                        aria-hidden={isVisible ? undefined : true}
+                        aria-pressed={isVisible ? isActive : undefined}
+                        aria-label={`Preview ${category.name}`}
+                        onClick={() => selectGalleryCell(cellIndex)}
+                      >
+                        <img src={category.image} alt="" loading="eager" decoding="async" />
+                        <span>{category.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="home-gallery-caption">
                 <span>{heroSlide.examples}</span>

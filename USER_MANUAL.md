@@ -6,7 +6,7 @@ Start at: **http://localhost:3000**
 
 Main public pages:
 
-- **Home** — overview and a gallery that steps through all sourcing categories
+- **Home** — overview and a hero gallery that shows four sourcing categories at a time and scrolls through every category automatically
 - **Products** — all sourcing categories; open any category for its own detail page
 - **How We Work** — our process
 - **Materials** — imported materials
@@ -15,7 +15,7 @@ Main public pages:
 
 Each product category also has its own page, for example `/capabilities/denim`. The page lists what the category covers, what Rexyl confirms before sampling, and what to include in a brief. Below those details is **Ask Rexyl**, a chat that answers from approved Rexyl knowledge and shows its sources. Use the suggestion chips or type a question. The chat box can be resized by dragging its bottom handle (or with the arrow keys when the handle is focused), and the expand button opens it to the full window height. The chat also has voice controls: click the microphone button next to the message box to dictate a question (in browsers that support speech recognition), and click **Say** on any assistant message to hear it read aloud — click **Stop** to finish. Prices, MOQs, lead times and factory capability are never quoted in chat — start a brief for those.
 
-Use the **search box in the top bar** to find products. Press Enter to see results.
+Use the **search box in the top bar** to find products. Start typing to see matching category suggestions, then press Enter to open the full results (or open a suggestion directly). Press **Ctrl+K** (or **⌘K**) as a shortcut to focus search; on smaller screens the search icon opens a search dialog. In the experiment header, **About** follows **Insights**.
 
 Use the **round red up-arrow button** (bottom-right) to jump back to the top after scrolling.
 

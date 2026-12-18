@@ -24,6 +24,8 @@ declare global {
  * API so it does not depend on the demo seed being untouched.
  */
 
+const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
+
 const buyer = {
   company: { name: "Browser Test AB", website: "browser-test.example", countryCode: "SE" },
   contact: { fullName: "Britt Browser", email: "britt@browser-test.example", roleTitle: "Sourcing Manager" },
@@ -155,16 +157,27 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/capabilities");
   await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
 
-  // The hero gallery lists every product category and steps through all of them.
-  await expect(page.locator(".home-gallery-controls button")).toHaveCount(8);
-  for (const label of ["Knits", "Woven", "Denim", "Sweaters", "Workwear", "Terry towels", "Organic-fibre enquiries", "Fair-trade enquiries"]) {
+  // About follows Insights in the primary navigation.
+  const navLinks = await page.locator(".site-header .nav > a:not(.mobile-nav-inquiry):not(.mobile-nav-login)").allTextContents();
+  await expect(navLinks).toEqual(
+    experimentEnabled
+      ? ["Home", "Products", "How We Work", "Materials", "Insights", "About"]
+      : ["Home", "Products", "How We Work", "Materials", "About", "CRM Login"],
+  );
+
+  // The hero gallery shows four categories at a time and moves between them.
+  const visibleTiles = page.locator(".home-gallery-controls button:not([aria-hidden='true'])");
+  await expect(visibleTiles).toHaveCount(4);
+  for (const label of ["Knits", "Woven", "Denim", "Sweaters"]) {
     await expect(page.getByRole("button", { name: `Preview ${label}` })).toBeVisible();
   }
-  await page.getByRole("button", { name: "Preview Knits" }).click();
   await page.getByRole("button", { name: "Next featured category" }).click();
   await expect(page.locator("#home").getByRole("img", { name: "Tailored cotton poplin shirts and twill chinos in a textile studio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview Woven" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Preview Workwear" })).toBeVisible();
   await page.getByRole("button", { name: "Previous featured category" }).click();
   await expect(page.locator("#home").getByRole("img", { name: "Folded cotton piqué polo collars and knitwear fabrics" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview Knits" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Preview Denim" }).click();
   await expect(page.locator("#home").getByRole("img", { name: "Indigo selvedge denim fabric bolts and washed denim jeans" })).toBeVisible();
@@ -184,6 +197,75 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await page.getByRole("button", { name: "Close chat" }).click();
   await expect(assistant).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Open Ask Rexyl chat" })).toBeFocused();
+});
+
+test("the hero gallery steps through every category one at a time", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const categories = [
+    "Knits",
+    "Woven",
+    "Denim",
+    "Sweaters",
+    "Workwear",
+    "Terry towels",
+    "Organic-fibre enquiries",
+    "Fair-trade enquiries",
+  ];
+  const visibleTiles = page.locator(".home-gallery-controls button:not([aria-hidden='true'])");
+  for (const category of categories) {
+    await expect(visibleTiles).toHaveCount(4);
+    await expect(visibleTiles.nth(0)).toHaveAccessibleName(`Preview ${category}`);
+    await expect(visibleTiles.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".home-gallery-label strong")).toHaveText(category);
+    await page.getByRole("button", { name: "Next featured category" }).click();
+  }
+  await expect(page.locator(".home-gallery-label strong")).toHaveText("Knits");
+
+  await visibleTiles.nth(2).click();
+  await expect(page.locator(".home-gallery-label strong")).toHaveText("Denim");
+  await page.getByRole("button", { name: "Previous featured category" }).click();
+  await expect(page.locator(".home-gallery-label strong")).toHaveText("Woven");
+});
+
+test("header search suggests categories and opens full results", async ({ page }) => {
+  test.skip(!experimentEnabled, "Header search is enabled with NEXT_PUBLIC_EXPERIMENT=1.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const search = page.locator("#header-product-search");
+  await expect(search).toBeVisible();
+  await search.click();
+  await expect(page.locator("#header-search-inline-panel")).toBeVisible();
+  await expect(page.locator(".header-search-option")).toHaveCount(8);
+  await search.fill("den");
+  await expect(page.locator(".header-search-option")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/capabilities\/denim$/);
+
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#header-product-search")).toBeFocused();
+  await page.locator("#header-product-search").fill("organic");
+  await expect(page.locator(".header-search-option")).toHaveCount(1);
+  await page.locator(".header-search-panel-foot button").click();
+  await expect(page).toHaveURL(/\/capabilities\?q=organic$/);
+});
+
+test("mobile header search opens an accessible search dialog", async ({ page }) => {
+  test.skip(!experimentEnabled, "Header search is enabled with NEXT_PUBLIC_EXPERIMENT=1.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator("#header-product-search")).toBeHidden();
+  await page.getByRole("button", { name: "Search products" }).click();
+  const dialog = page.getByRole("dialog", { name: "Search Rexyl products" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("input")).toBeFocused();
+  await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+  await dialog.locator("input").fill("work");
+  await expect(dialog.locator(".header-search-option")).toHaveCount(1);
+  await dialog.locator(".header-search-option").click();
+  await expect(page).toHaveURL(/\/capabilities\/workwear$/);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("category chat dictates spoken questions and says answers aloud", async ({ page }) => {
