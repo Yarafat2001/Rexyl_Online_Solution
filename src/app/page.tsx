@@ -23,13 +23,7 @@ const homeCategories = [
     href: `/capabilities/${category.id}`,
   })),
 ] as const;
-const heroCategories = experimentEnabled
-  ? site.capabilities.cards.map((category) => ({
-      ...category,
-      id: category.code,
-      href: `/capabilities/${category.code.toLowerCase()}`,
-    }))
-  : homeCategories;
+const heroCategories = homeCategories;
 
 function ArrowIcon() {
   return (

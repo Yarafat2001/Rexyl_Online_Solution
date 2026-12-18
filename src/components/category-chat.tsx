@@ -15,6 +15,66 @@ type ChatMessage =
 const MIN_HEIGHT = 380;
 const MAX_HEIGHT = 980;
 
+type SpeechRecognitionResultLike = { 0?: { transcript?: string } };
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+};
+type SpeechRecognitionErrorLike = { error: string };
+type SpeechRecognitionLike = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognition(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const speechWindow = window as typeof window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null;
+}
+
+function cancelBrowserSpeech() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function SpeakerIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="none">
+      <path d="M3.5 7.5v5h3l4 3.5V4L6.5 7.5h-3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M13.2 7.2a4 4 0 0 1 0 5.6M15.4 4.9a7.2 7.2 0 0 1 0 10.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="none">
+      <rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+      <rect x="7.25" y="2.6" width="5.5" height="9.3" rx="2.75" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.4M7.2 17.4h5.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function formatApprovedOn(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -53,6 +113,11 @@ export function CategoryChat({
   const [height, setHeight] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceInputSupported, setVoiceInputSupported] = useState(false);
+  const [voiceOutputSupported, setVoiceOutputSupported] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const inputId = useId();
   const helpId = useId();
@@ -62,6 +127,8 @@ export function CategoryChat({
   const dragStart = useRef<{ y: number; height: number } | null>(null);
   const messageSeq = useRef(0);
   const tracked = useRef(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseRef = useRef("");
 
   const nextId = (prefix: string) => {
     messageSeq.current += 1;
@@ -104,6 +171,112 @@ export function CategoryChat({
     return () => window.removeEventListener("resize", onWindowResize);
   }, [height]);
 
+  useEffect(() => {
+    setVoiceInputSupported(Boolean(getSpeechRecognition()));
+    setVoiceOutputSupported(
+      typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        typeof window.SpeechSynthesisUtterance === "function",
+    );
+    return () => {
+      const recognition = recognitionRef.current;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        recognition.abort();
+        recognitionRef.current = null;
+      }
+      cancelBrowserSpeech();
+    };
+  }, []);
+
+  function stopSpeaking() {
+    cancelBrowserSpeech();
+    setSpeakingId(null);
+  }
+
+  function speakMessage(message: ChatMessage) {
+    if (message.role !== "assistant" || !voiceOutputSupported) return;
+    if (speakingId === message.id) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+    setVoiceNotice(null);
+    try {
+      const utterance = new window.SpeechSynthesisUtterance(message.text);
+      utterance.lang = "en-US";
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      const englishVoice = window.speechSynthesis
+        .getVoices()
+        .find((voice) => /^en([-_]|$)/i.test(voice.lang));
+      if (englishVoice) utterance.voice = englishVoice;
+      utterance.onend = () => setSpeakingId((current) => (current === message.id ? null : current));
+      utterance.onerror = () => setSpeakingId((current) => (current === message.id ? null : current));
+      setSpeakingId(message.id);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeakingId(null);
+      setVoiceNotice("Voice playback could not start in this browser. You can still read the answer on screen.");
+    }
+  }
+
+  function toggleListening() {
+    setVoiceNotice(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Recognition = getSpeechRecognition();
+    if (!Recognition) {
+      setVoiceNotice("Voice input is not supported in this browser.");
+      return;
+    }
+    stopSpeaking();
+    const recognition = new Recognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    voiceBaseRef.current = question.trim() ? `${question.trim()} ` : "";
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const text = event.results[index]?.[0]?.transcript;
+        if (text) transcript += text;
+      }
+      if (transcript) {
+        setQuestion(`${voiceBaseRef.current}${transcript}`.slice(0, 600).trimStart());
+      }
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "aborted") return;
+      setVoiceNotice(
+        event.error === "not-allowed" || event.error === "service-not-allowed"
+          ? "Microphone access was blocked. Allow microphone permission and try again."
+          : event.error === "no-speech"
+            ? "No speech was detected. Try again."
+            : event.error === "audio-capture"
+              ? "No microphone was found."
+              : "Voice input stopped unexpectedly. You can type your question instead.",
+      );
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
+      setListening(false);
+      inputRef.current?.focus();
+    };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setVoiceNotice("Voice input could not start. You can type your question instead.");
+    }
+  }
+
   const sendQuestion = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
     if (trimmed.length < 3) {
@@ -125,6 +298,10 @@ export function CategoryChat({
       trackEvent("ai_assistant_open", { source: `category_page:${categorySlug}` });
     }
 
+    recognitionRef.current?.stop();
+    setVoiceNotice(null);
+    cancelBrowserSpeech();
+    setSpeakingId(null);
     setMessages((prev) => [...prev, { id: nextId("u"), role: "user", text: trimmed }]);
     setQuestion("");
     setLoading(true);
@@ -289,6 +466,33 @@ export function CategoryChat({
             ) : null}
             <div className={`category-chat-bubble${message.role === "assistant" && message.isError ? " is-error" : ""}`}>
               <div className="category-chat-text">{message.text}</div>
+              {message.role === "assistant" && !message.isError ? (
+                <div className="category-chat-tools">
+                  <button
+                    type="button"
+                    className={`category-chat-say${speakingId === message.id ? " is-speaking" : ""}`}
+                    onClick={() => speakMessage(message)}
+                    disabled={!voiceOutputSupported}
+                    aria-pressed={speakingId === message.id}
+                    aria-label={speakingId === message.id ? "Stop saying this answer" : "Say this answer aloud"}
+                    title={
+                      voiceOutputSupported
+                        ? speakingId === message.id
+                          ? "Stop reading aloud"
+                          : "Listen to this answer read aloud"
+                        : "Voice playback is not supported in this browser"
+                    }
+                  >
+                    {speakingId === message.id ? <StopIcon /> : <SpeakerIcon />}
+                    <span>{speakingId === message.id ? "Stop" : "Say"}</span>
+                  </button>
+                  {speakingId === message.id ? (
+                    <span className="category-chat-speaking" role="status">
+                      Speaking…
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               {message.role === "assistant" && message.reply ? (
                 <div className="category-chat-meta">
                   {message.reply.citations.length > 0 ? (
@@ -360,6 +564,23 @@ export function CategoryChat({
           aria-describedby={helpId}
           disabled={loading}
         />
+        <button
+          type="button"
+          className={`category-chat-mic${listening ? " is-listening" : ""}`}
+          onClick={toggleListening}
+          disabled={loading || !voiceInputSupported}
+          aria-pressed={listening}
+          aria-label={listening ? "Stop listening" : "Listen and dictate a question"}
+          title={
+            voiceInputSupported
+              ? listening
+                ? "Stop listening"
+                : "Listen — ask your question by voice"
+              : "Voice input is not supported in this browser"
+          }
+        >
+          {listening ? <StopIcon /> : <MicIcon />}
+        </button>
         <button type="submit" disabled={loading || question.trim().length < 3} aria-label={loading ? "Sending message" : "Send message"}>
           <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
             <path d="M3 10h13M11 4.5 16.5 10 11 15.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
@@ -368,7 +589,11 @@ export function CategoryChat({
       </form>
 
       <div className="category-chat-foot">
-        <span id={helpId}>No prices, MOQs or lead times are quoted here.</span>
+        <span id={helpId} role="status" aria-live="polite">
+          {listening
+            ? "Listening… speak your question."
+            : (voiceNotice ?? "No prices, MOQs or lead times are quoted here.")}
+        </span>
         {turnsRemaining !== null ? <span className="num">{turnsRemaining} turns left</span> : null}
       </div>
 

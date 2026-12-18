@@ -6,14 +6,14 @@ Start at: **http://localhost:3000**
 
 Main public pages:
 
-- **Home** — overview and featured product categories
+- **Home** — overview and a gallery that steps through all sourcing categories
 - **Products** — all sourcing categories; open any category for its own detail page
 - **How We Work** — our process
 - **Materials** — imported materials
 - **About** — about Rexyl
 - **Start an Inquiry** — send a sourcing request without an account
 
-Each product category also has its own page, for example `/capabilities/denim`. The page lists what the category covers, what Rexyl confirms before sampling, and what to include in a brief. Below those details is **Ask Rexyl**, a chat that answers from approved Rexyl knowledge and shows its sources. Use the suggestion chips or type a question. The chat box can be resized by dragging its bottom handle (or with the arrow keys when the handle is focused), and the expand button opens it to the full window height. Prices, MOQs, lead times and factory capability are never quoted in chat — start a brief for those.
+Each product category also has its own page, for example `/capabilities/denim`. The page lists what the category covers, what Rexyl confirms before sampling, and what to include in a brief. Below those details is **Ask Rexyl**, a chat that answers from approved Rexyl knowledge and shows its sources. Use the suggestion chips or type a question. The chat box can be resized by dragging its bottom handle (or with the arrow keys when the handle is focused), and the expand button opens it to the full window height. The chat also has voice controls: click the microphone button next to the message box to dictate a question (in browsers that support speech recognition), and click **Say** on any assistant message to hear it read aloud — click **Stop** to finish. Prices, MOQs, lead times and factory capability are never quoted in chat — start a brief for those.
 
 Use the **search box in the top bar** to find products. Press Enter to see results.
 

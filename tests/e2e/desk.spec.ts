@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+interface FakeRecognitionHandle {
+  onresult:
+    | ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void)
+    | null;
+  onend: (() => void) | null;
+}
+
+declare global {
+  interface Window {
+    __recognition?: FakeRecognitionHandle;
+    __spoken?: string;
+    __lastUtterance?: { onend?: (() => void) | null; text?: string };
+  }
+}
+
 /**
  * Desk smoke test.
  *
@@ -140,6 +155,17 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/capabilities");
   await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
 
+  // The hero gallery lists every product category and steps through all of them.
+  await expect(page.locator(".home-gallery-controls button")).toHaveCount(8);
+  for (const label of ["Knits", "Woven", "Denim", "Sweaters", "Workwear", "Terry towels", "Organic-fibre enquiries", "Fair-trade enquiries"]) {
+    await expect(page.getByRole("button", { name: `Preview ${label}` })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Preview Knits" }).click();
+  await page.getByRole("button", { name: "Next featured category" }).click();
+  await expect(page.locator("#home").getByRole("img", { name: "Tailored cotton poplin shirts and twill chinos in a textile studio" })).toBeVisible();
+  await page.getByRole("button", { name: "Previous featured category" }).click();
+  await expect(page.locator("#home").getByRole("img", { name: "Folded cotton piqué polo collars and knitwear fabrics" })).toBeVisible();
+
   await page.getByRole("button", { name: "Preview Denim" }).click();
   await expect(page.locator("#home").getByRole("img", { name: "Indigo selvedge denim fabric bolts and washed denim jeans" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Discuss this category" })).toHaveAttribute("href", "/capabilities/denim");
@@ -158,6 +184,89 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await page.getByRole("button", { name: "Close chat" }).click();
   await expect(assistant).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Open Ask Rexyl chat" })).toBeFocused();
+});
+
+test("category chat dictates spoken questions and says answers aloud", async ({ page }) => {
+  await page.addInitScript(() => {
+    class FakeRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: FakeRecognitionHandle["onresult"] = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        window.__recognition = this;
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend = null;
+      }
+    }
+    class FakeUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      voice: unknown = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {
+        window.__lastUtterance = this;
+      }
+    }
+    const fakeSpeech = {
+      speak(utterance: FakeUtterance) {
+        window.__spoken = utterance.text;
+      },
+      cancel() {},
+      getVoices() {
+        return [{ lang: "en-US" }];
+      },
+    };
+    Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: FakeRecognition, configurable: true });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: FakeUtterance, configurable: true });
+    Object.defineProperty(window, "speechSynthesis", { value: fakeSpeech, configurable: true });
+  });
+
+  await page.goto("/capabilities/knits");
+  const mic = page.getByRole("button", { name: "Listen and dictate a question" });
+  await expect(mic).toBeEnabled();
+  await mic.click();
+  await expect(page.getByRole("button", { name: "Stop listening" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".category-chat-foot")).toContainText("Listening… speak your question.");
+
+  await page.evaluate(() => {
+    window.__recognition?.onresult?.({
+      resultIndex: 0,
+      results: [[{ transcript: "What knit products do you source?" }]],
+    });
+    window.__recognition?.onend?.();
+  });
+  await expect(page.getByLabel("Ask about Knits")).toHaveValue("What knit products do you source?");
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+
+  const welcomeSay = page.locator(".category-chat-say").first();
+  await expect(welcomeSay).toBeEnabled();
+  await welcomeSay.click();
+  await expect(welcomeSay).toHaveAttribute("aria-pressed", "true");
+  await expect(welcomeSay).toContainText("Stop");
+  await expect(page.locator(".category-chat-speaking")).toHaveText("Speaking…");
+  expect(await page.evaluate(() => window.__spoken)).toContain("Ask me about knits sourcing");
+  await page.evaluate(() => window.__lastUtterance?.onend?.());
+  await expect(welcomeSay).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Send message" }).click();
+  const assistant = page.locator(".category-chat-msg.is-assistant").last();
+  await expect(assistant).toContainText(/Polos, tees, hoodies/i, { timeout: 20_000 });
+  const answerSay = assistant.locator(".category-chat-say");
+  await answerSay.click();
+  await expect(answerSay).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.__spoken)).toContain("Polos, tees, hoodies");
+  await answerSay.click();
+  await expect(answerSay).toHaveAttribute("aria-pressed", "false");
 });
 
 test("public pages render", async ({ request }) => {
