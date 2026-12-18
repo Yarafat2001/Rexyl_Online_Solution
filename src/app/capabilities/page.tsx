@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContentPage } from "@/components/content-page";
 import { AnalyticsPing } from "@/components/analytics-ping";
+import { categoryHref, getCategoryDetail } from "@/content/categories";
 import { site } from "@/content/site";
 
 export const metadata: Metadata = {
@@ -38,19 +39,29 @@ export default async function CapabilitiesPage({
       ) : null}
 
       <div className="grid grid-2" style={{ marginBottom: 28 }}>
-        {cards.map((category) => (
-          <section className="cap-card" key={category.code}>
-            <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
-            <div className="cap-card-body">
-              <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
-              <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
-              <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
-              <Link href={`/brief?category=${category.code}`} className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
-                Start a {category.name.toLowerCase()} brief
-              </Link>
-            </div>
-          </section>
-        ))}
+        {cards.map((category) => {
+          const detail = getCategoryDetail(category.code.toLowerCase());
+          return (
+            <section className="cap-card" key={category.code}>
+              <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
+              <div className="cap-card-body">
+                <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
+                <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
+                <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
+                <div className="cap-card-actions">
+                  {detail ? (
+                    <Link href={categoryHref(detail)} className="btn btn-primary btn-sm">
+                      Explore {category.name.toLowerCase()}
+                    </Link>
+                  ) : null}
+                  <Link href={`/brief?category=${category.code}`} className="btn btn-sm">
+                    Start a brief
+                  </Link>
+                </div>
+              </div>
+            </section>
+          );
+        })}
       </div>
 
       <h2>Additional product enquiries</h2>
@@ -58,19 +69,29 @@ export default async function CapabilitiesPage({
         These requests are captured as Other / not sure in the brief. Product fit and any certification-related evidence are reviewed individually.
       </p>
       <div className="grid grid-2" style={{ marginBottom: 28 }}>
-        {additionalCards.map((category) => (
-          <section className="cap-card" key={category.id}>
-            <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
-            <div className="cap-card-body">
-              <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
-              <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
-              <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
-              <Link href="/brief?category=OTHER" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
-                Ask about {category.name.toLowerCase()}
-              </Link>
-            </div>
-          </section>
-        ))}
+        {additionalCards.map((category) => {
+          const detail = getCategoryDetail(category.id);
+          return (
+            <section className="cap-card" key={category.id}>
+              <img src={category.image} alt={category.imageAlt} style={{ aspectRatio: "16 / 10" }} />
+              <div className="cap-card-body">
+                <h2 style={{ fontSize: "1.25rem", marginBottom: 4 }}>{category.name}</h2>
+                <p className="small muted" style={{ marginBottom: 6 }}>{category.examples}</p>
+                <p className="small" style={{ marginBottom: 14 }}>{category.assessmentNotes}</p>
+                <div className="cap-card-actions">
+                  {detail ? (
+                    <Link href={categoryHref(detail)} className="btn btn-primary btn-sm">
+                      Explore category
+                    </Link>
+                  ) : null}
+                  <Link href="/brief?category=OTHER" className="btn btn-sm">
+                    Start a brief
+                  </Link>
+                </div>
+              </div>
+            </section>
+          );
+        })}
       </div>
 
       <h2>Other requirements</h2>

@@ -142,7 +142,7 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
 
   await page.getByRole("button", { name: "Preview Denim" }).click();
   await expect(page.locator("#home").getByRole("img", { name: "Indigo selvedge denim fabric bolts and washed denim jeans" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Discuss this category" })).toHaveAttribute("href", "/brief?category=DENIM");
+  await expect(page.getByRole("link", { name: "Discuss this category" })).toHaveAttribute("href", "/capabilities/denim");
 
   await page.getByRole("button", { name: "Open Ask Rexyl chat" }).click();
   const assistant = page.getByRole("region", { name: "Ask Rexyl message assistant" });
@@ -161,10 +161,82 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
 });
 
 test("public pages render", async ({ request }) => {
-  for (const path of ["/", "/how-we-communicate", "/capabilities", "/materials", "/about", "/privacy", "/terms", "/brief", "/login", "/robots.txt", "/sitemap.xml"]) {
+  for (const path of [
+    "/",
+    "/how-we-communicate",
+    "/capabilities",
+    "/capabilities/knits",
+    "/capabilities/woven",
+    "/capabilities/denim",
+    "/capabilities/sweaters",
+    "/capabilities/workwear",
+    "/capabilities/terry-towels",
+    "/capabilities/organic-cotton",
+    "/capabilities/fair-trade",
+    "/materials",
+    "/about",
+    "/privacy",
+    "/terms",
+    "/brief",
+    "/login",
+    "/robots.txt",
+    "/sitemap.xml",
+  ]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
   }
+  const missing = await request.get("/capabilities/not-a-category");
+  expect(missing.status()).toBe(404);
+});
+
+test("a category page shows details above a grounded, resizable chat", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/capabilities/woven");
+
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Woven");
+  await expect(page.getByRole("heading", { level: 1, name: "Woven" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What we confirm before sampling" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What to include in your brief" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Start a woven brief/i }).first()).toHaveAttribute(
+    "href",
+    /^\/brief\?category=WOVEN&notes=/,
+  );
+
+  const chat = page.locator(".category-chat");
+  await chat.scrollIntoViewIfNeeded();
+  const initialHeight = (await chat.boundingBox())!.height;
+  expect(initialHeight).toBeGreaterThanOrEqual(380);
+
+  // Expand and restore using the header control.
+  await page.getByRole("button", { name: "Expand chat height" }).click();
+  await expect.poll(async () => (await chat.boundingBox())!.height).toBeGreaterThan(initialHeight);
+  await page.getByRole("button", { name: "Restore chat height" }).click();
+  await expect.poll(async () => Math.round((await chat.boundingBox())!.height)).toBe(Math.round(initialHeight));
+
+  // A suggestion chip sends a real question and renders a cited answer.
+  await page.getByRole("button", { name: "What woven products do you source?" }).click();
+  const assistant = page.locator(".category-chat-msg.is-assistant").last();
+  await expect(assistant).toContainText(/Shirts, trousers and overshirts/i, { timeout: 20_000 });
+  await expect(assistant.locator(".category-chat-meta")).toContainText("Sources");
+  await expect(assistant.locator(".category-chat-meta")).toContainText("Woven sourcing at Rexyl");
+  await expect(page.locator(".category-chat-prompts")).toHaveCount(0);
+  await expect(page.locator(".category-chat-foot")).toContainText("7 turns left");
+
+  // Keyboard resizing works on the handle.
+  const handle = page.getByRole("separator", { name: /Resize chat height/i });
+  await handle.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(async () => Math.round((await chat.boundingBox())!.height)).toBe(Math.round(initialHeight) + 48);
+  await page.keyboard.press("Home");
+  await expect.poll(async () => Math.round((await chat.boundingBox())!.height)).toBe(380);
+
+  // Commercial terms fall back without a citation instead of guessing.
+  await page.getByLabel("Ask about woven").fill("What is the MOQ and price for 2,000 shirts?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const fallback = page.locator(".category-chat-msg.is-assistant").last();
+  await expect(fallback).toContainText(/can't confirm prices/i, { timeout: 20_000 });
+  await expect(fallback.locator(".category-chat-meta")).not.toContainText("Sources");
+  await expect(fallback.locator(".category-chat-fallback")).toBeVisible();
 });
 
 test("anonymous visitors are redirected away from the desk", async ({ page }) => {

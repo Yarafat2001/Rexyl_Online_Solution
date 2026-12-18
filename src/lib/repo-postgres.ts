@@ -1996,25 +1996,38 @@ export class PostgresRepository implements Repository {
   }
 
   async searchKnowledge(query: string, limit: number): Promise<KbMatch[]> {
-    const rows = await this.sql`
-      with q as (select websearch_to_tsquery('english', ${query}) as query)
-      select s.*,
-             ts_rank(to_tsvector('english', s.title || ' ' || s.body), q.query) as rank,
-             ts_headline('english', s.body, q.query, 'MaxWords=70, MinWords=25') as excerpt
-      from kb_sources s, q
-      where s.status = 'APPROVED'
-        and to_tsvector('english', s.title || ' ' || s.body) @@ q.query
-      order by rank desc
-      limit ${limit}
-    `;
-    return rows.map((r) => ({
-      source: {
-        id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
-        version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
-      },
-      score: Math.min(1, Number(r.rank) * 2),
-      excerpt: String(r.excerpt ?? "").replace(/<\/?b>/g, ""),
-    }));
+    const run = async (tsQuery: string, scoreMultiplier = 2) => {
+      const rows = await this.sql`
+        with q as (select websearch_to_tsquery('english', ${tsQuery}) as query)
+        select s.*,
+               ts_rank(to_tsvector('english', s.title || ' ' || s.body), q.query) as rank,
+               ts_headline('english', s.body, q.query, 'MaxWords=70, MinWords=25') as excerpt
+        from kb_sources s, q
+        where s.status = 'APPROVED'
+          and to_tsvector('english', s.title || ' ' || s.body) @@ q.query
+        order by rank desc
+        limit ${limit}
+      `;
+      return rows.map((r) => ({
+        source: {
+          id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
+          version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
+        },
+        score: Math.min(1, Number(r.rank) * scoreMultiplier),
+        excerpt: String(r.excerpt ?? "").replace(/<\/?b>/g, ""),
+      }));
+    };
+
+    const strict = await run(query);
+    if (strict.length > 0 && strict[0]!.score >= 0.18) return strict;
+
+    const terms = query
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/)
+      .filter((term) => term.length > 2);
+    if (terms.length <= 1) return strict;
+    const loose = await run(terms.join(" OR "), 4);
+    return loose.length > 0 && loose[0]!.score > (strict[0]?.score ?? 0) ? loose : strict;
   }
 
   /* ------------------------------------------------------------- assistant */
@@ -2033,9 +2046,10 @@ export class PostgresRepository implements Repository {
 
   async appendAssistantMessage(input: { sessionId: string; role: "USER" | "ASSISTANT" | "SYSTEM"; content: string; citations?: string[]; fallbackReason?: string | null; latencyMs?: number }): Promise<void> {
     const ids = input.citations ?? [];
+    const citationIds = ids.length ? ids : this.sql`'{}'::uuid[]`;
     await this.sql`
       insert into assistant_messages (session_id, role, content, retrieved_chunk_ids, fallback_reason, latency_ms, prompt_version)
-      values (${input.sessionId}, ${input.role}, ${input.content}, ${ids.length ? ids : null},
+      values (${input.sessionId}, ${input.role}, ${input.content}, ${citationIds},
               ${input.fallbackReason ?? null}, ${input.latencyMs ?? null}, '2026-12-15.1')
     `;
   }

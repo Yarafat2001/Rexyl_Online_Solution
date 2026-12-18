@@ -116,4 +116,36 @@ describe("grounded assistant", () => {
     expect(reply.citations.length).toBeGreaterThan(0);
     expect(reply.answer).toMatch(/Baridhara|Khairul Alam/i);
   });
+
+  it("grounds category-page questions in that category's approved notes", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "What knit products do you source?",
+      source: "category_page",
+      category: "KNITS",
+      categorySlug: "knits",
+    });
+
+    expect(reply.fallback).toBe(false);
+    expect(reply.answer).toMatch(/Polos, tees, hoodies/i);
+    expect(reply.citations[0]?.title).toBe("Knits sourcing at Rexyl");
+    expect(reply.handoff.suggested.category).toBe("KNITS");
+  });
+
+  it("keeps process questions on process knowledge from a category page", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "What happens after I submit a brief?",
+      source: "category_page",
+      category: "KNITS",
+      categorySlug: "knits",
+    });
+
+    expect(reply.fallback).toBe(false);
+    expect(reply.citations[0]?.title).toMatch(/What happens after you submit a brief/i);
+  });
+
 });
+

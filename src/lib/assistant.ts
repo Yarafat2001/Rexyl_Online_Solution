@@ -35,8 +35,9 @@ const CATEGORY_HINTS: Array<{ pattern: RegExp; value: string }> = [
   { pattern: /\bworkwear|uniform|coverall\b/i, value: "OTHER" },
 ];
 
-function handoffFor(question: string): AssistantReply["handoff"] {
+function handoffFor(question: string, category?: string): AssistantReply["handoff"] {
   const suggested: AssistantReply["handoff"]["suggested"] = {};
+  if (category) suggested.category = category;
   for (const hint of CATEGORY_HINTS) {
     if (hint.pattern.test(question)) {
       suggested.category = hint.value;
@@ -49,11 +50,13 @@ function handoffFor(question: string): AssistantReply["handoff"] {
 }
 
 function extractiveAnswer(matches: Array<{ source: { title: string; body: string; approvedOn: string | null }; excerpt: string }>): string {
-  const top = matches.slice(0, 2);
-  if (top.length === 0) return FALLBACK_COPY.unknown;
-  const parts = top.map((m) => m.excerpt.replace(/\s+/g, " ").trim());
-  const joined = parts.join(" ");
-  return joined.length > 900 ? `${joined.slice(0, 880).trim()}…` : joined;
+  const top = matches[0];
+  if (!top) return FALLBACK_COPY.unknown;
+  const body = top.source.body.replace(/\s+/g, " ").trim();
+  if (body.length <= 900) return body;
+  const cut = body.slice(0, 860);
+  const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return `${(lastStop > 420 ? cut.slice(0, lastStop + 1) : cut).trim()}…`;
 }
 
 type ProviderResult = { text: string; tokensIn?: number; tokensOut?: number };
@@ -153,6 +156,8 @@ export async function answerQuestion(input: {
   question: string;
   sessionId?: string;
   source: string;
+  category?: string;
+  categorySlug?: string;
   ipHash?: string;
 }): Promise<AssistantReply> {
   const { repo } = input;
@@ -171,7 +176,7 @@ export async function answerQuestion(input: {
       fallback: true,
       fallbackReason: "BUDGET_EXCEEDED",
       mode: "fallback",
-      handoff: handoffFor(question),
+      handoff: handoffFor(question, input.category),
       turnsRemaining: 0,
     });
   }
@@ -185,7 +190,7 @@ export async function answerQuestion(input: {
       fallback: true,
       fallbackReason: "COMMERCIAL_TERMS",
       mode: "fallback",
-      handoff: handoffFor(question),
+      handoff: handoffFor(question, input.category),
       turnsRemaining: turnsRemaining - 1,
     });
   }
@@ -201,7 +206,7 @@ export async function answerQuestion(input: {
       fallback: true,
       fallbackReason: "PROVIDER_ERROR",
       mode: "fallback",
-      handoff: handoffFor(question),
+      handoff: handoffFor(question, input.category),
       turnsRemaining: turnsRemaining - 1,
     });
   }
@@ -213,12 +218,21 @@ export async function answerQuestion(input: {
       fallback: true,
       fallbackReason: "NO_CONTEXT",
       mode: "fallback",
-      handoff: handoffFor(question),
+      handoff: handoffFor(question, input.category),
       turnsRemaining: turnsRemaining - 1,
     });
   }
 
-  const citations: Citation[] = matches.map((m) => ({
+  if (input.categorySlug) {
+    const ownSource = matches.find(
+      (match) => match.source.slug === `category-${input.categorySlug}` && match.score >= config.assistant.minScore,
+    );
+    if (ownSource) {
+      matches = [ownSource, ...matches.filter((match) => match !== ownSource)];
+    }
+  }
+
+  let citations: Citation[] = matches.map((m) => ({
     sourceId: m.source.id,
     title: m.source.title,
     approvedOn: m.source.approvedOn,
@@ -243,6 +257,7 @@ export async function answerQuestion(input: {
 
   if (!answer) {
     answer = extractiveAnswer(matches);
+    citations = citations.slice(0, 1);
   }
 
   const guard = checkOutput(answer);
@@ -253,7 +268,7 @@ export async function answerQuestion(input: {
       fallback: true,
       fallbackReason: "GUARDRAIL",
       mode: "fallback",
-      handoff: handoffFor(question),
+      handoff: handoffFor(question, input.category),
       turnsRemaining: turnsRemaining - 1,
     });
   }
@@ -264,7 +279,7 @@ export async function answerQuestion(input: {
     fallback: false,
     fallbackReason,
     mode,
-    handoff: handoffFor(question),
+    handoff: handoffFor(question, input.category),
     turnsRemaining: turnsRemaining - 1,
   }, Date.now() - started);
 }

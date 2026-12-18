@@ -13,11 +13,22 @@ import { digitalProductPassport } from "@/content/insights";
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
 const homeCategories = [
-  ...site.capabilities.cards.map((category) => ({ ...category, id: category.code })),
-  ...site.capabilities.additionalCards,
+  ...site.capabilities.cards.map((category) => ({
+    ...category,
+    id: category.code,
+    href: `/capabilities/${category.code.toLowerCase()}`,
+  })),
+  ...site.capabilities.additionalCards.map((category) => ({
+    ...category,
+    href: `/capabilities/${category.id}`,
+  })),
 ] as const;
 const heroCategories = experimentEnabled
-  ? site.capabilities.cards.map((category) => ({ ...category, id: category.code }))
+  ? site.capabilities.cards.map((category) => ({
+      ...category,
+      id: category.code,
+      href: `/capabilities/${category.code.toLowerCase()}`,
+    }))
   : homeCategories;
 
 function ArrowIcon() {
@@ -132,6 +143,14 @@ export default function HomePage() {
                   Explore products
                 </Link>
               </div>
+              <ul className="home-hero-stats" aria-label="Rexyl at a glance">
+                {site.hero.stats.map((stat) => (
+                  <li key={stat.label}>
+                    <strong className="num">{stat.value}</strong>
+                    <span>{stat.label}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div
@@ -172,10 +191,32 @@ export default function HomePage() {
                 <div className="home-gallery-label">
                   <strong>{heroSlide.name}</strong>
                 </div>
+                <div className="home-gallery-nav" aria-label="Move between featured categories">
+                  <button
+                    type="button"
+                    aria-label="Previous featured category"
+                    onClick={() =>
+                      setActiveHeroSlide((index) => (index - 1 + heroCategories.length) % heroCategories.length)
+                    }
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
+                      <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next featured category"
+                    onClick={() => setActiveHeroSlide((index) => (index + 1) % heroCategories.length)}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
+                      <path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                </div>
                 <Link
-                  href={`/brief?category=${heroSlide.code}`}
+                  href={heroSlide.href}
                   className="home-gallery-action"
-                  aria-label={`Discuss ${heroSlide.name} sourcing`}
+                  aria-label={`Explore ${heroSlide.name} sourcing`}
                 >
                   <ArrowIcon />
                 </Link>
@@ -196,7 +237,7 @@ export default function HomePage() {
               </div>
               <div className="home-gallery-caption">
                 <span>{heroSlide.examples}</span>
-                <Link href={`/brief?category=${heroSlide.code}`}>
+                <Link href={heroSlide.href}>
                   Discuss this category <ArrowIcon />
                 </Link>
               </div>
@@ -296,16 +337,16 @@ export default function HomePage() {
                 {matchingCategories.map(({ category, index }) => (
                   <Link
                     key={category.id}
-                    href={`/brief?category=${category.code}`}
+                    href={category.href}
                     className="pc"
-                    aria-label={`Start an inquiry about ${category.name}`}
+                    aria-label={`Explore ${category.name} sourcing`}
                   >
                     <img src={category.image} alt={category.imageAlt} loading="lazy" />
                     <div className="in2">
                       <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
                       <h3>{category.name}</h3>
                       <p>{category.examples}</p>
-                      <span className="home-card-action">Start an inquiry <ArrowIcon /></span>
+                      <span className="home-card-action">Explore category <ArrowIcon /></span>
                     </div>
                   </Link>
                 ))}
