@@ -508,15 +508,16 @@ body:has(.home-chat-launcher) .back-to-top {
   border: 0;
 }
 .site-header-experiment .nav-cta .header-inquiry-experimental {
-  border-color: var(--line-strong);
+  border: 2px solid var(--red);
   background: transparent;
-  color: var(--ink);
+  color: var(--red);
 }
 .site-header-experiment .nav-cta .header-inquiry-experimental:hover {
-  border-color: var(--red);
-  background: var(--surface-2);
-  color: var(--red);
+  border-color: var(--red-hover);
+  background: var(--red);
+  color: #ffffff;
   box-shadow: none;
+  transform: translateY(-2px);
 }
 @media (min-width: 1081px) and (max-width: 1180px) {
   .site-header .container { gap: 12px; }
