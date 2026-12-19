@@ -1,4 +1,5 @@
 import { DismissibleNotice } from "@/components/dismissible-notice";
+import { ActivitiesChart } from "@/components/activities-chart";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
@@ -12,6 +13,33 @@ import { noticeFrom, single } from "@/lib/notices";
 export const metadata: Metadata = { title: "Activities — Rexyl Desk", robots: { index: false } };
 
 const ACTIVITY_TYPES = ["NOTE", "CALL", "EMAIL", "MEETING", "WHATSAPP", "LINKEDIN", "SAMPLE"] as const;
+const DATE_PARAM_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function dhakaDateKey(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "Asia/Dhaka",
+  }).format(new Date(iso));
+}
+
+function buildActivitiesHref(params: {
+  type?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+  owner?: string;
+}): string {
+  const search = new URLSearchParams();
+  if (params.type && params.type !== "ALL") search.set("type", params.type);
+  if (params.q) search.set("q", params.q);
+  if (params.from) search.set("from", params.from);
+  if (params.to) search.set("to", params.to);
+  if (params.owner) search.set("owner", params.owner);
+  const qs = search.toString();
+  return qs ? `/desk/activities?${qs}` : "/desk/activities";
+}
 
 export default async function ActivitiesPage({
   searchParams,
@@ -21,22 +49,55 @@ export default async function ActivitiesPage({
   const staff = await requireStaff();
   const params = await searchParams;
   const typeFilter = single(params, "type") ?? "ALL";
+  const q = (single(params, "q") ?? "").trim();
+  const rawFrom = (single(params, "from") ?? "").trim();
+  const rawTo = (single(params, "to") ?? "").trim();
+  const from = DATE_PARAM_RE.test(rawFrom) ? rawFrom : "";
+  const to = DATE_PARAM_RE.test(rawTo) ? rawTo : "";
+  const owner = (single(params, "owner") ?? "").trim();
   const notice = noticeFrom(params);
 
   const repo = await getRepo();
-  const [activities, briefs, companies] = await Promise.all([
-    repo.listActivities({ limit: 150 }),
+  const [activities, briefs, companies, people] = await Promise.all([
+    repo.listActivities({ limit: 250 }),
     repo.listBriefs({ limit: 150 }),
     repo.listCompanies(),
+    repo.listStaff(),
   ]);
 
   const briefMap = new Map(briefs.items.map((b) => [b.id, b]));
   const companyMap = new Map(companies.map((c) => [c.id, c]));
 
-  const filtered = typeFilter === "ALL"
-    ? activities
-    : activities.filter((a) => a.type === typeFilter);
+  const qLower = q.toLowerCase();
+  const filtered = activities.filter((activity) => {
+    if (typeFilter !== "ALL" && activity.type !== typeFilter) return false;
+    if (owner === "unassigned" && activity.ownerId !== null) return false;
+    if (owner && owner !== "unassigned" && activity.ownerId !== owner) return false;
+    if (from || to) {
+      const day = dhakaDateKey(activity.occurredAt);
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+    }
+    if (qLower) {
+      const brief = activity.briefId ? briefMap.get(activity.briefId) : undefined;
+      const company = activity.companyId ? companyMap.get(activity.companyId) : undefined;
+      const haystack = [
+        activity.subject,
+        activity.body,
+        activity.type,
+        activity.ownerName,
+        brief?.reference,
+        company?.name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(qLower)) return false;
+    }
+    return true;
+  });
 
+  const hasFilters = typeFilter !== "ALL" || Boolean(q) || Boolean(from) || Boolean(to) || Boolean(owner);
   const mayWrite = can(staff.role, "activity.write");
 
   return (
@@ -49,7 +110,7 @@ export default async function ActivitiesPage({
             Centralised calls, meetings, sample updates and notes across all briefs and buyer accounts.
           </p>
         </div>
-        <Badge tone="info" >{filtered.length} logged</Badge>
+        <Badge tone="info">{filtered.length} logged</Badge>
       </div>
 
       {notice ? (
@@ -57,11 +118,16 @@ export default async function ActivitiesPage({
       ) : null}
 
       <div className="tabs" role="navigation" aria-label="Activity type filter">
-        <Link href="/desk/activities" aria-current={typeFilter === "ALL" ? "page" : undefined}>All</Link>
+        <Link
+          href={buildActivitiesHref({ q, from, to, owner })}
+          aria-current={typeFilter === "ALL" ? "page" : undefined}
+        >
+          All
+        </Link>
         {ACTIVITY_TYPES.map((type) => (
           <Link
             key={type}
-            href={`/desk/activities?type=${type}`}
+            href={buildActivitiesHref({ type, q, from, to, owner })}
             aria-current={typeFilter === type ? "page" : undefined}
           >
             {type}
@@ -69,16 +135,66 @@ export default async function ActivitiesPage({
         ))}
       </div>
 
-      <div className="desk-grid">
+      <form method="get" className="card card-flat activities-filter-card" style={{ marginBottom: 16 }}>
+        {typeFilter !== "ALL" ? <input type="hidden" name="type" value={typeFilter} /> : null}
+        <div className="row activities-filter-row" style={{ alignItems: "end" }}>
+          <div className="field activities-filter-search" style={{ marginBottom: 0, flex: "1 1 220px" }}>
+            <label className="label" htmlFor="q">Search</label>
+            <input
+              id="q"
+              name="q"
+              type="search"
+              className="input"
+              defaultValue={q}
+              placeholder="Subject, note, brief, company or owner"
+            />
+          </div>
+          <div className="field activities-filter-date" style={{ marginBottom: 0, minWidth: 145 }}>
+            <label className="label" htmlFor="from">From date</label>
+            <input id="from" name="from" type="date" className="input" defaultValue={from} />
+          </div>
+          <div className="field activities-filter-date" style={{ marginBottom: 0, minWidth: 145 }}>
+            <label className="label" htmlFor="to">To date</label>
+            <input id="to" name="to" type="date" className="input" defaultValue={to} />
+          </div>
+          <div className="field activities-filter-owner" style={{ marginBottom: 0, minWidth: 170 }}>
+            <label className="label" htmlFor="owner">Owner</label>
+            <select id="owner" name="owner" className="select" defaultValue={owner}>
+              <option value="">Anyone</option>
+              <option value="unassigned">Unassigned / system</option>
+              {people.map((person) => (
+                <option key={person.id} value={person.id}>{person.fullName}</option>
+              ))}
+            </select>
+          </div>
+          <div className="activities-filter-actions">
+            <button className="btn btn-primary btn-sm" type="submit">Apply</button>
+            <Link href="/desk/activities" className="btn btn-ghost btn-sm">Reset</Link>
+          </div>
+        </div>
+      </form>
+
+      <div className="desk-grid activities-desk-grid">
         <div>
+          <ActivitiesChart
+            activities={filtered.map((activity) => ({
+              type: activity.type,
+              occurredAt: activity.occurredAt,
+            }))}
+          />
           {filtered.length === 0 ? (
             <EmptyState
-              title="No activities logged yet."
-              body="Log calls, sample updates, or buyer meetings here or directly on any brief or company record."
+              title={hasFilters ? "No matching activities." : "No activities logged yet."}
+              body={
+                hasFilters
+                  ? "Try adjusting your search, date range, owner, or activity type filter."
+                  : "Log calls, sample updates, or buyer meetings here or directly on any brief or company record."
+              }
+              action={hasFilters ? <Link href="/desk/activities" className="btn btn-sm">Clear filters</Link> : undefined}
             />
           ) : (
-            <div className="table-wrap">
-              <table className="table">
+            <div className="table-wrap activities-table-wrap">
+              <table className="table activities-table">
                 <thead>
                   <tr>
                     <th scope="col">When</th>
@@ -94,18 +210,18 @@ export default async function ActivitiesPage({
                     const company = activity.companyId ? companyMap.get(activity.companyId) : undefined;
                     return (
                       <tr key={activity.id}>
-                        <td className="small muted num" style={{ whiteSpace: "nowrap" }}>
+                        <td className="muted num activities-when">
                           {formatDateTime(activity.occurredAt)}
                         </td>
-                        <td>
+                        <td className="activities-type-cell">
                           <Badge tone={activity.type === "SAMPLE" ? "brand" : "neutral"}>{activity.type}</Badge>
                         </td>
-                        <td>
-                          {activity.subject ? <strong className="small" style={{ display: "block" }}>{activity.subject}</strong> : null}
-                          {activity.body ? <p className="small muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{activity.body}</p> : null}
-                          {!activity.subject && !activity.body ? <span className="small muted">—</span> : null}
+                        <td className="activities-summary-cell">
+                          {activity.subject ? <strong className="activities-summary-title">{activity.subject}</strong> : null}
+                          {activity.body ? <p className="muted activities-summary-body">{activity.body}</p> : null}
+                          {!activity.subject && !activity.body ? <span className="muted">—</span> : null}
                         </td>
-                        <td className="small">
+                        <td className="activities-record-cell">
                           {brief ? (
                             <Link href={`/desk/briefs/${brief.id}`} className="num" style={{ fontWeight: 600 }}>
                               {brief.reference}
@@ -117,7 +233,7 @@ export default async function ActivitiesPage({
                           ) : null}
                           {!brief && !company ? "—" : null}
                         </td>
-                        <td className="small">{activity.ownerName ?? "—"}</td>
+                        <td className="activities-owner-cell">{activity.ownerName ?? "—"}</td>
                       </tr>
                     );
                   })}

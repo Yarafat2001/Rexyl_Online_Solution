@@ -17,8 +17,9 @@ export function dppResolverDomainForRequest(request: Request): string {
       throw new DppResolverConfigurationError();
     }
   }
-  if (config.nodeEnv === "development") {
-    return normalizeResolverDomain(new URL(request.url).host);
+  const requestHost = new URL(request.url).host;
+  if (requestHost) {
+    return normalizeResolverDomain(requestHost);
   }
   throw new DppResolverConfigurationError();
 }
