@@ -26,34 +26,34 @@ const STATUS_LABEL: Record<FieldStatus, string> = {
 
 const AREA_FIELDS: readonly (readonly FieldRow[])[] = [
   [
-    { label: "Fibre composition", value: "Recorded against a product batch", status: "structured" },
-    { label: "Fabric weight (GSM)", value: "Recorded against a product batch", status: "structured" },
-    { label: "Yarn counts · trim specs", value: "No dedicated structured capture yet", status: "gap" },
+    { label: "Fibre composition", value: "100% cotton", status: "structured" },
+    { label: "Fabric weight", value: "180 GSM pique", status: "structured" },
+    { label: "Yarn count · trim specs", value: "No structured field yet", status: "gap" },
   ],
   [
-    { label: "Facility reference", value: "Batch records support a facility link", status: "structured" },
+    { label: "Facility reference", value: "Tier 2 knit mill linked", status: "structured" },
     { label: "Production events", value: "DYED · SEWN · QC_PASSED · SHIPPED", status: "structured" },
-    { label: "CMT · washing events", value: "Not currently modelled as event types", status: "gap" },
+    { label: "CMT · washing steps", value: "No dedicated event type yet", status: "gap" },
   ],
   [
-    { label: "Tier 1–3 parties", value: "Can represent origin, making and assembly", status: "structured" },
+    { label: "Tier 1–3 parties", value: "Origin, making and assembly can be linked", status: "structured" },
     { label: "Supplier detail", value: "Restricted to authorised staff roles", status: "restricted" },
     { label: "Public projection", value: "Private tiers and files are excluded", status: "restricted" },
   ],
   [
-    { label: "Certificate records", value: "Type · issuer · scope · validity dates", status: "supplied" },
+    { label: "Certificate record", value: "Type · issuer · scope · validity dates", status: "supplied" },
     { label: "Verification status", value: "Explicit, including pending verification", status: "structured" },
-    { label: "Compliance score", value: "Not a score or certification claim", status: "gap" },
+    { label: "Compliance score", value: "Not produced or claimed", status: "gap" },
   ],
   [
-    { label: "Care & repair guidance", value: "Supplied repairability guidance can be recorded", status: "supplied" },
+    { label: "Repair guidance", value: "Recorded when supplied", status: "supplied" },
     { label: "End-of-life guidance", value: "Recorded when supplied", status: "supplied" },
     { label: "Disassembly notes", value: "No dedicated field yet", status: "gap" },
   ],
   [
-    { label: "Care instructions", value: "Recorded per batch; shown as unknown if absent", status: "supplied" },
-    { label: "Standard care symbols", value: "Not currently a structured field", status: "gap" },
-    { label: "Durability fields", value: "Not currently a structured field", status: "gap" },
+    { label: "Care instructions", value: "30°C mild wash · do not bleach", status: "supplied" },
+    { label: "Care symbols", value: "Not structured yet", status: "gap" },
+    { label: "Durability fields", value: "Not structured yet", status: "gap" },
   ],
 ];
 
@@ -90,32 +90,24 @@ function StatusIcon({ status }: { status: FieldStatus }) {
 
 function PlayGlyph({ playing }: { playing: boolean }) {
   return playing ? (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="currentColor">
       <rect x="5" y="4" width="3.4" height="12" rx="1" />
       <rect x="11.6" y="4" width="3.4" height="12" rx="1" />
     </svg>
   ) : (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="currentColor">
       <path d="M6.4 4.2c0-.7.8-1.2 1.4-.8l8.1 5.1a1 1 0 0 1 0 1.7l-8.1 5.2c-.6.4-1.4-.1-1.4-.8V4.2Z" />
     </svg>
   );
 }
 
-function ArrowGlyph({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none">
-      <path
-        d={direction === "left" ? "m12 4.5-5 5.5 5 5.5" : "m8 4.5 5 5.5-5 5.5"}
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export function DppExplorer({ areas }: { areas: readonly Area[] }) {
+export function DppExplorer({
+  areas,
+  example,
+}: {
+  areas: readonly Area[];
+  example: { name: string; meta: string };
+}) {
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [reduced, setReduced] = useState(false);
@@ -123,6 +115,7 @@ export function DppExplorer({ areas }: { areas: readonly Area[] }) {
   const total = areas.length;
   const area = areas[active] ?? areas[0];
   const fields = AREA_FIELDS[active] ?? [];
+  const touring = playing && !reduced;
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -136,13 +129,13 @@ export function DppExplorer({ areas }: { areas: readonly Area[] }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || reduced || total < 2) return;
+    if (!touring || total < 2) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       setActive((index) => (index + 1) % total);
-    }, 4800);
+    }, 5200);
     return () => window.clearInterval(timer);
-  }, [playing, reduced, total]);
+  }, [touring, total]);
 
   if (!area) return null;
 
@@ -175,6 +168,15 @@ export function DppExplorer({ areas }: { areas: readonly Area[] }) {
 
   return (
     <div className="dpp-explorer">
+      <div className="dpp-example">
+        <div className="dpp-example-main">
+          <span className="dpp-example-kicker">Illustrative product example</span>
+          <strong>{example.name}</strong>
+          <span className="dpp-example-meta">{example.meta}</span>
+        </div>
+        <span className="dpp-example-tag">Demo data</span>
+      </div>
+
       <div className="dpp-explorer-tabs" role="tablist" aria-label="Passport readiness areas">
         {areas.map((tab, index) => {
           const selected = index === active;
@@ -212,10 +214,8 @@ export function DppExplorer({ areas }: { areas: readonly Area[] }) {
               <i />
               <i />
             </span>
-            <span className="dpp-screen-url">
-              /01/&hellip;/10/&hellip; <em>batch-level</em>
-            </span>
-            <span className="dpp-screen-live">PUBLIC PROJECTION</span>
+            <span className="dpp-screen-url">Illustrative batch view</span>
+            <span className="dpp-screen-live">DEMO DATA</span>
           </div>
           <div className="dpp-screen-body">
             <div className="dpp-screen-head">
@@ -253,22 +253,19 @@ export function DppExplorer({ areas }: { areas: readonly Area[] }) {
           <p className="dpp-caption-kicker">What Rexyl can record today</p>
           <p className="dpp-caption-text">{area.moduleCoverage}</p>
           <div className="dpp-caption-controls">
-            <button type="button" aria-label="Previous readiness area" onClick={() => select(active - 1)}>
-              <ArrowGlyph direction="left" />
-            </button>
-            <button
-              type="button"
-              className={`dpp-caption-play${playing && !reduced ? " is-playing" : ""}`}
-              aria-label={playing && !reduced ? "Pause visual briefing" : "Play visual briefing"}
-              aria-pressed={playing && !reduced}
-              onClick={() => setPlaying((value) => !value)}
-            >
-              <PlayGlyph playing={playing && !reduced} />
-              <span>{playing && !reduced ? "Pause briefing" : "Play briefing"}</span>
-            </button>
-            <button type="button" aria-label="Next readiness area" onClick={() => select(active + 1)}>
-              <ArrowGlyph direction="right" />
-            </button>
+            {reduced ? null : (
+              <button
+                type="button"
+                className={`dpp-caption-play${touring ? " is-playing" : ""}`}
+                aria-label={touring ? "Pause visual briefing" : "Play visual briefing"}
+                aria-pressed={touring}
+                onClick={() => setPlaying((value) => !value)}
+              >
+                <PlayGlyph playing={touring} />
+                <span>{touring ? "Pause tour" : "Play tour"}</span>
+              </button>
+            )}
+            <span className="dpp-caption-hint">Select any area above to inspect it.</span>
           </div>
           <ul className="dpp-legend" aria-label="Field status legend">
             <li className="is-structured"><i aria-hidden="true" /> Structured field</li>

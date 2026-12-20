@@ -320,7 +320,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <ProcessConsole steps={processSteps} proof={site.hero.trust} experiment={experimentEnabled} />
+            <ProcessConsole steps={processSteps} proof={site.hero.trust} />
           </div>
         </section>
 

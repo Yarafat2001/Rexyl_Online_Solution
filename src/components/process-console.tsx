@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FocusEvent } from "react";
+import { useEffect, useState } from "react";
 
 export type ProcessConsoleStep = {
   number: string;
@@ -10,23 +10,9 @@ export type ProcessConsoleStep = {
   whatYouGet: string;
 };
 
-function ChevronIcon({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
-      <path
-        d={direction === "left" ? "m12 4.5-5 5.5 5 5.5" : "m8 4.5 5 5.5-5 5.5"}
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function PlayIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="13" height="13" fill="currentColor">
       <path d="M6.4 4.2c0-.7.8-1.2 1.4-.8l8.1 5.1a1 1 0 0 1 0 1.7l-8.1 5.2c-.6.4-1.4-.1-1.4-.8V4.2Z" />
     </svg>
   );
@@ -34,7 +20,7 @@ function PlayIcon() {
 
 function PauseIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="13" height="13" fill="currentColor">
       <rect x="5" y="4" width="3.4" height="12" rx="1" />
       <rect x="11.6" y="4" width="3.4" height="12" rx="1" />
     </svg>
@@ -59,21 +45,17 @@ function ProofCheck() {
 export function ProcessConsole({
   steps,
   proof,
-  experiment,
 }: {
   steps: readonly ProcessConsoleStep[];
   proof: readonly string[];
-  experiment: boolean;
 }) {
   const total = steps.length;
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [reduced, setReduced] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
 
   const current = steps[active] ?? steps[0];
-  const autoPlaying = playing && !reduced && !hovered && !focused;
+  const touring = playing && !reduced;
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -87,99 +69,90 @@ export function ProcessConsole({
   }, []);
 
   useEffect(() => {
-    if (!autoPlaying) return;
+    if (!touring || total < 2) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       setActive((index) => (index + 1) % total);
-    }, 5200);
+    }, 6000);
     return () => window.clearInterval(timer);
-  }, [autoPlaying, total]);
+  }, [touring, total]);
 
   function selectStep(index: number) {
     setActive(((index % total) + total) % total);
     setPlaying(false);
   }
 
-  function handleBlur(event: FocusEvent<HTMLDivElement>) {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
-  }
-
   if (!current) return null;
 
   return (
-    <div
-      className="home-process-board"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
-      onBlurCapture={handleBlur}
-    >
-      <div className="home-process-live" aria-live={autoPlaying ? "off" : "polite"}>
-        <div className="home-process-live-main">
-          <span className="home-process-live-kicker">
-            Stage {String(active + 1).padStart(2, "0")} of {String(total).padStart(2, "0")} · {current.phase}
-          </span>
-          <strong className="home-process-live-title">{current.title}</strong>
-          <span className="home-process-live-get">{current.whatYouGet}</span>
+    <div className="home-process-board">
+      <div className="home-process-main">
+        <div className="home-process-steps-wrap">
+          <p className="home-process-steps-label">Choose a step</p>
+          <ol className="home-process-steps" aria-label="Rexyl sourcing process">
+            {steps.map((step, index) => {
+              const isActive = index === active;
+              return (
+                <li key={step.title} className={isActive ? "is-active" : undefined}>
+                  <button
+                    type="button"
+                    className="home-process-hit"
+                    aria-label={`View stage ${step.number}: ${step.title}`}
+                    aria-pressed={isActive}
+                    onClick={() => selectStep(index)}
+                  >
+                    <span className="home-process-num num">{step.number}</span>
+                    <span className="home-process-step-name">{step.title}</span>
+                    <span className="home-process-step-phase">{step.phase}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </div>
-        <div className="home-process-live-controls">
-          <button
-            type="button"
-            className="home-process-ctrl"
-            aria-label="Previous process stage"
-            onClick={() => selectStep(active - 1)}
-          >
-            <ChevronIcon direction="left" />
-          </button>
-          <button
-            type="button"
-            className={`home-process-ctrl home-process-ctrl-play${playing && !reduced ? " is-playing" : ""}`}
-            aria-label={playing && !reduced ? "Pause process tour" : "Play process tour"}
-            aria-pressed={playing && !reduced}
-            onClick={() => setPlaying((value) => !value)}
-          >
-            {playing && !reduced ? <PauseIcon /> : <PlayIcon />}
-          </button>
-          <button
-            type="button"
-            className="home-process-ctrl"
-            aria-label="Next process stage"
-            onClick={() => selectStep(active + 1)}
-          >
-            <ChevronIcon direction="right" />
-          </button>
-        </div>
-      </div>
-      <div className="home-process-track" aria-hidden="true">
-        <span style={{ width: `${((active + 1) / total) * 100}%` }} />
-      </div>
 
-      <ol
-        className={`home-process-steps${experiment ? " experiment-process-grid" : ""}`}
-        aria-label="Rexyl sourcing process"
-      >
-        {steps.map((step, index) => {
-          const isActive = index === active;
-          return (
-            <li key={step.title} className={isActive ? "is-active" : undefined}>
+        <div className="home-process-live" aria-live={touring ? "off" : "polite"}>
+          <div className="home-process-live-top">
+            <p className="home-process-live-kicker">
+              <span className="num">
+                {String(active + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
+              </span>
+              {current.phase}
+            </p>
+            {reduced ? null : (
               <button
                 type="button"
-                className="home-process-hit"
-                aria-label={`View stage ${step.number}: ${step.title}`}
-                aria-pressed={isActive}
-                onClick={() => selectStep(index)}
-              />
-              <div className="home-process-step-top">
-                <span className="home-process-num num">{step.number}</span>
-                <span className="home-process-phase">{step.phase}</span>
-              </div>
-              <h3>{step.title}</h3>
-              <p className="home-process-copy">{step.body}</p>
-              <span className="home-process-get">{step.whatYouGet}</span>
-            </li>
-          );
-        })}
-      </ol>
+                className={`home-process-play${touring ? " is-playing" : ""}`}
+                aria-label={touring ? "Pause process tour" : "Play process tour"}
+                aria-pressed={touring}
+                onClick={() => setPlaying((value) => !value)}
+              >
+                {touring ? <PauseIcon /> : <PlayIcon />}
+                <span>{touring ? "Pause" : "Play"}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="home-process-live-body" key={active}>
+            <h3 className="home-process-live-title">{current.title}</h3>
+            <p className="home-process-live-summary">{current.body}</p>
+            <div className="home-process-give">
+              <span>What you get</span>
+              <strong>{current.whatYouGet}</strong>
+            </div>
+          </div>
+
+          <div className="home-process-track" aria-hidden="true">
+            <span style={{ width: `${((active + 1) / total) * 100}%` }} />
+          </div>
+          <div className="home-process-live-foot">
+            <span>
+              {active + 1} of {total} stages
+            </span>
+            <span>Click any stage to explore</span>
+          </div>
+        </div>
+      </div>
 
       <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
         {proof.map((item) => (

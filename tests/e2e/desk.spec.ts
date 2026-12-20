@@ -212,7 +212,7 @@ test("the homepage process section presents a structured workflow", async ({ pag
 
   if (experimentEnabled) {
     await expect(process.locator(".home-process-steps")).toContainText("Introduce");
-    await expect(process.locator(".home-process-steps")).toContainText(
+    await expect(process.locator(".home-process-live")).toContainText(
       "Share your company, product and destination market.",
     );
   } else {
@@ -616,13 +616,28 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "/brief",
   );
 
+  const reportVideo = page.locator(".dpp-video");
+  await expect(reportVideo).toBeVisible();
+  await expect(reportVideo).toHaveAttribute("poster", "/media/dpp-report-poster.jpg");
+  await expect(reportVideo.locator("source")).toHaveAttribute("src", "/media/dpp-report.mp4");
+  await page.getByRole("button", { name: /Play report video/i }).click();
+  await expect(reportVideo).toHaveJSProperty("controls", true);
+  await reportVideo.evaluate((element) => {
+    const video = element as HTMLVideoElement;
+    video.pause();
+    video.currentTime = 0;
+  });
+
   const explorer = page.locator(".dpp-explorer");
   await expect(explorer).toBeVisible();
+  await expect(explorer.locator(".dpp-example")).toContainText("Organic cotton pique polo");
+  await expect(explorer.locator(".dpp-example")).toContainText("Demo data");
   await expect(explorer.getByRole("tab")).toHaveCount(6);
   await explorer.getByRole("tab", { name: /Traceability/ }).click();
   await expect(explorer.getByRole("tab", { name: /Traceability/ })).toHaveAttribute("aria-selected", "true");
   await expect(explorer.locator(".dpp-screen")).toContainText("Tier 1–3 parties");
   await expect(explorer.locator(".dpp-screen")).toContainText("Staff-only detail");
+  await expect(explorer.locator(".dpp-screen")).toContainText("Origin, making and assembly can be linked");
   await expect(explorer.getByRole("button", { name: "Play visual briefing" })).toBeVisible();
   await explorer.getByRole("button", { name: "Play visual briefing" }).click();
   await expect(explorer.getByRole("button", { name: "Pause visual briefing" })).toBeVisible();
