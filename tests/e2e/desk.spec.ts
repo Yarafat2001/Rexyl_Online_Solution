@@ -199,6 +199,35 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await expect(page.getByRole("button", { name: "Open Ask Rexyl chat" })).toBeFocused();
 });
 
+test("the homepage process section presents a structured workflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const process = page.locator(".home-process");
+  await expect(process.getByRole("heading", { level: 2 })).toContainText("One clear process, from brief to");
+  await expect(process.locator(".home-process-steps li")).toHaveCount(experimentEnabled ? 6 : 4);
+  await expect(process.locator(".home-process-link")).toHaveAttribute("href", "/how-we-communicate");
+  await expect(process.locator(".home-process-proof li")).toHaveCount(3);
+  await expect(process.locator(".home-process-outcome")).toHaveCount(0);
+
+  if (experimentEnabled) {
+    await expect(process.locator(".home-process-steps")).toContainText("Introduce");
+    await expect(process.locator(".home-process-steps")).toContainText(
+      "Share your company, product and destination market.",
+    );
+  } else {
+    await expect(process.locator(".home-process-steps")).toContainText("Understand");
+  }
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `homepage process horizontal overflow at ${width}px`).toBe(0);
+  }
+});
+
 test("the hero gallery steps through every category one at a time", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -229,7 +258,6 @@ test("the hero gallery steps through every category one at a time", async ({ pag
 });
 
 test("header search suggests categories and opens full results", async ({ page }) => {
-  test.skip(!experimentEnabled, "Header search is enabled with NEXT_PUBLIC_EXPERIMENT=1.");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const search = page.locator("#header-product-search");
@@ -252,7 +280,6 @@ test("header search suggests categories and opens full results", async ({ page }
 });
 
 test("mobile header search opens an accessible search dialog", async ({ page }) => {
-  test.skip(!experimentEnabled, "Header search is enabled with NEXT_PUBLIC_EXPERIMENT=1.");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.locator("#header-product-search")).toBeHidden();
@@ -349,6 +376,241 @@ test("category chat dictates spoken questions and says answers aloud", async ({ 
   expect(await page.evaluate(() => window.__spoken)).toContain("Polos, tees, hoodies");
   await answerSay.click();
   await expect(answerSay).toHaveAttribute("aria-pressed", "false");
+});
+
+test("how we communicate presents a concise visual workflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/how-we-communicate");
+
+  await expect(
+    page.getByRole("heading", { name: "Six clear steps. One named contact. No guesswork." }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "See every step in motion." })).toBeVisible();
+
+  const stepTitles = ["Introduce", "Define", "Qualify", "Sample & cost", "Commit", "Follow through"];
+  const previewTabs = page.getByRole("tablist", { name: "Workflow stages" }).getByRole("tab");
+  await expect(previewTabs).toHaveCount(6);
+  for (const [index, title] of stepTitles.entries()) {
+    await expect(previewTabs.nth(index)).toContainText(String(index + 1).padStart(2, "0"));
+    await expect(previewTabs.nth(index)).toContainText(title);
+  }
+  await expect(previewTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".comm-step-card")).toHaveCount(0);
+  await expect(page.getByText("Animated example")).toHaveCount(0);
+  await expect(page.locator(".comm-live-cta")).toHaveAttribute("href", "/brief");
+
+  // The whole workflow panel fits within the first desktop screen.
+  const workflowBox = await page.locator(".comm-live").boundingBox();
+  expect(workflowBox).not.toBeNull();
+  expect(workflowBox!.y + workflowBox!.height).toBeLessThanOrEqual(900);
+
+  // Selecting a stage jumps to it immediately while autoplay stays active.
+  await previewTabs.nth(2).click();
+  await expect(previewTabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  const previewPanel = page.getByRole("tabpanel");
+  await expect(previewPanel).toContainText("Capacity & compliance");
+  await expect(previewPanel).toContainText("Capacity matched");
+  await expect(previewPanel).toContainText("Proceed to sampling");
+  await expect(previewPanel).toHaveClass(/is-playing/);
+  await expect(page.locator(".comm-live-player-bar")).not.toHaveClass(/is-static/);
+  await expect(page.locator(".comm-live-seg")).toHaveCount(6);
+  await expect(page.locator(".comm-live-seg.is-active i")).toHaveCount(1);
+  const caption = page.locator(".comm-live-caption");
+  await expect(caption).toContainText("We review");
+  await expect(caption).toContainText("We check capacity, compliance and fit for your requirement.");
+  await expect(caption).toContainText("A written decision: proceed, ask for details or decline");
+
+  // Keyboard navigation works on the integrated vertical stage rail.
+  await previewTabs.nth(2).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(previewTabs.nth(3)).toHaveAttribute("aria-selected", "true");
+  await expect(caption).toContainText("Review the sampling plan and approve the itemised quotation.");
+  await page.keyboard.press("Home");
+  await expect(previewTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+
+  // Autoplay resumes after user interaction and advances like a video.
+  await expect(previewTabs.nth(1)).toHaveAttribute("aria-selected", "true", { timeout: 7000 });
+
+  // The old simulation, interaction log and playback controls are gone.
+  await expect(page.getByText("Live process simulation")).toHaveCount(0);
+  await expect(page.getByText("Active customer interaction log")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Log customer question or update...")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /pause|replay/i })).toHaveCount(0);
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `horizontal overflow at ${width}px`).toBe(0);
+  }
+
+  // Reduced-motion visitors get the same result without automatic movement.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(previewTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toHaveClass(/is-static/);
+  await expect(page.locator(".comm-live-player-bar")).toHaveClass(/is-static/);
+  await expect(page.locator(".comm-live-seg.is-active i")).toHaveCount(0);
+});
+
+test("capabilities presents a structured sourcing portfolio", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/capabilities");
+
+  await expect(page.getByRole("heading", { level: 1, name: "What can we source for you?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What are you looking to make?" })).toBeVisible();
+  await expect(page.locator(".cap-search-summary")).toContainText("8");
+  await expect(page.locator("#header-product-search")).toBeVisible();
+
+  const coreCards = page.locator(".cap-card");
+  await expect(coreCards).toHaveCount(4);
+  for (const title of ["Knits", "Woven", "Denim", "Sweaters"]) {
+    await expect(page.locator("#core-categories").getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+  await expect(
+    page.locator("#core-categories").getByRole("link", { name: "Explore knits" }),
+  ).toHaveAttribute("href", "/capabilities/knits");
+  await expect(coreCards.first().getByRole("link", { name: "Start a brief" })).toHaveAttribute(
+    "href",
+    "/brief?category=KNITS",
+  );
+
+  const extraCards = page.locator(".cap-extra-card");
+  await expect(extraCards).toHaveCount(4);
+  for (const title of ["Workwear", "Terry towels", "Organic-fibre enquiries", "Fair-trade enquiries"]) {
+    await expect(
+      page.locator("#additional-enquiries").getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(extraCards.first().getByRole("link", { name: "Explore category" })).toHaveAttribute(
+    "href",
+    "/capabilities/workwear",
+  );
+
+  await expect(page.getByRole("heading", { name: "Clear answers, confirmed in writing." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read about materials" })).toHaveAttribute("href", "/materials");
+  await expect(page.locator(".cap-help-actions").getByRole("link", { name: "Ask about another product" })).toHaveAttribute(
+    "href",
+    "/brief?category=OTHER",
+  );
+
+  // Quick searches are plain links and use the same query route as the header search.
+  await page.locator(".cap-search-chips").getByRole("link", { name: "Towels", exact: true }).click();
+  await expect(page).toHaveURL(/\/capabilities\?q=towels$/);
+  await expect(page.locator(".cap-query-status")).toContainText("Showing 1 result");
+  await expect(page.locator(".cap-query-status")).toContainText("“towels”");
+  await expect(page.locator(".cap-extra-card")).toHaveCount(1);
+  await expect(page.locator(".cap-extra-card")).toContainText("Terry towels");
+  await page.locator(".cap-query-status").getByRole("link", { name: "Clear search" }).click();
+  await expect(page).toHaveURL(/\/capabilities$/);
+
+  // The on-page filter narrows the portfolio and reports the result count.
+  await page.locator("#cap-filter-input").fill("organic");
+  await page.locator(".cap-search-submit").click();
+  await expect(page).toHaveURL(/\/capabilities\?q=organic$/);
+  await expect(page.locator(".cap-query-status")).toContainText("Showing 1 result");
+  await expect(page.locator(".cap-card")).toHaveCount(0);
+  await expect(page.locator(".cap-extra-card")).toHaveCount(1);
+  await expect(page.locator(".cap-extra-card")).toContainText("Organic-fibre enquiries");
+
+  // No match keeps the next step obvious instead of showing empty sections.
+  await page.locator("#cap-filter-input").fill("submarine");
+  await page.locator(".cap-search-submit").click();
+  await expect(page).toHaveURL(/\/capabilities\?q=submarine$/);
+  await expect(page.locator(".cap-empty")).toContainText("No match for “submarine” yet.");
+  await expect(page.locator(".cap-card")).toHaveCount(0);
+  await expect(page.locator(".cap-extra-card")).toHaveCount(0);
+  await expect(page.locator(".cap-empty").getByRole("link", { name: "Start an open brief" })).toHaveAttribute(
+    "href",
+    "/brief?category=OTHER",
+  );
+
+  await page.goto("/capabilities");
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `capabilities horizontal overflow at ${width}px`).toBe(0);
+  }
+});
+
+test("about presents a structured company profile and public routes", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/about");
+
+  await expect(page.getByRole("heading", { level: 1, name: "A sourcing company, clear about its role." })).toBeVisible();
+  await expect(page.locator(".about-portrait img")).toBeVisible();
+  await expect(page.locator(".about-role-card")).toHaveCount(2);
+  await expect(page.locator("#about-do-title")).toHaveText("What we do");
+  await expect(page.locator("#about-dont-title")).toHaveText("What we do not do");
+  await expect(page.getByRole("heading", { name: "Clarity is part of the service." })).toBeVisible();
+  await expect(page.locator(".about-principle")).toHaveCount(3);
+  await expect(page.getByRole("link", { name: "Explore the six-step standard" })).toHaveAttribute(
+    "href",
+    "/how-we-communicate",
+  );
+  await expect(page.getByRole("heading", { name: "Markets and Dhaka office" })).toBeVisible();
+  await expect(page.locator(".about-quote")).toContainText("Khairul Alam");
+  await expect(page.locator(".about-facts")).toContainText("USA");
+  await expect(page.locator(".about-facts")).toContainText("Nordic Europe");
+  await expect(page.locator(".about-facts")).toContainText("Middle East");
+  await expect(page.locator(".about-facts")).toContainText("Road-12, House-39");
+  await expect(page.locator(".about-facts")).toContainText("6 documented stages");
+  await expect(page.locator(".about-contact-list")).toContainText("info@rexyl.net");
+  await expect(page.locator(".about-contact-list")).toContainText("khairul@rexyl.net");
+  await expect(page.locator(".about-contact-panel").getByRole("link", { name: "Start a sourcing brief" })).toHaveAttribute(
+    "href",
+    "/brief",
+  );
+  await expect(page.locator(".about-portrait-badge")).toContainText("06");
+  await expect(page.locator(".about-assistant-flow")).toContainText("Approved docs");
+  await expect(page.getByRole("heading", { name: "Grounded information assistant" })).toBeVisible();
+  await expect(page.locator('main a[href*="/desk"]')).toHaveCount(0);
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `about horizontal overflow at ${width}px`).toBe(0);
+  }
+});
+
+test("the DPP insight stays qualified and does not promote staff tools", async ({ page, request }) => {
+  const response = await request.get("/insights/digital-product-passport");
+  if (!experimentEnabled) {
+    expect(response.status()).toBe(404);
+    return;
+  }
+  expect(response.status()).toBe(200);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/insights/digital-product-passport");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Digital Product Passport");
+  await expect(page.locator(".experiment-article")).toContainText("REXYL READINESS FRAMEWORK");
+  await expect(page.locator(".experiment-article")).toContainText("not an official EU-mandated data schema");
+  await expect(page.locator(".experiment-article")).toContainText("not an EU registry entry or a declaration of conformity");
+  await expect(page.locator(".experiment-status")).toContainText("has not yet been adopted");
+  await expect(page.locator(".experiment-status")).toContainText("Article 4(4)");
+  await expect(page.locator(".experiment-status")).toContainText("19 July 2026");
+  await expect(page.locator(".experiment-status-disclaimer")).toContainText("not legal advice");
+  await expect(page.locator(".experiment-status-disclaimer")).toContainText("not a declaration of conformity");
+  await expect(page.getByRole("link", { name: /Open staff DPP workspace/i })).toHaveCount(0);
+  await expect(page.locator('main a[href*="/desk"]')).toHaveCount(0);
+  await expect(page.locator(".experiment-publication-note").getByRole("link", { name: "Discuss a passport workflow" })).toHaveAttribute(
+    "href",
+    "/brief",
+  );
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `DPP insight horizontal overflow at ${width}px`).toBe(0);
+  }
 });
 
 test("public pages render", async ({ request }) => {
