@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow, Playfair_Display } from "next/font/google";
 import { site } from "@/content/site";
 import { BackToTop } from "@/components/site-chrome";
+import { GlobalAssistant } from "@/components/global-assistant";
 import "./globals.css";
 
 const sans = Barlow({
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         {children}
         <BackToTop />
+        <GlobalAssistant />
       </body>
     </html>
   );

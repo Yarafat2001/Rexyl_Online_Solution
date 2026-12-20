@@ -61,10 +61,15 @@ function extractiveAnswer(matches: Array<{ source: { title: string; body: string
 
 type ProviderResult = { text: string; tokensIn?: number; tokensOut?: number };
 
-async function callProvider(question: string, context: string): Promise<ProviderResult | null> {
+function providerPrompt(question: string, context: string, conversation: string): string {
+  return `${conversation ? `RECENT CONVERSATION (resolve follow-up wording only; answer strictly from APPROVED CONTEXT):\n${conversation}\n\n` : ""}APPROVED CONTEXT:\n${context}\n\nQUESTION:\n${question}`;
+}
+
+async function callProvider(question: string, context: string, conversation = ""): Promise<ProviderResult | null> {
   const { provider, apiKey, model } = config.assistant;
   if (!provider || !apiKey) return null;
   const timeout = AbortSignal.timeout(8_000);
+  const prompt = providerPrompt(question, context, conversation);
 
   if (provider === "openai") {
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -76,7 +81,7 @@ async function callProvider(question: string, context: string): Promise<Provider
         max_tokens: 400,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `APPROVED CONTEXT:\n${context}\n\nQUESTION:\n${question}` },
+          { role: "user", content: prompt },
         ],
       }),
       signal: timeout,
@@ -103,7 +108,7 @@ async function callProvider(question: string, context: string): Promise<Provider
         max_tokens: 400,
         temperature: 0.2,
         system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: `APPROVED CONTEXT:\n${context}\n\nQUESTION:\n${question}` }],
+        messages: [{ role: "user", content: prompt }],
       }),
       signal: timeout,
     });
@@ -126,7 +131,7 @@ async function callProvider(question: string, context: string): Promise<Provider
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: [
-            { role: "user", parts: [{ text: `APPROVED CONTEXT:\n${context}\n\nQUESTION:\n${question}` }] },
+            { role: "user", parts: [{ text: prompt }] },
           ],
           generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
         }),
@@ -167,6 +172,7 @@ export async function answerQuestion(input: {
     : (await repo.createAssistantSession({ source: input.source, ipHash: input.ipHash })).id;
 
   const history = await repo.assistantMessages(sessionId);
+  const priorUserTurns = history.filter((m) => m.role === "USER").slice(-2).map((m) => m.content);
   const turnsRemaining = Math.max(0, config.assistant.maxTurns - history.filter((m) => m.role === "USER").length);
 
   if (turnsRemaining === 0) {
@@ -198,7 +204,14 @@ export async function answerQuestion(input: {
   const started = Date.now();
   let matches;
   try {
-    matches = await repo.searchKnowledge(question, config.assistant.topK);
+    const wordCount = question.split(/\s+/).filter(Boolean).length;
+    const isFollowUp =
+      wordCount <= 4 ||
+      /^(?:and|also|what about|how about|it|they|them|those|that|this|why|tell me more|can you explain|more)\b/i.test(question);
+    const retrievalQuery = (isFollowUp ? [...priorUserTurns.slice(-1), question] : [question])
+      .join(" ")
+      .slice(0, config.assistant.maxInputChars);
+    matches = await repo.searchKnowledge(retrievalQuery, config.assistant.topK);
   } catch {
     return finish(repo, sessionId, {
       answer: FALLBACK_COPY.provider,
@@ -245,7 +258,12 @@ export async function answerQuestion(input: {
   if (config.assistant.provider && config.assistant.apiKey) {
     try {
       const context = matches.map((m, i) => `[${i + 1}] ${m.source.title}\n${m.source.body}`).join("\n\n");
-      const provider = await callProvider(question, context);
+      const conversation = history
+        .filter((m) => m.role === "USER" || m.role === "ASSISTANT")
+        .slice(-4)
+        .map((m) => `${m.role === "USER" ? "Buyer" : "Assistant"}: ${m.content}`)
+        .join("\n");
+      const provider = await callProvider(question, context, conversation);
       if (provider?.text) {
         answer = provider.text;
         mode = "ai";

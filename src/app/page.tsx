@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type TransitionEvent as ReactTransitionEvent } from "react";
+import { useEffect, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
-import { AssistantPanel } from "@/components/assistant-panel";
+import { ProcessConsole } from "@/components/process-console";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
 import { communicationSteps } from "@/content/communication-steps";
@@ -85,9 +85,6 @@ export default function HomePage() {
   const [categorySearch, setCategorySearch] = useState("");
   const [galleryHovered, setGalleryHovered] = useState(false);
   const [galleryFocused, setGalleryFocused] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMounted, setChatMounted] = useState(false);
-  const chatLauncherRef = useRef<HTMLButtonElement>(null);
   const activeHeroSlide = galleryPosition % heroCategoryCount;
   const heroSlide = getHomeCategory(activeHeroSlide);
   const matchingCategories = homeCategories
@@ -99,23 +96,21 @@ export default function HomePage() {
         phase: step.phase,
         title: step.title,
         body: step.summary,
+        whatYouGet: step.whatYouGet,
       }))
     : site.howWeWork.steps.map((step, index) => ({
         number: step.n,
         phase: ["You share", "We match", "We align", "We track"][index] ?? "Stage",
         title: step.title,
         body: step.body,
+        whatYouGet:
+          [
+            "A reference number and a named desk contact",
+            "A shortlist of manufacturing partners matched to your requirement",
+            "Sampling and costing aligned in writing before commitments",
+            "Production checkpoints and shipping documents shared as agreed",
+          ][index] ?? "A written summary of the next step",
       }));
-
-  function openChat() {
-    setChatMounted(true);
-    setChatOpen(true);
-  }
-
-  const closeChat = useCallback(() => {
-    setChatOpen(false);
-    chatLauncherRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -164,15 +159,6 @@ export default function HomePage() {
       setGalleryPosition(normalizeGalleryPosition(galleryPosition));
     }
   }
-
-  useEffect(() => {
-    if (!chatOpen) return;
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") closeChat();
-    }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [chatOpen, closeChat]);
 
   return (
     <div className={`public-home${experimentEnabled ? " experiment-home" : ""}`}>
@@ -334,48 +320,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="home-process-board">
-              <ol
-                className={`home-process-steps${experimentEnabled ? " experiment-process-grid" : ""}`}
-                aria-label="Rexyl sourcing process"
-              >
-                {processSteps.map((step) => (
-                  <li key={step.title}>
-                    <div className="home-process-step-top">
-                      <span className="home-process-num num">{step.number}</span>
-                      <span className="home-process-phase">{step.phase}</span>
-                    </div>
-                    <h3>{step.title}</h3>
-                    <p className="home-process-copy">{step.body}</p>
-                  </li>
-                ))}
-              </ol>
-
-              <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
-                {site.hero.trust.map((item) => (
-                  <li key={item}>
-                    <svg
-                      aria-hidden="true"
-                      focusable="false"
-                      viewBox="0 0 20 20"
-                      width="17"
-                      height="17"
-                      fill="none"
-                    >
-                      <circle cx="10" cy="10" r="8.2" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.2" />
-                      <path
-                        d="m6.4 10.2 2.4 2.4 4.8-5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ProcessConsole steps={processSteps} proof={site.hero.trust} experiment={experimentEnabled} />
           </div>
         </section>
 
@@ -656,36 +601,6 @@ export default function HomePage() {
       </main>
 
       <SiteFooter />
-      <button
-        ref={chatLauncherRef}
-        type="button"
-        className="home-chat-launcher"
-        aria-label={chatOpen ? "Close Ask Rexyl chat" : "Open Ask Rexyl chat"}
-        aria-expanded={chatOpen}
-        aria-controls="home-chat-panel"
-        onClick={() => (chatOpen ? closeChat() : openChat())}
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
-          <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M8 11h8M8 14.5h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        <span>Ask Rexyl</span>
-      </button>
-      <div
-        id="home-chat-panel"
-        className={`home-chat-window ${chatOpen ? "is-open" : "is-closing"}`}
-        hidden={!chatMounted}
-        aria-hidden={!chatOpen}
-        inert={!chatOpen}
-      >
-        {chatMounted ? (
-          <AssistantPanel
-            suggestions={site.assistant.suggestions}
-            source="homepage_widget"
-            onClose={closeChat}
-          />
-        ) : null}
-      </div>
       <AnalyticsPing event="page_view" />
     </div>
   );

@@ -219,6 +219,18 @@ test("the homepage process section presents a structured workflow", async ({ pag
     await expect(process.locator(".home-process-steps")).toContainText("Understand");
   }
 
+  await expect(process.locator(".home-process-live")).toBeVisible();
+  await expect(process.locator(".home-process-track")).toBeVisible();
+  const stageButton = experimentEnabled
+    ? process.getByRole("button", { name: "View stage 03: Qualify" })
+    : process.getByRole("button", { name: "View stage 02: Source" });
+  await stageButton.click();
+  await expect(process.locator(".home-process-live-title")).toHaveText(experimentEnabled ? "Qualify" : "Source");
+  await expect(stageButton).toHaveAttribute("aria-pressed", "true");
+  await expect(process.getByRole("button", { name: "Play process tour" })).toBeVisible();
+  await process.getByRole("button", { name: "Play process tour" }).click();
+  await expect(process.getByRole("button", { name: "Pause process tour" })).toBeVisible();
+
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const overflow = await page.evaluate(
@@ -604,6 +616,17 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "/brief",
   );
 
+  const explorer = page.locator(".dpp-explorer");
+  await expect(explorer).toBeVisible();
+  await expect(explorer.getByRole("tab")).toHaveCount(6);
+  await explorer.getByRole("tab", { name: /Traceability/ }).click();
+  await expect(explorer.getByRole("tab", { name: /Traceability/ })).toHaveAttribute("aria-selected", "true");
+  await expect(explorer.locator(".dpp-screen")).toContainText("Tier 1–3 parties");
+  await expect(explorer.locator(".dpp-screen")).toContainText("Staff-only detail");
+  await expect(explorer.getByRole("button", { name: "Play visual briefing" })).toBeVisible();
+  await explorer.getByRole("button", { name: "Play visual briefing" }).click();
+  await expect(explorer.getByRole("button", { name: "Pause visual briefing" })).toBeVisible();
+
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const overflow = await page.evaluate(
@@ -611,6 +634,25 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     );
     expect(overflow, `DPP insight horizontal overflow at ${width}px`).toBe(0);
   }
+});
+
+test("ASK Rexyl is available on public pages and cites approved sources", async ({ page }) => {
+  await page.goto("/materials", { waitUntil: "networkidle" });
+  const launcher = page.getByRole("button", { name: "Open Ask Rexyl chat" });
+  await expect(launcher).toBeVisible();
+  await launcher.click();
+  const assistant = page.getByRole("region", { name: "Ask Rexyl message assistant" });
+  await expect(assistant).toBeVisible();
+  await page
+    .getByRole("button", { name: "What should apparel buyers know about Digital Product Passports?" })
+    .click();
+  const answer = page.locator(".ask-msg.is-assistant").last();
+  await expect(answer).toContainText(/delegated act|not legal advice/i, { timeout: 20_000 });
+  await expect(answer.locator(".ask-sources")).toContainText("Digital Product Passports and Rexyl readiness");
+  await expect(answer).toContainText("not legal advice");
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(assistant).not.toBeVisible();
+  await expect(launcher).toBeFocused();
 });
 
 test("public pages render", async ({ request }) => {

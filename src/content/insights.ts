@@ -53,8 +53,8 @@ export const digitalProductPassport = {
     "Regulation (EU) 2024/1781 (ESPR) is in force, but textile-specific Digital Product Passport requirements depend on a delegated act that has not yet been adopted. Commission planning has indicatively pointed to adoption around 2027; no textile-specific DPP deadline is fixed until the delegated act is adopted and published. Under ESPR Article 4(4), a delegated act generally applies no earlier than 18 months after it enters into force, subject to limited exceptions, and the adopted act will set the actual compliance date. Other ESPR rules apply now: for example, the Article 25 ban on destroying unsold apparel and clothing accessories has applied since 19 July 2026, does not apply to micro and small enterprises, and applies to medium-sized enterprises from 19 July 2030.",
   disclaimer:
     "General information only: this page is not legal advice and is not a declaration of conformity or certification. Verify obligations against the adopted delegated act, official EU sources and qualified counsel before placing products on the EU market.",
-  mediaEyebrow: "MEDIA BRIEFING",
-  mediaTitle: "Video briefing unavailable",
+  mediaEyebrow: "INTERACTIVE VISUAL BRIEFING",
+  mediaTitle: "See how a batch passport is assembled — area by area.",
   mediaBody:
-    "No external news broadcast is hosted on this page. For a walkthrough of Rexyl’s batch-level DPP workflow, request a live demo through our sourcing desk.",
+    "Play the six-chapter briefing or select any readiness area to inspect what Rexyl’s current module can record, what is supplied only when provided, and which fields are not yet structured. Every screen is illustrative and clearly labelled.",
 } as const;

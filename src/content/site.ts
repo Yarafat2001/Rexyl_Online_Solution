@@ -159,7 +159,7 @@ export const site = {
     note: "Workwear, terry towels, organic-fibre or fair-trade requirements, and mixed programmes can be described under Other / not sure. Product fit and supporting documents are reviewed for each brief.",
   },
   assistant: {
-    kicker: "Ask Rexyl · Message desk",
+    kicker: "ASK Rexyl · Message desk",
     title: "Questions on process, categories or how we work?",
     body: "Use our single scoped message assistant below. It answers strictly from approved Rexyl documentation, cites its sources, and hands straight into a brief when you are ready.",
     suggestions: [
@@ -167,6 +167,7 @@ export const site = {
       "What happens after I submit a brief?",
       "Do you coordinate imported fabrics?",
       "Where is your office and what are your hours?",
+      "What should apparel buyers know about Digital Product Passports?",
     ],
     footnote: "For pricing, MOQ, timelines or factory capability on a specific order, start a sourcing brief so a named coordinator replies in writing.",
   },

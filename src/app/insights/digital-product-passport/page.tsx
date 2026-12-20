@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { DppExplorer } from "@/components/dpp-explorer";
 import { digitalProductPassport } from "@/content/insights";
 
 export const metadata: Metadata = {
@@ -162,12 +163,21 @@ export default function DigitalProductPassportPage() {
             </div>
           </section>
 
-          <section className="experiment-article-section">
+          <section className="experiment-article-section experiment-briefing" id="visual-briefing">
             <div className="container">
-              <div className="experiment-video-placeholder experiment-video-unavailable">
-                <p className="experiment-source-label">{digitalProductPassport.mediaEyebrow}</p>
-                <h2>{digitalProductPassport.mediaTitle}</h2>
+              <div className="experiment-briefing-head">
+                <div>
+                  <p className="experiment-source-label">{digitalProductPassport.mediaEyebrow}</p>
+                  <h2>{digitalProductPassport.mediaTitle}</h2>
+                </div>
                 <p>{digitalProductPassport.mediaBody}</p>
+              </div>
+              <DppExplorer areas={digitalProductPassport.areas} />
+              <div className="experiment-briefing-foot">
+                <p>
+                  This visual briefing is an illustrative map of Rexyl&rsquo;s current batch-level module. It does not show a
+                  live batch, an EU registry entry or a declaration of conformity.
+                </p>
                 <Link href="/brief" className="btn btn-primary btn-sm">Request a live demo</Link>
               </div>
             </div>
