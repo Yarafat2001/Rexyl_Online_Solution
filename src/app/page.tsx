@@ -93,6 +93,19 @@ export default function HomePage() {
   const matchingCategories = homeCategories
     .map((category, index) => ({ category, index }))
     .filter(({ category }) => matchesHomeCategory(category, categorySearch));
+  const processSteps = experimentEnabled
+    ? communicationSteps.map((step, index) => ({
+        number: String(index + 1).padStart(2, "0"),
+        phase: step.phase,
+        title: step.title,
+        body: step.summary,
+      }))
+    : site.howWeWork.steps.map((step, index) => ({
+        number: step.n,
+        phase: ["You share", "We match", "We align", "We track"][index] ?? "Stage",
+        title: step.title,
+        body: step.body,
+      }));
 
   function openChat() {
     setChatMounted(true);
@@ -302,35 +315,67 @@ export default function HomePage() {
 
         <section className="home-section home-process" id="how">
           <div className="container">
-            <div className="home-section-heading">
-              <div>
+            <div className="home-process-head">
+              <div className="home-process-heading">
                 <p className="k">How we work</p>
-                <h2>One clear process, from brief to follow-through.</h2>
+                <h2>
+                  One clear process, from brief to <em>follow-through.</em>
+                </h2>
               </div>
-              <Link href="/how-we-communicate" className="home-text-link">
-                See the communication standard <ArrowIcon />
-              </Link>
+              <div className="home-process-aside">
+                <p className="home-process-lede">
+                  {experimentEnabled
+                    ? "Six clear stages, from first brief to delivery. Every stage is confirmed in writing."
+                    : "Four clear stages, one accountable desk. Every decision is confirmed in writing."}
+                </p>
+                <Link href="/how-we-communicate" className="home-process-link">
+                  See how each step works <ArrowIcon />
+                </Link>
+              </div>
             </div>
-            <ol className={`home-process-steps${experimentEnabled ? " experiment-process-grid" : ""}`}>
-              {experimentEnabled
-                ? communicationSteps.map((step, index) => (
-                    <li key={step.title}>
-                      <span>{String(index + 1).padStart(2, "0")}</span>
-                      <h3>{step.title}</h3>
-                      <p>{step.whatYouGet}</p>
-                    </li>
-                  ))
-                : site.howWeWork.steps.map((step) => (
-                    <li key={step.n}>
-                      <span>{step.n}</span>
-                      <h3>{step.title}</h3>
-                      <p>{step.body}</p>
-                    </li>
-                  ))}
-            </ol>
-            <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
-              {site.hero.trust.map((item) => <li key={item}>{item}</li>)}
-            </ul>
+
+            <div className="home-process-board">
+              <ol
+                className={`home-process-steps${experimentEnabled ? " experiment-process-grid" : ""}`}
+                aria-label="Rexyl sourcing process"
+              >
+                {processSteps.map((step) => (
+                  <li key={step.title}>
+                    <div className="home-process-step-top">
+                      <span className="home-process-num num">{step.number}</span>
+                      <span className="home-process-phase">{step.phase}</span>
+                    </div>
+                    <h3>{step.title}</h3>
+                    <p className="home-process-copy">{step.body}</p>
+                  </li>
+                ))}
+              </ol>
+
+              <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
+                {site.hero.trust.map((item) => (
+                  <li key={item}>
+                    <svg
+                      aria-hidden="true"
+                      focusable="false"
+                      viewBox="0 0 20 20"
+                      width="17"
+                      height="17"
+                      fill="none"
+                    >
+                      <circle cx="10" cy="10" r="8.2" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.2" />
+                      <path
+                        d="m6.4 10.2 2.4 2.4 4.8-5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 

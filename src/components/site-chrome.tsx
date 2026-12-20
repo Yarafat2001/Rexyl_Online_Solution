@@ -673,7 +673,7 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
             </Link>
           ) : null}
         </nav>
-        {experimentEnabled ? <HeaderSearch onOpen={() => setMobileOpen(false)} /> : null}
+        <HeaderSearch onOpen={() => setMobileOpen(false)} />
         <div className="nav-cta">
           {experimentEnabled ? (
             <>

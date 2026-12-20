@@ -71,7 +71,7 @@ export default function DigitalProductPassportPage() {
               <h1>{digitalProductPassport.title}</h1>
               <p className="experiment-article-summary">{digitalProductPassport.summary}</p>
               <Link href="#product-information-areas" className="experiment-article-jump">
-                Explore the six information areas
+                Explore the six readiness areas
                 <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
                   <path d="M10 3.5v12m-5-5 5 5 5-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -102,7 +102,7 @@ export default function DigitalProductPassportPage() {
                 </div>
                 <div className="experiment-article-image-badge" aria-hidden="true">
                   <strong>06</strong>
-                  <span>information areas<br />batch-level lens</span>
+                  <span>readiness areas<br />batch-level lens</span>
                 </div>
               </div>
               <figcaption>
@@ -142,7 +142,7 @@ export default function DigitalProductPassportPage() {
                     The current resolver supports batch/lot identity; item-level serial numbers are not part of this workflow.
                   </p>
                 </div>
-                <Link href="/desk/dpp" className="btn btn-primary btn-sm">Open staff DPP workspace</Link>
+                <Link href="/brief" className="btn btn-primary btn-sm">Discuss a passport workflow</Link>
               </div>
             </div>
           </section>
@@ -157,6 +157,7 @@ export default function DigitalProductPassportPage() {
               <aside className="experiment-status" aria-labelledby="experiment-status-title">
                 <h3 id="experiment-status-title">Regulatory status</h3>
                 <p>{digitalProductPassport.status}</p>
+                <p className="experiment-status-disclaimer">{digitalProductPassport.disclaimer}</p>
               </aside>
             </div>
           </section>
