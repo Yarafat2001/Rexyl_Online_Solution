@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { DppExplorer } from "@/components/dpp-explorer";
-import { DppReportVideo } from "@/components/dpp-report-video";
+import { DppProductVisual } from "@/components/dpp-product-visual";
 import { digitalProductPassport } from "@/content/insights";
 
 export const metadata: Metadata = {
@@ -39,10 +39,13 @@ export default function DigitalProductPassportPage() {
                   </svg>
                 </Link>
               </div>
-              <figure className="experiment-article-visual dpp-video-figure">
-                <DppReportVideo video={digitalProductPassport.reportVideo} />
-                <figcaption>{digitalProductPassport.reportVideo.summary}</figcaption>
-              </figure>
+              <div className="experiment-article-visual">
+                <DppProductVisual
+                  areas={digitalProductPassport.areas}
+                  productName={digitalProductPassport.example.name}
+                  productMeta={digitalProductPassport.example.meta}
+                />
+              </div>
             </div>
 
             <div className="dpp-takeaways" aria-label="Report key points">

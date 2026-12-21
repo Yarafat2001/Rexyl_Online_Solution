@@ -176,6 +176,24 @@ export const site = {
     title: "Imported fabrics and raw materials, coordinated with production.",
     body: "When your specification requires fabric or yarn sourced outside Bangladesh, Rexyl coordinates mill sourcing alongside our manufacturing partners — with fabric route agreed early in writing.",
     cta: "Discuss materials in your brief",
+    route: [
+      {
+        label: "Specification",
+        body: "Weight, composition and finish agreed in the brief.",
+      },
+      {
+        label: "Mill sourcing",
+        body: "Fabrics, yarns or trims coordinated outside Bangladesh.",
+      },
+      {
+        label: "Written route",
+        body: "Fabric route agreed early, before bulk booking and dyeing.",
+      },
+      {
+        label: "Production alignment",
+        body: "Mill sourcing aligned with our manufacturing partners.",
+      },
+    ],
     cards: [
       {
         number: "01",

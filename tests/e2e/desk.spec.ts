@@ -212,24 +212,15 @@ test("the homepage process section presents a structured workflow", async ({ pag
 
   if (experimentEnabled) {
     await expect(process.locator(".home-process-steps")).toContainText("Introduce");
-    await expect(process.locator(".home-process-live")).toContainText(
+    await expect(process.locator(".home-process-steps")).toContainText(
       "Share your company, product and destination market.",
     );
+    await expect(process.locator(".home-process-steps")).toContainText("Qualify");
   } else {
     await expect(process.locator(".home-process-steps")).toContainText("Understand");
   }
-
-  await expect(process.locator(".home-process-live")).toBeVisible();
-  await expect(process.locator(".home-process-track")).toBeVisible();
-  const stageButton = experimentEnabled
-    ? process.getByRole("button", { name: "View stage 03: Qualify" })
-    : process.getByRole("button", { name: "View stage 02: Source" });
-  await stageButton.click();
-  await expect(process.locator(".home-process-live-title")).toHaveText(experimentEnabled ? "Qualify" : "Source");
-  await expect(stageButton).toHaveAttribute("aria-pressed", "true");
-  await expect(process.getByRole("button", { name: "Play process tour" })).toBeVisible();
-  await process.getByRole("button", { name: "Play process tour" }).click();
-  await expect(process.getByRole("button", { name: "Pause process tour" })).toBeVisible();
+  await expect(process.locator(".home-process-step-top")).toHaveCount(experimentEnabled ? 6 : 4);
+  await expect(process.locator(".home-process-copy").first()).toBeVisible();
 
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -616,17 +607,16 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "/brief",
   );
 
-  const reportVideo = page.locator(".dpp-video");
-  await expect(reportVideo).toBeVisible();
-  await expect(reportVideo).toHaveAttribute("poster", "/media/dpp-report-poster.jpg");
-  await expect(reportVideo.locator("source")).toHaveAttribute("src", "/media/dpp-report.mp4");
-  await page.getByRole("button", { name: /Play report video/i }).click();
-  await expect(reportVideo).toHaveJSProperty("controls", true);
-  await reportVideo.evaluate((element) => {
-    const video = element as HTMLVideoElement;
-    video.pause();
-    video.currentTime = 0;
-  });
+  await expect(page.locator("video")).toHaveCount(0);
+  const productVisual = page.locator(".dpp-visual-frame");
+  await expect(productVisual).toBeVisible();
+  await expect(productVisual.locator(".dpp-visual-photo")).toHaveAttribute("src", "/images/cat-knits.jpg");
+  await expect(productVisual).toContainText("Animated product passport");
+  await productVisual.getByRole("button", { name: "Show Material in the product walkthrough" }).click();
+  await expect(productVisual.locator(".dpp-visual-data")).toContainText("100% cotton");
+  await expect(productVisual.getByRole("button", { name: "Play product walkthrough" })).toBeVisible();
+  await productVisual.getByRole("button", { name: "Play product walkthrough" }).click();
+  await expect(productVisual.getByRole("button", { name: "Pause product walkthrough" })).toBeVisible();
 
   const explorer = page.locator(".dpp-explorer");
   await expect(explorer).toBeVisible();

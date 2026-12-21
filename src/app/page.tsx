@@ -4,7 +4,6 @@ import { useEffect, useState, type TransitionEvent as ReactTransitionEvent } fro
 import Link from "next/link";
 import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
-import { ProcessConsole } from "@/components/process-console";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
 import { communicationSteps } from "@/content/communication-steps";
@@ -44,6 +43,25 @@ function ArrowIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
       <path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MaterialGlyph({ index }: { index: number }) {
+  if (index === 0) {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
+        <path d="M4 7.2c3.2-1.5 6.4-1.5 9.6 0v10.4c-3.2-1.5-6.4-1.5-9.6 0V7.2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M13.6 7.2c2-1 4-1.3 6.4-.7v10.4c-2.4-.6-4.4-.3-6.4.7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M7 9.4h3.4M7 12h3.4M16.4 9.7h1.2M16.4 12.3h1.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
+      <path d="M6.2 8.4h11.6v9.4H6.2V8.4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8.4 8.4V5.8A3.6 3.6 0 0 1 12 2.2a3.6 3.6 0 0 1 3.6 3.6v2.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M9.2 12.2h5.6M9.2 15h3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   );
 }
@@ -96,20 +114,12 @@ export default function HomePage() {
         phase: step.phase,
         title: step.title,
         body: step.summary,
-        whatYouGet: step.whatYouGet,
       }))
     : site.howWeWork.steps.map((step, index) => ({
         number: step.n,
         phase: ["You share", "We match", "We align", "We track"][index] ?? "Stage",
         title: step.title,
         body: step.body,
-        whatYouGet:
-          [
-            "A reference number and a named desk contact",
-            "A shortlist of manufacturing partners matched to your requirement",
-            "Sampling and costing aligned in writing before commitments",
-            "Production checkpoints and shipping documents shared as agreed",
-          ][index] ?? "A written summary of the next step",
       }));
 
   useEffect(() => {
@@ -320,7 +330,48 @@ export default function HomePage() {
               </div>
             </div>
 
-            <ProcessConsole steps={processSteps} proof={site.hero.trust} />
+            <div className="home-process-board">
+              <ol
+                className={`home-process-steps${experimentEnabled ? " experiment-process-grid" : ""}`}
+                aria-label="Rexyl sourcing process"
+              >
+                {processSteps.map((step) => (
+                  <li key={step.title}>
+                    <div className="home-process-step-top">
+                      <span className="home-process-num num">{step.number}</span>
+                      <span className="home-process-phase">{step.phase}</span>
+                    </div>
+                    <h3>{step.title}</h3>
+                    <p className="home-process-copy">{step.body}</p>
+                  </li>
+                ))}
+              </ol>
+
+              <ul className="home-process-proof" aria-label="Rexyl sourcing standards">
+                {site.hero.trust.map((item) => (
+                  <li key={item}>
+                    <svg
+                      aria-hidden="true"
+                      focusable="false"
+                      viewBox="0 0 20 20"
+                      width="17"
+                      height="17"
+                      fill="none"
+                    >
+                      <circle cx="10" cy="10" r="8.2" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.2" />
+                      <path
+                        d="m6.4 10.2 2.4 2.4 4.8-5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 
@@ -416,10 +467,24 @@ export default function HomePage() {
                 Materials &amp; trims <ArrowIcon />
               </Link>
             </div>
+            <div className="home-materials-route" aria-label="How imported materials are coordinated">
+              {site.materials.route.map((step, index) => (
+                <article key={step.label}>
+                  <span className="home-materials-route-num">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{step.label}</strong>
+                  <p>{step.body}</p>
+                </article>
+              ))}
+            </div>
             <div className="mg">
               {site.materials.cards.map((card, index) => (
                 <Link key={card.number} href="/brief?fabric=REXYL" className="mc">
-                  <span className="home-material-number">0{index + 1}</span>
+                  <span className="home-material-top">
+                    <span className="home-material-number">0{index + 1}</span>
+                    <span className="home-material-icon">
+                      <MaterialGlyph index={index} />
+                    </span>
+                  </span>
                   <h3>{card.title}</h3>
                   <p>{card.body}</p>
                   <span className="home-material-link">Discuss this in your brief <ArrowIcon /></span>
