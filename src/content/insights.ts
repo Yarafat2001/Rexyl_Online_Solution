@@ -1,16 +1,16 @@
 export const digitalProductPassport = {
   category: "Digital product passports",
   eyebrow: "BUYER INSIGHT · BANGLADESH RMG",
-  title: "Digital Product Passport: What Apparel Buyers Sourcing from Bangladesh Should Know",
+  title: "Digital Product Passport: What Bangladesh Apparel Buyers Should Know",
   cardSummary: "A buyer guide to batch-level DPP readiness for Bangladesh’s RMG export market.",
   summary:
-    "The EU is developing product-specific Ecodesign rules for textiles under ESPR. Where a delegated act requires a Digital Product Passport, it will set the required data for that product group. Here is how Rexyl’s six-area readiness framework maps batch-level information to what our current module can record.",
+    "The EU is developing textile-specific Ecodesign rules under ESPR. Where a delegated act requires a Digital Product Passport, it sets the required data. See how Rexyl’s six-area framework maps batch-level information to what our module records.",
   image: "/images/cat-woven.jpg",
   imageAlt: "Folded shirts and trousers in a sourcing studio",
   takeaways: [
     {
       title: "Why it matters",
-      body: "A Bangladesh news report highlighted that greater use of Digital Product Passports is needed to compete in the ready-made garment market.",
+      body: "A Bangladesh news report notes that wider Digital Product Passport use is needed to stay competitive in RMG exports.",
     },
     {
       title: "What the report shows",
@@ -24,7 +24,7 @@ export const digitalProductPassport = {
   frameworkEyebrow: "REXYL READINESS FRAMEWORK",
   frameworkTitle: "Six practical readiness areas",
   moduleIntro:
-    "These six areas are Rexyl’s own framework for organizing batch-level product information, not an official EU-mandated data schema. Buyers often request structured, auditable data alongside shipments; Rexyl’s current module records supported fields when supplied and keeps verification statuses explicit.",
+    "Rexyl’s own framework for organizing batch-level product information — not an official EU-mandated data schema. Our current module records supported fields when supplied and keeps verification statuses explicit.",
   example: {
     name: "Organic cotton jersey tee",
     meta: "180 GSM · Example batch RX-EX-0148 · EU destination",
@@ -68,13 +68,13 @@ export const digitalProductPassport = {
     },
   ],
   publicationNote:
-    "A public GS1 Digital Link view (/01/{GTIN}/10/{Lot}) is generated only after an authorized staff member publishes a batch record. It is a Rexyl product-data view, not an EU registry entry or a declaration of conformity. Confidential supplier tiers and private compliance files are excluded from the public view; the public projection contains no pricing fields. Fields without supplied values display as unknown, and section statuses distinguish unknown or pending_verification from reviewed states.",
+    "A public GS1 Digital Link view (/01/{GTIN}/10/{Lot}) is generated only after authorised staff publish a batch record — batch/lot identity only, not item-level serial numbers. It is a Rexyl product-data view, not an EU registry entry or a declaration of conformity. Supplier tiers, private compliance files and pricing are excluded; missing values show as unknown.",
   advisoryEyebrow: "REXYL ADVISORY",
   advisoryTitle: "Collect product information early",
   advice:
-    "To support planning as EU rules develop, share GTINs where assigned, fibre-composition targets, and compliance requirements at the sourcing brief stage—before bulk fabric booking and dyeing begin in Bangladesh.",
+    "Share GTINs where assigned, fibre-composition targets and compliance requirements at brief stage—before bulk fabric booking and dyeing begin.",
   status:
-    "Regulation (EU) 2024/1781 (ESPR) is in force, but textile-specific Digital Product Passport requirements depend on a delegated act that has not yet been adopted. Commission planning has indicatively pointed to adoption around 2027; no textile-specific DPP deadline is fixed until the delegated act is adopted and published. Under ESPR Article 4(4), a delegated act generally applies no earlier than 18 months after it enters into force, subject to limited exceptions, and the adopted act will set the actual compliance date. Other ESPR rules apply now: for example, the Article 25 ban on destroying unsold apparel and clothing accessories has applied since 19 July 2026, does not apply to micro and small enterprises, and applies to medium-sized enterprises from 19 July 2030.",
+    "Regulation (EU) 2024/1781 (ESPR) is in force, but textile-specific Digital Product Passport requirements depend on a delegated act that has not yet been adopted; Commission planning points indicatively to 2027, and no textile DPP deadline is fixed until it is adopted. Under Article 4(4), a delegated act generally applies no earlier than 18 months after entry into force, subject to limited exceptions. Other rules apply now: the Article 25 ban on destroying unsold apparel and clothing accessories has applied since 19 July 2026 (micro and small enterprises exempt; medium-sized from 19 July 2030).",
   disclaimer:
-    "General information only: this page is not legal advice and is not a declaration of conformity or certification. Verify obligations against the adopted delegated act, official EU sources and qualified counsel before placing products on the EU market.",
+    "General information only — not legal advice, not a declaration of conformity or certification. Verify obligations against the adopted delegated act, official EU sources and qualified counsel before placing products on the EU market.",
 } as const;

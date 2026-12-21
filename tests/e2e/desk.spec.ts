@@ -612,17 +612,11 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
   await expect(heroVideo).toHaveAttribute("poster", "/media/dpp-six-parts-poster.jpg");
   await expect(heroVideo).toHaveJSProperty("muted", true);
   await expect(heroVideo).toHaveJSProperty("loop", true);
-  await expect(page.locator(".dpp-video-caption")).toContainText(
-    "Not a live batch, EU registry entry or declaration of conformity",
-  );
+  await expect(page.locator(".dpp-video figcaption")).toHaveCount(0);
+  await expect(page.locator(".dpp-video button")).toHaveCount(0);
+  await expect(page.locator(".dpp-video-caption")).toHaveCount(0);
   await expect.poll(() => heroVideo.evaluate((element) => (element as HTMLVideoElement).readyState >= 2)).toBe(true);
-  if (await heroVideo.evaluate((element) => (element as HTMLVideoElement).paused)) {
-    await page.getByRole("button", { name: "Play product passport animation" }).click();
-  }
   await expect.poll(() => heroVideo.evaluate((element) => !(element as HTMLVideoElement).paused)).toBe(true);
-  await page.getByRole("button", { name: "Pause product passport animation" }).click();
-  await expect.poll(() => heroVideo.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(true);
-  await expect(page.getByRole("button", { name: "Play product passport animation" })).toBeVisible();
   await expect(page.locator(".dpp-analysis")).toHaveCount(0);
 
   const areaCards = page.locator(".experiment-area-grid .experiment-area-card");

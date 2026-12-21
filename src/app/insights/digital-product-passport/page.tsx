@@ -129,10 +129,6 @@ export default function DigitalProductPassportPage() {
                 <div>
                   <h3>How a batch passport becomes public</h3>
                   <p>{digitalProductPassport.publicationNote}</p>
-                  <p className="small">
-                    The current resolver supports batch/lot identity; item-level serial numbers are not part of this
-                    workflow.
-                  </p>
                 </div>
                 <Link href="/brief" className="btn btn-primary btn-sm">
                   Discuss a passport workflow
