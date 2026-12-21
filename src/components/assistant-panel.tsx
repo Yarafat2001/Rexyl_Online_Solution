@@ -231,7 +231,6 @@ export function AssistantPanel({
         <span className={`ask-live-dot${deskStatus?.open ? " is-open" : ""}`} aria-hidden="true" />
         <span>{deskStatus?.label ?? "Dhaka desk · Sun–Thu 09:00–18:00"}</span>
         {deskStatus ? <span className="ask-live-time">{deskStatus.time}</span> : null}
-        <span className="ask-live-tag">RAG</span>
       </div>
 
       <div ref={threadRef} className="ask-thread" role="log" aria-live="polite" aria-relevant="additions">

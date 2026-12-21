@@ -60,11 +60,10 @@ export function GlobalAssistant() {
         onClick={() => (open ? close() : openPanel())}
       >
         <span className="ask-rexyl-launcher-mark" aria-hidden="true">
-          <RexylMark size={19} />
+          <RexylMark size={17} />
         </span>
         <span className="ask-rexyl-launcher-copy">
-          <strong>ASK Rexyl</strong>
-          <small>Grounded sourcing assistant</small>
+          <strong>Ask Rexyl</strong>
         </span>
         <span className="ask-rexyl-launcher-dot" aria-hidden="true" />
       </button>
