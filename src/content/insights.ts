@@ -28,8 +28,6 @@ export const digitalProductPassport = {
   example: {
     name: "Organic cotton jersey tee",
     meta: "180 GSM · Example batch RX-EX-0148 · EU destination",
-    image: "/images/cat-organic-cotton.jpg",
-    imageAlt: "Model wearing a white organic cotton jersey T-shirt used as an illustrative product example",
   },
   areas: [
     {

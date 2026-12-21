@@ -605,26 +605,25 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "/brief",
   );
 
-  await expect(page.locator("video")).toHaveCount(0);
-  const productVisual = page.locator(".dpp-analysis");
-  await expect(productVisual).toBeVisible();
-  await expect(productVisual.locator(".dpp-analysis-photo")).toHaveAttribute("src", "/images/cat-organic-cotton.jpg");
-  await expect(productVisual.locator(".dpp-analysis-head")).toContainText("Product example");
-  await expect(productVisual.locator(".dpp-analysis-head")).toContainText("Organic cotton jersey tee");
-  await expect(productVisual).not.toContainText("Animated Product Passport");
-  await expect(productVisual).not.toContainText("Illustrative demo");
-  await expect(productVisual).not.toContainText("Pause visual");
-  await expect(page.getByRole("button", { name: /pause visual|play visual/i })).toHaveCount(0);
-  await expect(productVisual.locator(".dpp-hotspot")).toHaveCount(6);
-  await productVisual.getByRole("button", { name: "View Material details" }).click();
-  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Fibre composition");
-  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("100% cotton");
-  await productVisual.getByRole("button", { name: "Highlight Traceability on the product" }).click();
-  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Tier 1–3 parties");
-  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Restricted to authorised staff");
-  await productVisual.getByRole("button", { name: "View Manufacturing details" }).click();
-  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Tier 2 knit mill linked");
-  await expect(productVisual.locator(".dpp-analysis-detail h2")).toHaveText("Manufacturing");
+  const heroVideo = page.locator(".dpp-video video");
+  await expect(page.locator("video")).toHaveCount(1);
+  await expect(heroVideo).toBeVisible();
+  await expect(heroVideo.locator("source")).toHaveAttribute("src", "/media/dpp-six-parts.mp4");
+  await expect(heroVideo).toHaveAttribute("poster", "/media/dpp-six-parts-poster.jpg");
+  await expect(heroVideo).toHaveJSProperty("muted", true);
+  await expect(heroVideo).toHaveJSProperty("loop", true);
+  await expect(page.locator(".dpp-video-caption")).toContainText(
+    "Not a live batch, EU registry entry or declaration of conformity",
+  );
+  await expect.poll(() => heroVideo.evaluate((element) => (element as HTMLVideoElement).readyState >= 2)).toBe(true);
+  if (await heroVideo.evaluate((element) => (element as HTMLVideoElement).paused)) {
+    await page.getByRole("button", { name: "Play product passport animation" }).click();
+  }
+  await expect.poll(() => heroVideo.evaluate((element) => !(element as HTMLVideoElement).paused)).toBe(true);
+  await page.getByRole("button", { name: "Pause product passport animation" }).click();
+  await expect.poll(() => heroVideo.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(true);
+  await expect(page.getByRole("button", { name: "Play product passport animation" })).toBeVisible();
+  await expect(page.locator(".dpp-analysis")).toHaveCount(0);
 
   const areaCards = page.locator(".experiment-area-grid .experiment-area-card");
   await expect(areaCards).toHaveCount(6);

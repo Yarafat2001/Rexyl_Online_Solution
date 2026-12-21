@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { DppProductVisual } from "@/components/dpp-product-visual";
+import { DppHeroVideo } from "@/components/dpp-hero-video";
 import { digitalProductPassport } from "@/content/insights";
 
 export const metadata: Metadata = {
@@ -85,13 +85,7 @@ export default function DigitalProductPassportPage() {
                 </Link>
               </div>
               <div className="experiment-article-visual">
-                <DppProductVisual
-                  areas={digitalProductPassport.areas}
-                  productName={digitalProductPassport.example.name}
-                  productMeta={digitalProductPassport.example.meta}
-                  productImage={digitalProductPassport.example.image}
-                  productImageAlt={digitalProductPassport.example.imageAlt}
-                />
+                <DppHeroVideo productName={digitalProductPassport.example.name} />
               </div>
             </div>
 
