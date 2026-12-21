@@ -24,6 +24,9 @@ export function GlobalAssistant() {
   const hidden = HIDDEN_ROUTES.some((matches) => matches(pathname));
 
   const close = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("rexyl:assistant-close"));
+    }
     setOpen(false);
     launcherRef.current?.focus();
   }, []);

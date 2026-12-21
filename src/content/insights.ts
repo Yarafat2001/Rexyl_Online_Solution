@@ -10,11 +10,11 @@ export const digitalProductPassport = {
   takeaways: [
     {
       title: "Why it matters",
-      body: "A Bangladesh news report notes that wider Digital Product Passport use is needed to stay competitive in RMG exports.",
+      body: "The European Commission is developing textile-specific Ecodesign rules under the Ecodesign for Sustainable Products Regulation (ESPR). For Bangladesh’s RMG exporters, structured Digital Product Passport data will support continued access to EU markets.",
     },
     {
-      title: "What the report shows",
-      body: "A seminar slide in the report lists six product information areas — from material to product care.",
+      title: "What the framework covers",
+      body: "Rexyl’s readiness framework organises product information into six areas — material, manufacturing, traceability, sustainability, circularity and product care.",
     },
     {
       title: "What Rexyl records",

@@ -604,6 +604,9 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "href",
     "/brief",
   );
+  await expect(page.locator(".dpp-takeaways")).toContainText("European Commission");
+  await expect(page.locator(".dpp-takeaways")).toContainText("Ecodesign for Sustainable Products Regulation (ESPR)");
+  await expect(page.locator(".dpp-takeaways")).not.toContainText(/news report|seminar slide/i);
 
   const heroVideo = page.locator(".dpp-video video");
   await expect(page.locator("video")).toHaveCount(1);
@@ -652,6 +655,12 @@ test("ASK Rexyl is available on public pages and cites approved sources", async 
   await expect(answer).toContainText(/delegated act|not legal advice/i, { timeout: 20_000 });
   await expect(answer.locator(".ask-sources")).toContainText("Digital Product Passports and Rexyl readiness");
   await expect(answer).toContainText("not legal advice");
+  await expect(answer.getByRole("button", { name: "Copy answer" })).toBeVisible();
+  await expect(page.locator(".ask-prompts-followup")).toBeVisible();
+  await page.getByRole("button", { name: "Start a new conversation" }).click();
+  await expect(page.locator(".ask-welcome")).toBeVisible();
+  await expect(page.locator(".ask-prompts")).toBeVisible();
+  await expect(page.locator(".ask-msg.is-user")).toHaveCount(0);
   await page.getByRole("button", { name: "Close chat" }).click();
   await expect(assistant).not.toBeVisible();
   await expect(launcher).toBeFocused();

@@ -89,7 +89,7 @@ export default function DigitalProductPassportPage() {
               </div>
             </div>
 
-            <div className="dpp-takeaways" aria-label="Report key points">
+            <div className="dpp-takeaways" aria-label="Digital Product Passport key points">
               {digitalProductPassport.takeaways.map((item, index) => (
                 <article key={item.title}>
                   <span className="num">{String(index + 1).padStart(2, "0")}</span>

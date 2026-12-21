@@ -11,6 +11,40 @@ type ChatMessage =
   | { id: string; role: "assistant"; text: string; reply?: AssistantReply; isError?: boolean }
   | { id: string; role: "user"; text: string };
 
+type SpeechRecognitionResultLike = { 0?: { transcript?: string } };
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+};
+type SpeechRecognitionErrorLike = { error: string };
+type SpeechRecognitionLike = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognition(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const speechWindow = window as typeof window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null;
+}
+
+function cancelBrowserSpeech() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
@@ -79,6 +113,50 @@ function CloseIcon() {
   );
 }
 
+function SpeakerIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="none">
+      <path d="M3.5 7.5v5h3l4 3.5V4L6.5 7.5h-3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M13.2 7.2a4 4 0 0 1 0 5.6M15.4 4.9a7.2 7.2 0 0 1 0 10.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="none">
+      <rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="none">
+      <rect x="7" y="7" width="9" height="10" rx="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M13 7V5.2A1.2 1.2 0 0 0 11.8 4H5.2A1.2 1.2 0 0 0 4 5.2v8.1A1.2 1.2 0 0 0 5.2 14.5H7" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+      <rect x="7.25" y="2.6" width="5.5" height="9.3" rx="2.75" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.4M7.2 17.4h5.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NewChatIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
+      <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.6v3.2h-3.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 7.2v5.6M7.2 10h5.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function formatApprovedOn(value: string | null): string {
   if (!value) return "";
   const date = new Date(value);
@@ -103,15 +181,51 @@ export function AssistantPanel({
   const [suggestedCategory, setSuggestedCategory] = useState<string | undefined>(undefined);
   const [turnsRemaining, setTurnsRemaining] = useState<number | null>(null);
   const [deskStatus, setDeskStatus] = useState<DeskStatus | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceInputSupported, setVoiceInputSupported] = useState(false);
+  const [voiceOutputSupported, setVoiceOutputSupported] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const inputId = useId();
   const helpId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
+  const messageSeq = useRef(0);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseRef = useRef("");
+
+  const nextId = (prefix: string) => {
+    messageSeq.current += 1;
+    return `${prefix}-${messageSeq.current}`;
+  };
 
   useEffect(() => {
-    if (threadRef.current) {
-      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+    const thread = threadRef.current;
+    if (!thread) return;
+    const hasUserMessage = messages.some((message) => message.role === "user");
+    if (!hasUserMessage && !loading) return;
+    if (loading) {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const lastMessage = messages[messages.length - 1];
+    if (!lastMessage || lastMessage.role !== "assistant") {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const node = thread.querySelector<HTMLElement>(`[data-msg-id="${lastMessage.id}"]`);
+    if (!node) {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const threadRect = thread.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    if (nodeRect.height > thread.clientHeight - 48) {
+      thread.scrollTop = thread.scrollTop + (nodeRect.top - threadRect.top) - 12;
+    } else {
+      thread.scrollTop = thread.scrollHeight;
     }
   }, [messages, loading]);
 
@@ -125,13 +239,171 @@ export function AssistantPanel({
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    setVoiceInputSupported(Boolean(getSpeechRecognition()));
+    setVoiceOutputSupported(
+      typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        typeof window.SpeechSynthesisUtterance === "function",
+    );
+
+    function handleCloseSignal() {
+      cancelBrowserSpeech();
+      setSpeakingId(null);
+      const recognition = recognitionRef.current;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        recognition.abort();
+        recognitionRef.current = null;
+      }
+      setListening(false);
+      setVoiceNotice(null);
+    }
+
+    window.addEventListener("rexyl:assistant-close", handleCloseSignal);
+    return () => {
+      window.removeEventListener("rexyl:assistant-close", handleCloseSignal);
+      const recognition = recognitionRef.current;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        recognition.abort();
+        recognitionRef.current = null;
+      }
+      cancelBrowserSpeech();
+    };
+  }, []);
+
+  function stopSpeaking() {
+    cancelBrowserSpeech();
+    setSpeakingId(null);
+  }
+
+  function speakMessage(message: ChatMessage) {
+    if (message.role !== "assistant" || !voiceOutputSupported) return;
+    if (speakingId === message.id) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+    setVoiceNotice(null);
+    try {
+      const utterance = new window.SpeechSynthesisUtterance(message.text);
+      utterance.lang = "en-US";
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      const englishVoice = window.speechSynthesis
+        .getVoices()
+        .find((voice) => /^en([-_]|$)/i.test(voice.lang));
+      if (englishVoice) utterance.voice = englishVoice;
+      utterance.onend = () => setSpeakingId((current) => (current === message.id ? null : current));
+      utterance.onerror = () => setSpeakingId((current) => (current === message.id ? null : current));
+      setSpeakingId(message.id);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeakingId(null);
+      setVoiceNotice("Voice playback could not start in this browser. You can still read the answer on screen.");
+    }
+  }
+
+  function toggleListening() {
+    setVoiceNotice(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Recognition = getSpeechRecognition();
+    if (!Recognition) {
+      setVoiceNotice("Voice input is not supported in this browser.");
+      return;
+    }
+    stopSpeaking();
+    const recognition = new Recognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    voiceBaseRef.current = question.trim() ? `${question.trim()} ` : "";
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const text = event.results[index]?.[0]?.transcript;
+        if (text) transcript += text;
+      }
+      if (transcript) {
+        setQuestion(`${voiceBaseRef.current}${transcript}`.slice(0, 600).trimStart());
+      }
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "aborted") return;
+      setVoiceNotice(
+        event.error === "not-allowed" || event.error === "service-not-allowed"
+          ? "Microphone access was blocked. Allow microphone permission and try again."
+          : event.error === "no-speech"
+            ? "No speech was detected. Try again."
+            : event.error === "audio-capture"
+              ? "No microphone was found."
+              : "Voice input stopped unexpectedly. You can type your question instead.",
+      );
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
+      setListening(false);
+      inputRef.current?.focus();
+    };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setVoiceNotice("Voice input could not start. You can type your question instead.");
+    }
+  }
+
+  function resetConversation() {
+    stopSpeaking();
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+      recognitionRef.current = null;
+    }
+    setListening(false);
+    setVoiceNotice(null);
+    setQuestion("");
+    setSessionId(null);
+    setMessages([WELCOME_MESSAGE]);
+    setTurnsRemaining(null);
+    setSuggestedCategory(undefined);
+    setCopiedId(null);
+    setLoading(false);
+    if (threadRef.current) threadRef.current.scrollTop = 0;
+    inputRef.current?.focus();
+  }
+
+  async function copyAnswer(message: ChatMessage) {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId((current) => (current === message.id ? null : current)), 1800);
+    } catch {
+      setCopiedId(null);
+    }
+  }
+
   async function sendQuestion(raw: string) {
+    if (loading) return;
     const trimmed = raw.trim();
     if (trimmed.length < 3) {
       setMessages((prev) => [
         ...prev,
         {
-          id: `err-${Date.now()}`,
+          id: nextId("err"),
           role: "assistant",
           text: "Please enter at least a few words so I can check our approved documentation.",
           isError: true,
@@ -146,7 +418,20 @@ export function AssistantPanel({
       trackEvent("ai_assistant_open", { source });
     }
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text: trimmed };
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+      recognitionRef.current = null;
+    }
+    setListening(false);
+    stopSpeaking();
+    setVoiceNotice(null);
+    setCopiedId(null);
+
+    const userMsg: ChatMessage = { id: nextId("u"), role: "user", text: trimmed };
     setMessages((prev) => [...prev, userMsg]);
     setQuestion("");
     setLoading(true);
@@ -162,7 +447,7 @@ export function AssistantPanel({
         setMessages((prev) => [
           ...prev,
           {
-            id: `a-err-${Date.now()}`,
+            id: nextId("a-err"),
             role: "assistant",
             text:
               "error" in data
@@ -183,7 +468,7 @@ export function AssistantPanel({
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: nextId("a"),
           role: "assistant",
           text: data.answer,
           reply: data,
@@ -193,7 +478,7 @@ export function AssistantPanel({
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-err-${Date.now()}`,
+          id: nextId("a-err"),
           role: "assistant",
           text: "The assistant could not reach the server. You can still start a sourcing brief directly.",
           isError: true,
@@ -204,7 +489,27 @@ export function AssistantPanel({
     }
   }
 
+  function handleClose() {
+    cancelBrowserSpeech();
+    setSpeakingId(null);
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+      recognitionRef.current = null;
+    }
+    setListening(false);
+    setVoiceNotice(null);
+    onClose?.();
+  }
+
   const hasConversation = messages.some((message) => message.role === "user");
+  const askedQuestions = new Set(
+    messages.filter((message) => message.role === "user").map((message) => message.text),
+  );
+  const remainingSuggestions = suggestions.filter((suggestion) => !askedQuestions.has(suggestion));
 
   return (
     <div className="ask-panel" role="region" aria-label="Ask Rexyl message assistant">
@@ -227,8 +532,19 @@ export function AssistantPanel({
           >
             Start a brief
           </Link>
+          {hasConversation ? (
+            <button
+              type="button"
+              className="ask-panel-new"
+              onClick={resetConversation}
+              aria-label="Start a new conversation"
+              title="New conversation"
+            >
+              <NewChatIcon />
+            </button>
+          ) : null}
           {onClose ? (
-            <button type="button" className="ask-panel-close" onClick={onClose} aria-label="Close chat">
+            <button type="button" className="ask-panel-close" onClick={handleClose} aria-label="Close chat">
               <CloseIcon />
             </button>
           ) : null}
@@ -241,47 +557,120 @@ export function AssistantPanel({
         {deskStatus ? <span className="ask-live-time">{deskStatus.time}</span> : null}
       </div>
 
-      <div ref={threadRef} className="ask-thread" role="log" aria-live="polite" aria-relevant="additions">
-        {messages.map((msg) => (
-          <div key={msg.id} className={`ask-msg ${msg.role === "user" ? "is-user" : "is-assistant"}`}>
-            {msg.role === "assistant" ? (
-              <span className="ask-avatar" aria-hidden="true">
-                <RexylMark size={15} />
-              </span>
-            ) : null}
-            <div className={`ask-bubble${msg.role === "assistant" && msg.isError ? " is-error" : ""}`}>
-              <p className="ask-text">{msg.text}</p>
-              {msg.role === "assistant" && msg.reply ? (
-                <>
-                  {msg.reply.citations.length > 0 ? (
-                    <div className="ask-sources">
-                      <span className="ask-sources-label">
-                        <CheckIcon /> Grounded in
-                      </span>
-                      <ul>
-                        {msg.reply.citations.map((citation) => (
-                          <li key={citation.sourceId}>
-                            <strong>{citation.title}</strong>
-                            {citation.approvedOn ? <span>Approved {formatApprovedOn(citation.approvedOn)}</span> : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {msg.reply.fallback ? (
-                    <p className="ask-fallback">Commercial terms are confirmed in writing by our Dhaka desk.</p>
-                  ) : null}
-                  <div className="ask-msg-foot">
-                    <span>{msg.reply.mode === "ai" ? "AI-assisted · cited" : "Retrieved from approved sources"}</span>
-                    <span>
-                      {msg.reply.citations.length} {msg.reply.citations.length === 1 ? "source" : "sources"}
-                    </span>
-                  </div>
-                </>
+      <div
+        ref={threadRef}
+        className={`ask-thread${!hasConversation ? " is-empty" : ""}`}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+      >
+        {messages.map((msg) => {
+          if (msg.role === "assistant" && msg.id === "welcome" && !hasConversation) {
+            return (
+              <div key={msg.id} className="ask-welcome">
+                <span className="ask-welcome-mark" aria-hidden="true">
+                  <RexylMark size={26} />
+                </span>
+                <div className="ask-welcome-copy">
+                  <p className="ask-welcome-kicker">Grounded sourcing assistant</p>
+                  <h3>How can I help with your sourcing question?</h3>
+                  <p className="ask-welcome-text">{msg.text}</p>
+                  <ul className="ask-welcome-points">
+                    <li>
+                      <CheckIcon /> Answers from approved Rexyl documentation
+                    </li>
+                    <li>
+                      <CheckIcon /> Sources shown with every answer
+                    </li>
+                    <li>
+                      <CheckIcon /> Handoff to a written brief when needed
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={msg.id}
+              data-msg-id={msg.id}
+              className={`ask-msg ${msg.role === "user" ? "is-user" : "is-assistant"}`}
+            >
+              {msg.role === "assistant" ? (
+                <span className="ask-avatar" aria-hidden="true">
+                  <RexylMark size={15} />
+                </span>
               ) : null}
+              <div className={`ask-bubble${msg.role === "assistant" && msg.isError ? " is-error" : ""}`}>
+                <p className="ask-text">{msg.text}</p>
+                {msg.role === "assistant" && msg.reply ? (
+                  <>
+                    <div className="ask-answer-tools">
+                      <button
+                        type="button"
+                        className={copiedId === msg.id ? "is-done" : undefined}
+                        onClick={() => void copyAnswer(msg)}
+                        aria-label={copiedId === msg.id ? "Answer copied" : "Copy answer"}
+                        title={copiedId === msg.id ? "Copied" : "Copy answer"}
+                      >
+                        <CopyIcon />
+                        <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={speakingId === msg.id ? "is-speaking" : undefined}
+                        onClick={() => speakMessage(msg)}
+                        disabled={!voiceOutputSupported}
+                        aria-pressed={speakingId === msg.id}
+                        aria-label={speakingId === msg.id ? "Stop saying this answer" : "Say this answer aloud"}
+                        title={
+                          voiceOutputSupported
+                            ? speakingId === msg.id
+                              ? "Stop reading aloud"
+                              : "Listen to this answer"
+                            : "Voice playback is not supported in this browser"
+                        }
+                      >
+                        {speakingId === msg.id ? <StopIcon /> : <SpeakerIcon />}
+                        <span>{speakingId === msg.id ? "Stop" : "Listen"}</span>
+                      </button>
+                      {speakingId === msg.id ? (
+                        <span className="ask-speaking" role="status">
+                          Speaking…
+                        </span>
+                      ) : null}
+                    </div>
+                    {msg.reply.citations.length > 0 ? (
+                      <div className="ask-sources">
+                        <span className="ask-sources-label">
+                          <CheckIcon /> Grounded in
+                        </span>
+                        <ul>
+                          {msg.reply.citations.map((citation) => (
+                            <li key={citation.sourceId}>
+                              <strong>{citation.title}</strong>
+                              {citation.approvedOn ? <span>Approved {formatApprovedOn(citation.approvedOn)}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {msg.reply.fallback ? (
+                      <p className="ask-fallback">Commercial terms are confirmed in writing by our Dhaka desk.</p>
+                    ) : null}
+                    <div className="ask-msg-foot">
+                      <span>{msg.reply.mode === "ai" ? "AI-assisted · cited" : "Retrieved from approved sources"}</span>
+                      <span>
+                        {msg.reply.citations.length} {msg.reply.citations.length === 1 ? "source" : "sources"}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {loading ? (
           <div className="ask-msg is-assistant">
@@ -319,6 +708,26 @@ export function AssistantPanel({
             ))}
           </div>
         </div>
+      ) : remainingSuggestions.length > 0 && !loading ? (
+        <div className="ask-prompts ask-prompts-followup">
+          <p>More to explore</p>
+          <div className="ask-followup-list">
+            {remainingSuggestions.slice(0, 3).map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                aria-label={suggestion}
+                title={suggestion}
+                onClick={() => void sendQuestion(suggestion)}
+              >
+                <span>{PROMPT_LABELS[suggestion] ?? suggestion}</span>
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="11" height="11" fill="none">
+                  <path d="M4.5 11.5 11.5 4.5m0 0h-5m5 0v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ))}
+          </div>
+        </div>
       ) : null}
 
       <form
@@ -336,19 +745,38 @@ export function AssistantPanel({
           id={inputId}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask about sourcing, process or DPP…"
+          placeholder="Ask about sourcing or DPP…"
           maxLength={600}
           aria-describedby={helpId}
           autoComplete="off"
           disabled={loading}
         />
+        <button
+          type="button"
+          className={`ask-mic${listening ? " is-listening" : ""}`}
+          onClick={toggleListening}
+          disabled={loading || !voiceInputSupported}
+          aria-pressed={listening}
+          aria-label={listening ? "Stop listening" : "Listen and dictate a question"}
+          title={
+            voiceInputSupported
+              ? listening
+                ? "Stop listening"
+                : "Ask your question by voice"
+              : "Voice input is not supported in this browser"
+          }
+        >
+          {listening ? <StopIcon /> : <MicIcon />}
+        </button>
         <button type="submit" disabled={loading} aria-label={loading ? "Sending message" : "Send message"}>
           <SendIcon />
         </button>
       </form>
 
       <footer className="ask-panel-foot" id={helpId}>
-        <span>Approved knowledge only · no prices, MOQs or lead times</span>
+        <span role="status" aria-live="polite">
+          {listening ? "Listening… speak your question." : (voiceNotice ?? "Approved knowledge only · no prices, MOQs or lead times")}
+        </span>
         {turnsRemaining !== null ? <span className="ask-turns">{turnsRemaining} turns left</span> : null}
       </footer>
     </div>
