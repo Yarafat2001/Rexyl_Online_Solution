@@ -738,10 +738,20 @@ test("Ask Rexyl opens full-screen on mobile and category chat keeps history", as
   await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(1);
   await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(2);
 
-  const overflow = await page.evaluate(
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.getByRole("button", { name: "Chat history" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start a new conversation" })).toBeVisible();
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.locator(".category-chat-history-list li")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Clear all chat history" })).toBeVisible();
+  const narrowOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
-  expect(overflow).toBe(0);
+  expect(narrowOverflow).toBe(0);
+  await page.getByRole("button", { name: "Start a new conversation" }).click();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(0);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(1);
+  await expect(page.locator(".category-chat-prompts")).toBeVisible();
 });
 
 test("public pages render", async ({ request }) => {
@@ -821,6 +831,60 @@ test("a category page shows details above a grounded, resizable chat", async ({ 
   await expect(fallback).toContainText(/can't confirm prices/i, { timeout: 20_000 });
   await expect(fallback.locator(".category-chat-meta")).not.toContainText("Sources");
   await expect(fallback.locator(".category-chat-fallback")).toBeVisible();
+});
+
+test("category chat keeps saved history and can reset or clear it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/capabilities/denim");
+  const chat = page.locator(".category-chat");
+  await chat.scrollIntoViewIfNeeded();
+
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.getByText("No saved chats yet")).toBeVisible();
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.locator(".category-chat-thread")).toBeVisible();
+
+  await page.getByRole("button", { name: "What denim products do you source?" }).click();
+  const assistant = page.locator(".category-chat-msg.is-assistant").last();
+  await expect(assistant).toContainText(/Jeans, jackets and custom washes/i, { timeout: 20_000 });
+  await expect(assistant.locator(".category-chat-meta")).toContainText("Sources");
+
+  // Saved history survives a reload.
+  await page.reload();
+  await chat.scrollIntoViewIfNeeded();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(1);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(2);
+  await expect(page.locator(".category-chat-msg.is-assistant").last()).toContainText(/Jeans, jackets and custom washes/i);
+  await expect(page.locator(".category-chat-prompts")).toHaveCount(0);
+
+  // History lists the current chat; reset starts a fresh chat without deleting it.
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.locator(".category-chat-history-list li")).toHaveCount(1);
+  await expect(page.locator(".category-chat-history-current")).toHaveText("Current");
+  await expect(page.getByRole("button", { name: /Open chat: What denim products do you source\?/ })).toBeVisible();
+  await page.getByRole("button", { name: "Start a new conversation" }).click();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(0);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(1);
+  await expect(page.locator(".category-chat-prompts")).toBeVisible();
+
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.locator(".category-chat-history-list li")).toHaveCount(1);
+  await expect(page.locator(".category-chat-history-current")).toHaveCount(0);
+  await page.getByRole("button", { name: /Open chat: What denim products do you source\?/ }).click();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(1);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(2);
+  await expect(page.locator(".category-chat-msg.is-assistant").last()).toContainText(/Jeans, jackets and custom washes/i);
+
+  // Clearing history resets the conversation and removes browser-persisted chats.
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await page.getByRole("button", { name: "Clear all chat history" }).click();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(0);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(1);
+  await expect(page.locator(".category-chat-prompts")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(0);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem("rexyl-category-chat-history:v2:denim"))).toBeNull();
 });
 
 test("anonymous visitors are redirected away from the desk", async ({ page }) => {
