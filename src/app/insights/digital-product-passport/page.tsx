@@ -85,7 +85,7 @@ export default function DigitalProductPassportPage() {
                 </Link>
               </div>
               <div className="experiment-article-visual">
-                <DppHeroVideo productName={digitalProductPassport.example.name} />
+                <DppHeroVideo productName={digitalProductPassport.example.name} areas={digitalProductPassport.areas} />
               </div>
             </div>
 

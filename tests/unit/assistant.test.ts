@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { answerQuestion } from "@/lib/assistant";
 import { MemoryRepository } from "@/lib/repo-memory";
+import { assistantQuerySchema } from "@/domain/brief";
 import { checkOutput, isReleasable } from "../../spec/domain/assistant";
 
 describe("grounded assistant", () => {
+  it("accepts the public widget session sources and rejects unknown sources", () => {
+    for (const source of ["global_widget", "floating_movable_widget", "category_page"]) {
+      const parsed = assistantQuerySchema.safeParse({ question: "What do you source?", source });
+      expect(parsed.success).toBe(true);
+    }
+    expect(assistantQuerySchema.safeParse({ question: "What do you source?", source: "unknown_widget" }).success).toBe(false);
+  });
+
   it("answers from approved knowledge with a citation", async () => {
     const repo = new MemoryRepository();
     const reply = await answerQuestion({

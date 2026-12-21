@@ -235,7 +235,17 @@ export const contactCreateSchema = z.object({
 export const assistantQuerySchema = z.object({
   question: z.string().trim().min(3, "Ask a question.").max(600),
   sessionId: z.uuid().optional(),
-  source: z.enum(["homepage_section", "header_link", "footer_link", "brief_help", "category_page", "global_widget"]).default("homepage_section"),
+  source: z
+    .enum([
+      "homepage_section",
+      "header_link",
+      "footer_link",
+      "brief_help",
+      "category_page",
+      "global_widget",
+      "floating_movable_widget",
+    ])
+    .default("homepage_section"),
   category: z.enum(["KNITS", "WOVEN", "DENIM", "SWEATERS", "OTHER"]).optional(),
   categorySlug: z
     .enum(["knits", "woven", "denim", "sweaters", "workwear", "terry-towels", "organic-cotton", "fair-trade"])

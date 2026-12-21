@@ -18,6 +18,14 @@ const WELCOME_MESSAGE: ChatMessage = {
     "I’m ASK Rexyl. I answer from approved Rexyl documentation only — sourcing categories, our six-step process, materials, markets, the Dhaka desk and our DPP readiness work. For pricing, MOQ, lead times or factory capability, start a brief and a named coordinator will reply in writing.",
 };
 
+const PROMPT_LABELS: Record<string, string> = {
+  "What categories do you source?": "Sourcing categories",
+  "What happens after I submit a brief?": "Brief follow-up",
+  "Do you coordinate imported fabrics?": "Imported fabrics",
+  "Where is your office and what are your hours?": "Office & hours",
+  "What should apparel buyers know about Digital Product Passports?": "Digital Product Passports",
+};
+
 type DeskStatus = {
   open: boolean;
   time: string;
@@ -208,7 +216,7 @@ export function AssistantPanel({
           <div>
             <strong>ASK Rexyl</strong>
             <span className="ask-panel-sub">
-              <i aria-hidden="true" /> Grounded in approved Rexyl sources
+              <i aria-hidden="true" /> Approved sources
             </span>
           </div>
         </div>
@@ -292,11 +300,21 @@ export function AssistantPanel({
 
       {!hasConversation ? (
         <div className="ask-prompts">
-          <p>Start with a question</p>
+          <p>Quick questions</p>
           <div>
             {suggestions.map((suggestion) => (
-              <button key={suggestion} type="button" disabled={loading} onClick={() => void sendQuestion(suggestion)}>
-                {suggestion}
+              <button
+                key={suggestion}
+                type="button"
+                disabled={loading}
+                aria-label={suggestion}
+                title={suggestion}
+                onClick={() => void sendQuestion(suggestion)}
+              >
+                <span>{PROMPT_LABELS[suggestion] ?? suggestion}</span>
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="11" height="11" fill="none">
+                  <path d="M4.5 11.5 11.5 4.5m0 0h-5m5 0v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             ))}
           </div>
@@ -318,7 +336,7 @@ export function AssistantPanel({
           id={inputId}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask about categories, process, materials or DPP…"
+          placeholder="Ask about sourcing, process or DPP…"
           maxLength={600}
           aria-describedby={helpId}
           autoComplete="off"
