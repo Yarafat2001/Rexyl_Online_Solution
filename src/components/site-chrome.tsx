@@ -635,7 +635,6 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
       ? [{ label: "Insights", href: "/insights/digital-product-passport" }]
       : []),
     { label: "About", href: "/about" },
-    ...(!experimentEnabled ? [{ label: "CRM Login", href: "/login" }] : []),
   ];
 
   return (
@@ -663,32 +662,12 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
           >
             Start an inquiry
           </Link>
-          {experimentEnabled ? (
-            <Link
-              href="/login"
-              className="mobile-nav-login btn btn-primary btn-sm"
-              onClick={() => setMobileOpen(false)}
-            >
-              CRM Login
-            </Link>
-          ) : null}
         </nav>
         <HeaderSearch onOpen={() => setMobileOpen(false)} />
         <div className="nav-cta">
-          {experimentEnabled ? (
-            <>
-              <Link href="/brief" className="btn btn-sm header-inquiry-experimental" onClick={() => setMobileOpen(false)}>
-                Start an inquiry
-              </Link>
-              <Link href="/login" className="btn btn-primary btn-sm header-crm-login" onClick={() => setMobileOpen(false)}>
-                CRM Login
-              </Link>
-            </>
-          ) : (
-            <Link href="/brief" className="btn btn-primary btn-sm" onClick={() => setMobileOpen(false)}>
-              Start an inquiry
-            </Link>
-          )}
+          <Link href="/brief" className="btn btn-primary btn-sm header-inquiry" onClick={() => setMobileOpen(false)}>
+            Start an inquiry
+          </Link>
           <button
             type="button"
             className="mobile-toggle"
@@ -772,7 +751,7 @@ function ExperimentFooter() {
   const links = [
     ...site.footer.explore,
     { label: "Insights", href: "/insights/digital-product-passport" },
-    { label: "CRM Login", href: "/login" },
+    { label: "Staff login", href: "/login" },
   ];
 
   return (

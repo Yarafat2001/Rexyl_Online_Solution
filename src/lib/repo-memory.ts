@@ -2677,6 +2677,13 @@ const KB_SYNONYMS: Record<string, string[]> = {
   usa: ["united", "states", "markets"],
   nordic: ["europe", "markets"],
   middle: ["east", "markets"],
+  dpp: ["passport", "passports", "digital", "espr", "readiness"],
+  passport: ["passports", "dpp", "digital", "espr", "readiness"],
+  passports: ["passport", "dpp", "digital", "espr", "readiness"],
+  digital: ["dpp", "passport", "passports"],
+  espr: ["dpp", "passport", "passports", "regulation", "digital"],
+  regulation: ["espr", "dpp", "passport", "passports"],
+  traceability: ["dpp", "passport", "passports", "tier", "origin"],
 };
 
 const STOPWORDS = new Set([

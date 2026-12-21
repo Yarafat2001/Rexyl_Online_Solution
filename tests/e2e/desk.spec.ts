@@ -157,13 +157,14 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/capabilities");
   await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
 
-  // About follows Insights in the primary navigation.
-  const navLinks = await page.locator(".site-header .nav > a:not(.mobile-nav-inquiry):not(.mobile-nav-login)").allTextContents();
+  // About follows Insights in the primary navigation; staff login stays out of the header.
+  const navLinks = await page.locator(".site-header .nav > a:not(.mobile-nav-inquiry)").allTextContents();
   await expect(navLinks).toEqual(
     experimentEnabled
       ? ["Home", "Products", "How We Work", "Materials", "Insights", "About"]
-      : ["Home", "Products", "How We Work", "Materials", "About", "CRM Login"],
+      : ["Home", "Products", "How We Work", "Materials", "About"],
   );
+  await expect(page.locator(".site-header")).not.toContainText("CRM Login");
 
   // The hero gallery shows four categories at a time and moves between them.
   const visibleTiles = page.locator(".home-gallery-controls button:not([aria-hidden='true'])");
@@ -215,9 +216,12 @@ test("the homepage process section presents a structured workflow", async ({ pag
     await expect(process.locator(".home-process-steps")).toContainText(
       "Share your company, product and destination market.",
     );
+    await expect(process.locator(".home-process-steps")).toContainText("Qualify");
   } else {
     await expect(process.locator(".home-process-steps")).toContainText("Understand");
   }
+  await expect(process.locator(".home-process-step-top")).toHaveCount(experimentEnabled ? 6 : 4);
+  await expect(process.locator(".home-process-copy").first()).toBeVisible();
 
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -545,12 +549,8 @@ test("about presents a structured company profile and public routes", async ({ p
   await expect(page.locator(".about-role-card")).toHaveCount(2);
   await expect(page.locator("#about-do-title")).toHaveText("What we do");
   await expect(page.locator("#about-dont-title")).toHaveText("What we do not do");
-  await expect(page.getByRole("heading", { name: "Clarity is part of the service." })).toBeVisible();
-  await expect(page.locator(".about-principle")).toHaveCount(3);
-  await expect(page.getByRole("link", { name: "Explore the six-step standard" })).toHaveAttribute(
-    "href",
-    "/how-we-communicate",
-  );
+  await expect(page.getByRole("heading", { name: "Clarity is part of the service." })).toHaveCount(0);
+  await expect(page.locator(".about-principles")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Markets and Dhaka office" })).toBeVisible();
   await expect(page.locator(".about-quote")).toContainText("Khairul Alam");
   await expect(page.locator(".about-facts")).toContainText("USA");
@@ -564,10 +564,11 @@ test("about presents a structured company profile and public routes", async ({ p
     "href",
     "/brief",
   );
-  await expect(page.locator(".about-portrait-badge")).toContainText("06");
-  await expect(page.locator(".about-assistant-flow")).toContainText("Approved docs");
-  await expect(page.getByRole("heading", { name: "Grounded information assistant" })).toBeVisible();
+  await expect(page.locator(".about-portrait-badge")).toHaveCount(0);
+  await expect(page.locator(".about-assistant-panel")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Grounded information assistant" })).toHaveCount(0);
   await expect(page.locator('main a[href*="/desk"]')).toHaveCount(0);
+  await expect(page.locator('main a[href*="/login"]')).toHaveCount(0);
 
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -604,6 +605,37 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     "/brief",
   );
 
+  await expect(page.locator("video")).toHaveCount(0);
+  const productVisual = page.locator(".dpp-analysis");
+  await expect(productVisual).toBeVisible();
+  await expect(productVisual.locator(".dpp-analysis-photo")).toHaveAttribute("src", "/images/cat-organic-cotton.jpg");
+  await expect(productVisual.locator(".dpp-analysis-head")).toContainText("Product example");
+  await expect(productVisual.locator(".dpp-analysis-head")).toContainText("Organic cotton jersey tee");
+  await expect(productVisual).not.toContainText("Animated Product Passport");
+  await expect(productVisual).not.toContainText("Illustrative demo");
+  await expect(productVisual).not.toContainText("Pause visual");
+  await expect(page.getByRole("button", { name: /pause visual|play visual/i })).toHaveCount(0);
+  await expect(productVisual.locator(".dpp-hotspot")).toHaveCount(6);
+  await productVisual.getByRole("button", { name: "View Material details" }).click();
+  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Fibre composition");
+  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("100% cotton");
+  await productVisual.getByRole("button", { name: "Highlight Traceability on the product" }).click();
+  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Tier 1–3 parties");
+  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Restricted to authorised staff");
+  await productVisual.getByRole("button", { name: "View Manufacturing details" }).click();
+  await expect(productVisual.locator(".dpp-analysis-detail")).toContainText("Tier 2 knit mill linked");
+  await expect(productVisual.locator(".dpp-analysis-detail h2")).toHaveText("Manufacturing");
+
+  const areaCards = page.locator(".experiment-area-grid .experiment-area-card");
+  await expect(areaCards).toHaveCount(6);
+  await expect(areaCards.nth(0)).toContainText("Material");
+  await expect(areaCards.nth(0)).toContainText("What the product is made of");
+  await expect(areaCards.nth(2)).toContainText("Traceability");
+  await expect(areaCards.nth(2)).toContainText("Tier 1–3 party and facility references");
+  await expect(areaCards.nth(5)).toContainText("Product care");
+  await expect(areaCards.nth(5).locator(".experiment-module-note")).toContainText("Care instructions can be recorded per batch");
+  await expect(page.locator(".dpp-explorer")).toHaveCount(0);
+
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const overflow = await page.evaluate(
@@ -611,6 +643,25 @@ test("the DPP insight stays qualified and does not promote staff tools", async (
     );
     expect(overflow, `DPP insight horizontal overflow at ${width}px`).toBe(0);
   }
+});
+
+test("ASK Rexyl is available on public pages and cites approved sources", async ({ page }) => {
+  await page.goto("/materials", { waitUntil: "networkidle" });
+  const launcher = page.getByRole("button", { name: "Open Ask Rexyl chat" });
+  await expect(launcher).toBeVisible();
+  await launcher.click();
+  const assistant = page.getByRole("region", { name: "Ask Rexyl message assistant" });
+  await expect(assistant).toBeVisible();
+  await page
+    .getByRole("button", { name: "What should apparel buyers know about Digital Product Passports?" })
+    .click();
+  const answer = page.locator(".ask-msg.is-assistant").last();
+  await expect(answer).toContainText(/delegated act|not legal advice/i, { timeout: 20_000 });
+  await expect(answer.locator(".ask-sources")).toContainText("Digital Product Passports and Rexyl readiness");
+  await expect(answer).toContainText("not legal advice");
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(assistant).not.toBeVisible();
+  await expect(launcher).toBeFocused();
 });
 
 test("public pages render", async ({ request }) => {

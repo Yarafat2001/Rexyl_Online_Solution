@@ -181,7 +181,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
           <div className="container">
             <div className="category-chat-heading">
               <div>
-                <p className="k">Ask Rexyl</p>
+                <p className="k">ASK Rexyl</p>
                 <h2>Questions about {category.name.toLowerCase()}?</h2>
                 <p>
                   Use the desk assistant for category, process and materials questions. It answers from approved Rexyl

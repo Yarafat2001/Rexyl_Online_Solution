@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type TransitionEvent as ReactTransitionEvent } from "react";
+import { useEffect, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
-import { AssistantPanel } from "@/components/assistant-panel";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
 import { communicationSteps } from "@/content/communication-steps";
@@ -48,6 +47,25 @@ function ArrowIcon() {
   );
 }
 
+function MaterialGlyph({ index }: { index: number }) {
+  if (index === 0) {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
+        <path d="M4 7.2c3.2-1.5 6.4-1.5 9.6 0v10.4c-3.2-1.5-6.4-1.5-9.6 0V7.2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M13.6 7.2c2-1 4-1.3 6.4-.7v10.4c-2.4-.6-4.4-.3-6.4.7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M7 9.4h3.4M7 12h3.4M16.4 9.7h1.2M16.4 12.3h1.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
+      <path d="M6.2 8.4h11.6v9.4H6.2V8.4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8.4 8.4V5.8A3.6 3.6 0 0 1 12 2.2a3.6 3.6 0 0 1 3.6 3.6v2.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M9.2 12.2h5.6M9.2 15h3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function getHomeCategory(index: number) {
   const category = heroCategories[index];
   if (!category) throw new RangeError("Homepage category selection is out of range.");
@@ -85,9 +103,6 @@ export default function HomePage() {
   const [categorySearch, setCategorySearch] = useState("");
   const [galleryHovered, setGalleryHovered] = useState(false);
   const [galleryFocused, setGalleryFocused] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMounted, setChatMounted] = useState(false);
-  const chatLauncherRef = useRef<HTMLButtonElement>(null);
   const activeHeroSlide = galleryPosition % heroCategoryCount;
   const heroSlide = getHomeCategory(activeHeroSlide);
   const matchingCategories = homeCategories
@@ -106,16 +121,6 @@ export default function HomePage() {
         title: step.title,
         body: step.body,
       }));
-
-  function openChat() {
-    setChatMounted(true);
-    setChatOpen(true);
-  }
-
-  const closeChat = useCallback(() => {
-    setChatOpen(false);
-    chatLauncherRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -164,15 +169,6 @@ export default function HomePage() {
       setGalleryPosition(normalizeGalleryPosition(galleryPosition));
     }
   }
-
-  useEffect(() => {
-    if (!chatOpen) return;
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") closeChat();
-    }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [chatOpen, closeChat]);
 
   return (
     <div className={`public-home${experimentEnabled ? " experiment-home" : ""}`}>
@@ -471,10 +467,24 @@ export default function HomePage() {
                 Materials &amp; trims <ArrowIcon />
               </Link>
             </div>
+            <div className="home-materials-route" aria-label="How imported materials are coordinated">
+              {site.materials.route.map((step, index) => (
+                <article key={step.label}>
+                  <span className="home-materials-route-num">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{step.label}</strong>
+                  <p>{step.body}</p>
+                </article>
+              ))}
+            </div>
             <div className="mg">
               {site.materials.cards.map((card, index) => (
                 <Link key={card.number} href="/brief?fabric=REXYL" className="mc">
-                  <span className="home-material-number">0{index + 1}</span>
+                  <span className="home-material-top">
+                    <span className="home-material-number">0{index + 1}</span>
+                    <span className="home-material-icon">
+                      <MaterialGlyph index={index} />
+                    </span>
+                  </span>
                   <h3>{card.title}</h3>
                   <p>{card.body}</p>
                   <span className="home-material-link">Discuss this in your brief <ArrowIcon /></span>
@@ -656,36 +666,6 @@ export default function HomePage() {
       </main>
 
       <SiteFooter />
-      <button
-        ref={chatLauncherRef}
-        type="button"
-        className="home-chat-launcher"
-        aria-label={chatOpen ? "Close Ask Rexyl chat" : "Open Ask Rexyl chat"}
-        aria-expanded={chatOpen}
-        aria-controls="home-chat-panel"
-        onClick={() => (chatOpen ? closeChat() : openChat())}
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
-          <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M8 11h8M8 14.5h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        <span>Ask Rexyl</span>
-      </button>
-      <div
-        id="home-chat-panel"
-        className={`home-chat-window ${chatOpen ? "is-open" : "is-closing"}`}
-        hidden={!chatMounted}
-        aria-hidden={!chatOpen}
-        inert={!chatOpen}
-      >
-        {chatMounted ? (
-          <AssistantPanel
-            suggestions={site.assistant.suggestions}
-            source="homepage_widget"
-            onClose={closeChat}
-          />
-        ) : null}
-      </div>
       <AnalyticsPing event="page_view" />
     </div>
   );

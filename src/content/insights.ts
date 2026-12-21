@@ -7,40 +7,66 @@ export const digitalProductPassport = {
     "The EU is developing product-specific Ecodesign rules for textiles under ESPR. Where a delegated act requires a Digital Product Passport, it will set the required data for that product group. Here is how Rexyl’s six-area readiness framework maps batch-level information to what our current module can record.",
   image: "/images/cat-woven.jpg",
   imageAlt: "Folded shirts and trousers in a sourcing studio",
+  takeaways: [
+    {
+      title: "Why it matters",
+      body: "A Bangladesh news report highlighted that greater use of Digital Product Passports is needed to compete in the ready-made garment market.",
+    },
+    {
+      title: "What the report shows",
+      body: "A seminar slide in the report lists six product information areas — from material to product care.",
+    },
+    {
+      title: "What Rexyl records",
+      body: "Our current module captures supported batch-level fields when supplied; missing values display as unknown.",
+    },
+  ],
   frameworkEyebrow: "REXYL READINESS FRAMEWORK",
   frameworkTitle: "Six practical readiness areas",
   moduleIntro:
     "These six areas are Rexyl’s own framework for organizing batch-level product information, not an official EU-mandated data schema. Buyers often request structured, auditable data alongside shipments; Rexyl’s current module records supported fields when supplied and keeps verification statuses explicit.",
+  example: {
+    name: "Organic cotton jersey tee",
+    meta: "180 GSM · Example batch RX-EX-0148 · EU destination",
+    image: "/images/cat-organic-cotton.jpg",
+    imageAlt: "Model wearing a white organic cotton jersey T-shirt used as an illustrative product example",
+  },
   areas: [
     {
       title: "Material",
       description: "What the product is made of",
-      moduleCoverage: "Fiber percentages and fabric weight (GSM) can be recorded against a product batch. Yarn counts, trim specifications, and direct tech-pack or mill-BOM capture are not currently structured fields.",
+      moduleCoverage:
+        "Fibre composition and fabric weight can be recorded per batch. Yarn counts and trim specifications are not structured yet.",
     },
     {
       title: "Manufacturing",
       description: "How and where it is made",
-      moduleCoverage: "Batch records support facility references and append-only DYED, SEWN, QC_PASSED, SHIPPED, REPAIRED, and RECYCLED events. Dedicated CMT and washing event types are not currently modeled.",
+      moduleCoverage:
+        "Facility references and production events can be recorded. Dedicated CMT and washing event types are not modelled yet.",
     },
     {
       title: "Traceability",
       description: "Where materials come from",
-      moduleCoverage: "Tier 1–3 party and facility references can represent material-origin, manufacturing, and assembly stages. Detailed supplier information is restricted to staff with the corresponding access role.",
+      moduleCoverage:
+        "Tier 1–3 party and facility references can represent material-origin, manufacturing and assembly stages. Detailed supplier records stay restricted to authorised staff.",
     },
     {
       title: "Sustainability",
       description: "Environmental and social impact",
-      moduleCoverage: "Supplied certificate records can include type, issuer, scope, reference, validity dates, and evidence references with an explicit verification status. A record is not a compliance score or certification claim.",
+      moduleCoverage:
+        "Supplied certificate records can include type, issuer, scope, validity dates and an explicit verification status. A record is not a compliance score or certification claim.",
     },
     {
       title: "Circularity",
       description: "Repair, reuse and recycling",
-      moduleCoverage: "Supplied repairability and end-of-life guidance can be recorded. Fiber-blend details are held with material records; disassembly notes do not currently have a dedicated field.",
+      moduleCoverage:
+        "Repair and end-of-life guidance can be recorded when supplied. Disassembly notes do not have a dedicated field yet.",
     },
     {
       title: "Product care",
       description: "Washing and care instructions",
-      moduleCoverage: "Care instructions can be recorded per batch; when none are supplied, the public view shows unknown. Standardized care-symbol and durability fields are not currently structured.",
+      moduleCoverage:
+        "Care instructions can be recorded per batch; if none are supplied, the public view shows unknown. Care symbols and durability are not structured fields yet.",
     },
   ],
   publicationNote:
@@ -53,8 +79,4 @@ export const digitalProductPassport = {
     "Regulation (EU) 2024/1781 (ESPR) is in force, but textile-specific Digital Product Passport requirements depend on a delegated act that has not yet been adopted. Commission planning has indicatively pointed to adoption around 2027; no textile-specific DPP deadline is fixed until the delegated act is adopted and published. Under ESPR Article 4(4), a delegated act generally applies no earlier than 18 months after it enters into force, subject to limited exceptions, and the adopted act will set the actual compliance date. Other ESPR rules apply now: for example, the Article 25 ban on destroying unsold apparel and clothing accessories has applied since 19 July 2026, does not apply to micro and small enterprises, and applies to medium-sized enterprises from 19 July 2030.",
   disclaimer:
     "General information only: this page is not legal advice and is not a declaration of conformity or certification. Verify obligations against the adopted delegated act, official EU sources and qualified counsel before placing products on the EU market.",
-  mediaEyebrow: "MEDIA BRIEFING",
-  mediaTitle: "Video briefing unavailable",
-  mediaBody:
-    "No external news broadcast is hosted on this page. For a walkthrough of Rexyl’s batch-level DPP workflow, request a live demo through our sourcing desk.",
 } as const;

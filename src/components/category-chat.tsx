@@ -418,7 +418,7 @@ export function CategoryChat({
             <RexylMark size={22} />
           </span>
           <div>
-            <strong>Ask Rexyl · {categoryName}</strong>
+            <strong>ASK Rexyl · {categoryName}</strong>
             <small>
               <span className="category-chat-live" aria-hidden="true" />
               Approved Rexyl knowledge only

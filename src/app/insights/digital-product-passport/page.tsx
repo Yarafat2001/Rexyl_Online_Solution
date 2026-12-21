@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { DppProductVisual } from "@/components/dpp-product-visual";
 import { digitalProductPassport } from "@/content/insights";
 
 export const metadata: Metadata = {
@@ -65,50 +65,45 @@ export default function DigitalProductPassportPage() {
       <SiteHeader />
       <main id="main">
         <header className="experiment-article-hero">
-          <div className="container experiment-article-hero-grid">
-            <div className="experiment-article-hero-copy">
-              <p className="k">{digitalProductPassport.eyebrow}</p>
-              <h1>{digitalProductPassport.title}</h1>
-              <p className="experiment-article-summary">{digitalProductPassport.summary}</p>
-              <Link href="#product-information-areas" className="experiment-article-jump">
-                Explore the six readiness areas
-                <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
-                  <path d="M10 3.5v12m-5-5 5 5 5-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </Link>
-            </div>
-            <figure className="experiment-article-visual">
-              <div className="experiment-article-image-frame">
-                <div className="experiment-article-image-main">
-                  <Image
-                    src={digitalProductPassport.image}
-                    alt={digitalProductPassport.imageAlt}
-                    width={896}
-                    height={1200}
-                    sizes="(min-width: 1000px) 46vw, 100vw"
-                    loading="eager"
-                    fetchPriority="high"
-                  />
-                </div>
-                <div className="experiment-article-image-inset">
-                  <Image
-                    src="/images/cat-denim.jpg"
-                    alt=""
-                    width={896}
-                    height={1200}
-                    sizes="(min-width: 1000px) 18vw, 36vw"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="experiment-article-image-badge" aria-hidden="true">
-                  <strong>06</strong>
-                  <span>readiness areas<br />batch-level lens</span>
-                </div>
+          <div className="container">
+            <div className="experiment-article-hero-grid">
+              <div className="experiment-article-hero-copy">
+                <p className="k">{digitalProductPassport.eyebrow}</p>
+                <h1>{digitalProductPassport.title}</h1>
+                <p className="experiment-article-summary">{digitalProductPassport.summary}</p>
+                <Link href="#product-information-areas" className="experiment-article-jump">
+                  Explore the six readiness areas
+                  <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
+                    <path
+                      d="M10 3.5v12m-5-5 5 5 5-5"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </Link>
               </div>
-              <figcaption>
-                Illustrative imagery only; no specific Rexyl site, batch, or certificate is shown.
-              </figcaption>
-            </figure>
+              <div className="experiment-article-visual">
+                <DppProductVisual
+                  areas={digitalProductPassport.areas}
+                  productName={digitalProductPassport.example.name}
+                  productMeta={digitalProductPassport.example.meta}
+                  productImage={digitalProductPassport.example.image}
+                  productImageAlt={digitalProductPassport.example.imageAlt}
+                />
+              </div>
+            </div>
+
+            <div className="dpp-takeaways" aria-label="Report key points">
+              {digitalProductPassport.takeaways.map((item, index) => (
+                <article key={item.title}>
+                  <span className="num">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{item.title}</strong>
+                  <p>{item.body}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </header>
 
@@ -123,7 +118,9 @@ export default function DigitalProductPassportPage() {
                   <section className="experiment-area-card" key={area.title}>
                     <div className="experiment-area-card-mark">
                       <span>{String(index + 1).padStart(2, "0")}</span>
-                      <div className="experiment-area-card-icon"><AreaIcon index={index} /></div>
+                      <div className="experiment-area-card-icon">
+                        <AreaIcon index={index} />
+                      </div>
                     </div>
                     <h3>{area.title}</h3>
                     <p className="experiment-area-description">{area.description}</p>
@@ -139,15 +136,18 @@ export default function DigitalProductPassportPage() {
                   <h3>How a batch passport becomes public</h3>
                   <p>{digitalProductPassport.publicationNote}</p>
                   <p className="small">
-                    The current resolver supports batch/lot identity; item-level serial numbers are not part of this workflow.
+                    The current resolver supports batch/lot identity; item-level serial numbers are not part of this
+                    workflow.
                   </p>
                 </div>
-                <Link href="/brief" className="btn btn-primary btn-sm">Discuss a passport workflow</Link>
+                <Link href="/brief" className="btn btn-primary btn-sm">
+                  Discuss a passport workflow
+                </Link>
               </div>
             </div>
           </section>
 
-          <section className="experiment-article-section">
+          <section className="experiment-article-section" id="regulatory-status">
             <div className="container experiment-advice-grid">
               <div>
                 <p className="experiment-source-label">{digitalProductPassport.advisoryEyebrow}</p>
@@ -162,24 +162,15 @@ export default function DigitalProductPassportPage() {
             </div>
           </section>
 
-          <section className="experiment-article-section">
-            <div className="container">
-              <div className="experiment-video-placeholder experiment-video-unavailable">
-                <p className="experiment-source-label">{digitalProductPassport.mediaEyebrow}</p>
-                <h2>{digitalProductPassport.mediaTitle}</h2>
-                <p>{digitalProductPassport.mediaBody}</p>
-                <Link href="/brief" className="btn btn-primary btn-sm">Request a live demo</Link>
-              </div>
-            </div>
-          </section>
-
           <section className="experiment-article-cta">
             <div className="container">
               <div>
                 <h2>Planning an apparel programme?</h2>
                 <p>Share your requirements with the Rexyl desk.</p>
               </div>
-              <Link href="/brief" className="btn wh">Start an inquiry</Link>
+              <Link href="/brief" className="btn wh">
+                Start an inquiry
+              </Link>
             </div>
           </section>
         </article>
