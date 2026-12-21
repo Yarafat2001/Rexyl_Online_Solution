@@ -1,193 +1,187 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type Area = {
   title: string;
   description: string;
 };
 
-type Highlight = {
+type FieldStatus = "structured" | "supplied" | "restricted";
+
+type Analysis = {
   fields: readonly { label: string; value: string }[];
   status: string;
+  statusType: FieldStatus;
+  spot: { x: number; y: number };
 };
 
-const HIGHLIGHTS: readonly Highlight[] = [
+const ANALYSIS: readonly Analysis[] = [
   {
     fields: [
-      { label: "Fibre", value: "100% cotton" },
-      { label: "Weight", value: "180 GSM pique" },
+      { label: "Fibre composition", value: "100% cotton" },
+      { label: "Fabric weight", value: "180 GSM jersey" },
     ],
     status: "Structured field",
+    statusType: "structured",
+    spot: { x: 34, y: 48 },
   },
   {
     fields: [
-      { label: "Facility", value: "Tier 2 knit mill linked" },
-      { label: "Events", value: "Dyed · sewn · QC passed" },
+      { label: "Facility reference", value: "Tier 2 knit mill linked" },
+      { label: "Production events", value: "Dyed · sewn · QC passed" },
     ],
     status: "Structured field",
+    statusType: "structured",
+    spot: { x: 72, y: 40 },
   },
   {
     fields: [
-      { label: "Parties", value: "Tier 1–3 linked" },
-      { label: "Supplier detail", value: "Staff-only" },
+      { label: "Tier 1–3 parties", value: "Origin, making and assembly linked" },
+      { label: "Supplier detail", value: "Restricted to authorised staff" },
     ],
     status: "Access controlled",
+    statusType: "restricted",
+    spot: { x: 18, y: 38 },
   },
   {
     fields: [
-      { label: "Certificate", value: "Type · issuer · scope" },
-      { label: "Verification", value: "Explicit status" },
+      { label: "Certificate", value: "Type · issuer · scope · validity" },
+      { label: "Verification", value: "Explicit, including pending" },
     ],
     status: "Supplied when provided",
+    statusType: "supplied",
+    spot: { x: 63, y: 58 },
   },
   {
     fields: [
-      { label: "Repair", value: "Guidance when supplied" },
-      { label: "End of life", value: "Guidance when supplied" },
+      { label: "Repair guidance", value: "Recorded when supplied" },
+      { label: "End-of-life guidance", value: "Recorded when supplied" },
     ],
     status: "Supplied when provided",
+    statusType: "supplied",
+    spot: { x: 49, y: 78 },
   },
   {
     fields: [
-      { label: "Care", value: "30°C mild wash" },
-      { label: "Bleach", value: "Do not bleach" },
+      { label: "Care instructions", value: "30°C mild wash" },
+      { label: "Bleaching", value: "Do not bleach" },
     ],
     status: "Supplied when provided",
+    statusType: "supplied",
+    spot: { x: 50, y: 21 },
   },
 ];
-
-function PlayGlyph({ playing }: { playing: boolean }) {
-  return playing ? (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="12" height="12" fill="currentColor">
-      <rect x="5" y="4" width="3.4" height="12" rx="1" />
-      <rect x="11.6" y="4" width="3.4" height="12" rx="1" />
-    </svg>
-  ) : (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="12" height="12" fill="currentColor">
-      <path d="M6.4 4.2c0-.7.8-1.2 1.4-.8l8.1 5.1a1 1 0 0 1 0 1.7l-8.1 5.2c-.6.4-1.4-.1-1.4-.8V4.2Z" />
-    </svg>
-  );
-}
 
 export function DppProductVisual({
   areas,
   productName,
   productMeta,
+  productImage,
+  productImageAlt,
 }: {
   areas: readonly Area[];
   productName: string;
   productMeta: string;
+  productImage: string;
+  productImageAlt: string;
 }) {
   const [active, setActive] = useState(0);
-  const [playing, setPlaying] = useState(true);
-  const [reduced, setReduced] = useState(false);
 
   const total = areas.length;
   const area = areas[active] ?? areas[0];
-  const highlight = HIGHLIGHTS[active] ?? HIGHLIGHTS[0];
-  const touring = playing && !reduced;
+  const analysis = ANALYSIS[active] ?? ANALYSIS[0];
 
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => {
-      setReduced(query.matches);
-      if (query.matches) setPlaying(false);
-    };
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  useEffect(() => {
-    if (!touring || total < 2) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      setActive((index) => (index + 1) % total);
-    }, 3400);
-    return () => window.clearInterval(timer);
-  }, [touring, total]);
-
-  if (!area || !highlight) return null;
+  if (!area || !analysis) return null;
 
   function select(index: number) {
     setActive(((index % total) + total) % total);
-    setPlaying(false);
   }
 
   return (
-    <figure className="dpp-visual-figure">
-      <div className="dpp-visual-frame">
-        <img
-          className="dpp-visual-photo"
-          src="/images/cat-knits.jpg"
-          alt="Folded organic cotton pique polo shirts used as an illustrative product example"
-          loading="eager"
-          decoding="async"
-        />
-        <span className="dpp-visual-shade" aria-hidden="true" />
-        <span className="dpp-visual-scan" aria-hidden="true" />
-
-        <div className="dpp-visual-topline">
-          <span className="dpp-visual-badge">
-            <i aria-hidden="true" />
-            Animated product passport
-          </span>
-          <span className="dpp-visual-demo">Illustrative demo</span>
-        </div>
-
-        <div className="dpp-visual-product">
-          <strong>{productName}</strong>
-          <span>{productMeta}</span>
-        </div>
-
-        <div className="dpp-visual-data" key={active}>
-          <span className="dpp-visual-step">
-            {String(active + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · {area.title}
-          </span>
-          <h2>{area.title}</h2>
-          <p>{area.description}</p>
-          <dl className="dpp-visual-fields">
-            {highlight.fields.map((field) => (
-              <div key={field.label}>
-                <dt>{field.label}</dt>
-                <dd>{field.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <span className="dpp-visual-status">{highlight.status}</span>
-        </div>
-
-        <div className="dpp-visual-bottom">
-          <div className="dpp-visual-dots" role="group" aria-label="Product walkthrough areas">
-            {areas.map((item, index) => (
-              <button
-                key={item.title}
-                type="button"
-                className={`dpp-visual-dot${index === active ? " is-active" : ""}`}
-                aria-label={`Show ${item.title} in the product walkthrough`}
-                aria-pressed={index === active}
-                onClick={() => select(index)}
-              />
-            ))}
+    <figure className="dpp-analysis">
+      <div className="dpp-analysis-card">
+        <div className="dpp-analysis-media">
+          <img
+            className="dpp-analysis-photo"
+            src={productImage}
+            alt={productImageAlt}
+            loading="eager"
+            decoding="async"
+          />
+          <div className="dpp-analysis-hotspots" role="group" aria-label="Product analysis highlights">
+            {areas.map((item, index) => {
+              const spot = ANALYSIS[index]?.spot;
+              if (!spot) return null;
+              const selected = index === active;
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  className={`dpp-hotspot${selected ? " is-active" : ""}`}
+                  style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                  aria-label={`Highlight ${item.title} on the product`}
+                  aria-pressed={selected}
+                  onClick={() => select(index)}
+                >
+                  {String(index + 1).padStart(2, "0")}
+                </button>
+              );
+            })}
           </div>
-          {reduced ? null : (
-            <button
-              type="button"
-              className={`dpp-visual-play${touring ? " is-playing" : ""}`}
-              aria-label={touring ? "Pause product walkthrough" : "Play product walkthrough"}
-              aria-pressed={touring}
-              onClick={() => setPlaying((value) => !value)}
-            >
-              <PlayGlyph playing={touring} />
-              <span>{touring ? "Pause visual" : "Play visual"}</span>
-            </button>
-          )}
+        </div>
+
+        <div className="dpp-analysis-head">
+          <div className="dpp-analysis-subject">
+            <span>Product example</span>
+            <strong>{productName}</strong>
+          </div>
+          <span className="dpp-analysis-meta">{productMeta}</span>
+        </div>
+
+        <div className="dpp-analysis-body">
+          <div className="dpp-analysis-detail" key={active}>
+            <span className="dpp-analysis-kicker">
+              {String(active + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · {area.title}
+            </span>
+            <h2>{area.title}</h2>
+            <p>{area.description}</p>
+            <dl className="dpp-analysis-fields">
+              {analysis.fields.map((field) => (
+                <div key={field.label}>
+                  <dt>{field.label}</dt>
+                  <dd>{field.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <span className={`dpp-analysis-status is-${analysis.statusType}`}>{analysis.status}</span>
+          </div>
+
+          <div className="dpp-analysis-index">
+            <p className="dpp-analysis-index-label">Readiness areas</p>
+            <div className="dpp-analysis-list" role="group" aria-label="Select a readiness area to analyse">
+              {areas.map((item, index) => {
+                const selected = index === active;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    className={`dpp-analysis-item${selected ? " is-active" : ""}`}
+                    aria-label={`View ${item.title} details`}
+                    aria-pressed={selected}
+                    onClick={() => select(index)}
+                  >
+                    <span className="dpp-analysis-item-num">{String(index + 1).padStart(2, "0")}</span>
+                    <span>{item.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
       <figcaption>
-        Animated walkthrough of the six information areas in the report, using an illustrative product example.
-        Not a live batch, EU registry entry or declaration of conformity.
+        Example product fields shown for illustration. Not a live batch, EU registry entry or declaration of conformity.
       </figcaption>
     </figure>
   );

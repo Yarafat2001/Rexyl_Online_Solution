@@ -26,8 +26,10 @@ export const digitalProductPassport = {
   moduleIntro:
     "These six areas are Rexyl’s own framework for organizing batch-level product information, not an official EU-mandated data schema. Buyers often request structured, auditable data alongside shipments; Rexyl’s current module records supported fields when supplied and keeps verification statuses explicit.",
   example: {
-    name: "Organic cotton pique polo",
-    meta: "180 GSM · Demo batch RX-EX-0148 · EU destination",
+    name: "Organic cotton jersey tee",
+    meta: "180 GSM · Example batch RX-EX-0148 · EU destination",
+    image: "/images/cat-organic-cotton.jpg",
+    imageAlt: "Model wearing a white organic cotton jersey T-shirt used as an illustrative product example",
   },
   areas: [
     {
