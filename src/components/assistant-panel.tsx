@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import type { AssistantReply } from "@/lib/assistant";
 import { RexylMark } from "@/components/brand-logo";
@@ -157,6 +158,22 @@ function NewChatIcon() {
   );
 }
 
+function ExpandIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
+      <path d="M3 7V3h4M17 13v4h-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function RestoreIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
+      <path d="M7 3v4H3M13 17v-4h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function formatApprovedOn(value: string | null): string {
   if (!value) return "";
   const date = new Date(value);
@@ -168,10 +185,22 @@ export function AssistantPanel({
   suggestions,
   source = "global_widget",
   onClose,
+  expanded = false,
+  onToggleExpand,
+  onHeaderPointerDown,
+  resizeHandle,
 }: {
   suggestions: readonly string[];
   source?: string;
   onClose?: () => void;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
+  resizeHandle?: {
+    dragging: boolean;
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
+  };
 }) {
   const [question, setQuestion] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -512,8 +541,26 @@ export function AssistantPanel({
   const remainingSuggestions = suggestions.filter((suggestion) => !askedQuestions.has(suggestion));
 
   return (
-    <div className="ask-panel" role="region" aria-label="Ask Rexyl message assistant">
-      <header className="ask-panel-head">
+    <div
+      className={`ask-panel${resizeHandle?.dragging ? " is-resizing" : ""}`}
+      role="region"
+      aria-label="Ask Rexyl message assistant"
+    >
+      <header
+        className={`ask-panel-head${onHeaderPointerDown ? " is-draggable" : ""}`}
+        onPointerDown={onHeaderPointerDown}
+        title={onHeaderPointerDown ? "Drag to move chat window" : undefined}
+      >
+        {onHeaderPointerDown ? (
+          <span className="ask-panel-grip" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : null}
         <div className="ask-panel-id">
           <span className="ask-panel-mark" aria-hidden="true">
             <RexylMark size={22} />
@@ -532,6 +579,18 @@ export function AssistantPanel({
           >
             Start a brief
           </Link>
+          {onToggleExpand ? (
+            <button
+              type="button"
+              className="ask-panel-expand"
+              onClick={onToggleExpand}
+              aria-label={expanded ? "Restore chat window" : "Expand chat"}
+              aria-pressed={expanded}
+              title={expanded ? "Restore chat size" : "Expand chat to fill the screen"}
+            >
+              {expanded ? <RestoreIcon /> : <ExpandIcon />}
+            </button>
+          ) : null}
           {hasConversation ? (
             <button
               type="button"
@@ -779,6 +838,21 @@ export function AssistantPanel({
         </span>
         {turnsRemaining !== null ? <span className="ask-turns">{turnsRemaining} turns left</span> : null}
       </footer>
+
+      {resizeHandle ? (
+        <button
+          type="button"
+          className={`ask-panel-resize${resizeHandle.dragging ? " is-dragging" : ""}`}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize chat height. Drag, or use the arrow keys."
+          title="Drag to resize · arrow keys also work"
+          onPointerDown={resizeHandle.onPointerDown}
+          onKeyDown={resizeHandle.onKeyDown}
+        >
+          <span aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }

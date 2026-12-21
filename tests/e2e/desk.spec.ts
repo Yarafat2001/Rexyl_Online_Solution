@@ -661,9 +661,87 @@ test("ASK Rexyl is available on public pages and cites approved sources", async 
   await expect(page.locator(".ask-welcome")).toBeVisible();
   await expect(page.locator(".ask-prompts")).toBeVisible();
   await expect(page.locator(".ask-msg.is-user")).toHaveCount(0);
+
+  const askWindow = page.locator(".ask-rexyl-window");
+  const initialBox = (await askWindow.boundingBox())!;
+  await page.getByRole("button", { name: "Expand chat" }).click();
+  await expect.poll(async () => (await askWindow.boundingBox())!.width).toBeGreaterThan(initialBox.width);
+  await page.getByRole("button", { name: "Restore chat window" }).click();
+  await expect
+    .poll(async () => Math.round((await askWindow.boundingBox())!.width))
+    .toBe(Math.round(initialBox.width));
+
+  const askResize = page.getByRole("separator", { name: /Resize chat height/i });
+  await askResize.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect
+    .poll(async () => (await askWindow.boundingBox())!.height)
+    .toBeGreaterThan(initialBox.height + 20);
+
+  const askHeader = page.locator(".ask-panel-head");
+  const headerBox = (await askHeader.boundingBox())!;
+  await page.mouse.move(headerBox.x + 24, headerBox.y + headerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(headerBox.x - 60, headerBox.y + headerBox.height / 2 - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await askWindow.boundingBox())!.x)
+    .toBeLessThan(initialBox.x - 20);
+
   await page.getByRole("button", { name: "Close chat" }).click();
   await expect(assistant).not.toBeVisible();
   await expect(launcher).toBeFocused();
+});
+
+test("Ask Rexyl opens full-screen on mobile and category chat keeps history", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/materials", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Open Ask Rexyl chat" }).click();
+  const askWindow = page.locator(".ask-rexyl-window");
+  await expect(askWindow).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await askWindow.boundingBox();
+      return box ? [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)] : null;
+    })
+    .toEqual([0, 0, 390, 844]);
+  await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+  await expect(page.locator(".ask-panel-brief")).toBeVisible();
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(askWindow).not.toBeVisible();
+  await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+
+  await page.goto("/capabilities/knits", { waitUntil: "networkidle" });
+  const chat = page.locator(".category-chat");
+  await chat.scrollIntoViewIfNeeded();
+  await expect(page.locator(".category-chat-thread")).toHaveJSProperty("scrollTop", 0);
+  await page.getByRole("button", { name: "Open full-screen chat" }).click();
+  await expect(chat).toHaveClass(/is-fullscreen/);
+  const fullBox = (await chat.boundingBox())!;
+  expect(Math.round(fullBox.x)).toBe(0);
+  expect(Math.round(fullBox.y)).toBe(0);
+  expect(Math.round(fullBox.width)).toBe(390);
+  expect(Math.round(fullBox.height)).toBe(844);
+  await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+
+  await page.getByRole("button", { name: "What knit products do you source?" }).click();
+  const assistant = page.locator(".category-chat-msg.is-assistant").last();
+  await expect(assistant).toContainText(/Polos, tees, hoodies/i, { timeout: 20_000 });
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(1);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(2);
+
+  await page.keyboard.press("Escape");
+  await expect(chat).not.toHaveClass(/is-fullscreen/);
+  await expect(page.getByRole("button", { name: "Open full-screen chat" })).toBeVisible();
+  await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+  await expect(page.locator(".category-chat-msg.is-user")).toHaveCount(1);
+  await expect(page.locator(".category-chat-msg.is-assistant")).toHaveCount(2);
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
 });
 
 test("public pages render", async ({ request }) => {

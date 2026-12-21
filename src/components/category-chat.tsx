@@ -112,6 +112,8 @@ export function CategoryChat({
   const [turnsRemaining, setTurnsRemaining] = useState<number | null>(null);
   const [height, setHeight] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileFullscreen, setMobileFullscreen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -124,6 +126,7 @@ export function CategoryChat({
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
   const dragStart = useRef<{ y: number; height: number } | null>(null);
   const messageSeq = useRef(0);
   const tracked = useRef(false);
@@ -136,10 +139,64 @@ export function CategoryChat({
   };
 
   useEffect(() => {
-    if (threadRef.current) {
-      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+    const thread = threadRef.current;
+    if (!thread) return;
+    const hasUserMessage = messages.some((message) => message.role === "user");
+    if (!hasUserMessage && !loading) {
+      thread.scrollTop = 0;
+      return;
+    }
+    if (loading) {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const lastMessage = messages[messages.length - 1];
+    if (!lastMessage || lastMessage.role !== "assistant") {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const node = thread.querySelector<HTMLElement>(`[data-msg-id="${lastMessage.id}"]`);
+    if (!node) {
+      thread.scrollTop = thread.scrollHeight;
+      return;
+    }
+    const threadRect = thread.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    if (nodeRect.height > thread.clientHeight - 48) {
+      thread.scrollTop = thread.scrollTop + (nodeRect.top - threadRect.top) - 12;
+    } else {
+      thread.scrollTop = thread.scrollHeight;
     }
   }, [messages, loading]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 680px)");
+    function updateViewportMode() {
+      const mobile = media.matches;
+      setIsMobile(mobile);
+      if (!mobile) setMobileFullscreen(false);
+    }
+    updateViewportMode();
+    media.addEventListener("change", updateViewportMode);
+    return () => media.removeEventListener("change", updateViewportMode);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileFullscreen(false);
+        expandButtonRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileFullscreen]);
 
   useEffect(() => {
     try {
@@ -293,6 +350,8 @@ export function CategoryChat({
       return;
     }
 
+    if (isMobile) setMobileFullscreen(true);
+
     if (!tracked.current) {
       tracked.current = true;
       trackEvent("ai_assistant_open", { source: `category_page:${categorySlug}` });
@@ -354,9 +413,13 @@ export function CategoryChat({
     } finally {
       setLoading(false);
     }
-  }, [categoryCode, categorySlug, sessionId]);
+  }, [categoryCode, categorySlug, isMobile, sessionId]);
 
   function toggleExpanded() {
+    if (isMobile) {
+      setMobileFullscreen((current) => !current);
+      return;
+    }
     const next = !expanded;
     setExpanded(next);
     setHeight(next ? clampHeight(window.innerHeight - 128) : null);
@@ -409,8 +472,13 @@ export function CategoryChat({
   return (
     <div
       ref={panelRef}
-      className={`category-chat${dragging ? " is-dragging" : ""}${expanded ? " is-expanded" : ""}`}
-      style={height ? { height: `${height}px` } : undefined}
+      className={`category-chat${dragging ? " is-dragging" : ""}${expanded ? " is-expanded" : ""}${
+        mobileFullscreen ? " is-fullscreen" : ""
+      }`}
+      role={mobileFullscreen ? "dialog" : undefined}
+      aria-modal={mobileFullscreen ? true : undefined}
+      aria-label={mobileFullscreen ? `Ask Rexyl chat about ${categoryName}` : undefined}
+      style={height && !mobileFullscreen ? { height: `${height}px` } : undefined}
     >
       <div className="category-chat-head">
         <div className="category-chat-identity">
@@ -430,13 +498,31 @@ export function CategoryChat({
             Start a brief
           </Link>
           <button
+            ref={expandButtonRef}
             type="button"
             className="category-chat-icon"
             onClick={toggleExpanded}
-            aria-label={expanded ? "Restore chat height" : "Expand chat height"}
-            title={expanded ? "Restore chat height" : "Expand chat height"}
+            aria-label={
+              isMobile
+                ? mobileFullscreen
+                  ? "Close full-screen chat"
+                  : "Open full-screen chat"
+                : expanded
+                  ? "Restore chat height"
+                  : "Expand chat height"
+            }
+            aria-pressed={isMobile ? mobileFullscreen : expanded}
+            title={
+              isMobile
+                ? mobileFullscreen
+                  ? "Close full-screen chat"
+                  : "Open full-screen chat"
+                : expanded
+                  ? "Restore chat height"
+                  : "Expand chat height"
+            }
           >
-            {expanded ? (
+            {mobileFullscreen || (!isMobile && expanded) ? (
               <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
                 <path d="M7 3v4H3M13 17v-4h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -458,7 +544,11 @@ export function CategoryChat({
         aria-label={`Conversation about ${categoryName}`}
       >
         {messages.map((message) => (
-          <div key={message.id} className={`category-chat-msg ${message.role === "user" ? "is-user" : "is-assistant"}`}>
+          <div
+            key={message.id}
+            data-msg-id={message.id}
+            className={`category-chat-msg ${message.role === "user" ? "is-user" : "is-assistant"}`}
+          >
             {message.role === "assistant" ? (
               <span className="category-chat-avatar" aria-hidden="true">
                 <RexylMark size={16} />
@@ -558,6 +648,9 @@ export function CategoryChat({
           id={inputId}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
+          onFocus={() => {
+            if (isMobile && !mobileFullscreen) setMobileFullscreen(true);
+          }}
           placeholder={`Ask about ${categoryName.toLowerCase()}, sampling, materials or process…`}
           maxLength={600}
           autoComplete="off"
