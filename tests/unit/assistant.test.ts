@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { answerQuestion } from "@/lib/assistant";
 import { MemoryRepository } from "@/lib/repo-memory";
 import { assistantQuerySchema } from "@/domain/brief";
+import { site } from "@/content/site";
 import { checkOutput, isReleasable } from "../../spec/domain/assistant";
 
 describe("grounded assistant", () => {
@@ -11,6 +12,15 @@ describe("grounded assistant", () => {
       expect(parsed.success).toBe(true);
     }
     expect(assistantQuerySchema.safeParse({ question: "What do you source?", source: "unknown_widget" }).success).toBe(false);
+  });
+
+  it("answers every public suggested prompt without falling back", async () => {
+    const repo = new MemoryRepository();
+    for (const question of site.assistant.suggestions) {
+      const reply = await answerQuestion({ repo, question, source: "global_widget" });
+      expect(reply.fallback, question).toBe(false);
+      expect(reply.citations.length, question).toBeGreaterThan(0);
+    }
   });
 
   it("answers from approved knowledge with a citation", async () => {
