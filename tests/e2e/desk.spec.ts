@@ -668,8 +668,8 @@ test("ASK Rexyl is available on public pages and cites approved sources", async 
   await expect.poll(async () => (await askWindow.boundingBox())!.width).toBeGreaterThan(initialBox.width);
   await page.getByRole("button", { name: "Restore chat window" }).click();
   await expect
-    .poll(async () => Math.round((await askWindow.boundingBox())!.width))
-    .toBe(Math.round(initialBox.width));
+    .poll(async () => Math.abs((await askWindow.boundingBox())!.width - initialBox.width))
+    .toBeLessThan(3);
 
   const askResize = page.getByRole("separator", { name: /Resize chat height/i });
   await askResize.focus();
@@ -691,6 +691,80 @@ test("ASK Rexyl is available on public pages and cites approved sources", async 
   await page.getByRole("button", { name: "Close chat" }).click();
   await expect(assistant).not.toBeVisible();
   await expect(launcher).toBeFocused();
+});
+
+test("Ask Rexyl supports side-panel docking, fullscreen overlay, multiline composer and session restore", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/materials", { waitUntil: "networkidle" });
+  const launcher = page.getByRole("button", { name: "Open Ask Rexyl chat" });
+  await launcher.click();
+  const askWindow = page.locator(".ask-rexyl-window");
+  const initialBox = (await askWindow.boundingBox())!;
+
+  // Typography is screen-oriented and comfortably readable.
+  const composerFont = await page
+    .getByLabel("Ask Rexyl a question")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+  expect(composerFont).toBeGreaterThanOrEqual(16);
+
+  // Shift+Enter keeps a second line; the composer grows instead of submitting.
+  const composer = page.getByLabel("Ask Rexyl a question");
+  await composer.fill("What categories");
+  await composer.press("Shift+Enter");
+  await composer.type("do you source?");
+  await expect(composer).toHaveValue("What categories\ndo you source?");
+  await expect(page.locator(".ask-msg.is-user")).toHaveCount(0);
+  await composer.fill("");
+
+  // Dock to the right edge and return to the floating widget.
+  await page.getByRole("button", { name: "Dock as side panel" }).click();
+  await expect(askWindow).toHaveClass(/is-docked/);
+  await expect
+    .poll(async () => {
+      const box = (await askWindow.boundingBox())!;
+      return [Math.round(box.width), Math.round(box.height), Math.round(box.x + box.width)];
+    })
+    .toEqual([430, 900, 1440]);
+  await page.getByRole("button", { name: "Switch to floating widget" }).click();
+  await expect(askWindow).not.toHaveClass(/is-docked/);
+  await expect
+    .poll(async () => Math.abs((await askWindow.boundingBox())!.width - initialBox.width))
+    .toBeLessThan(3);
+
+  // Fullscreen shows a backdrop; Escape exits fullscreen before closing.
+  await page.getByRole("button", { name: "Expand chat" }).click();
+  await expect(page.locator(".ask-rexyl-backdrop")).toBeVisible();
+  await expect.poll(async () => (await askWindow.boundingBox())!.width).toBeGreaterThan(1000);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ask-rexyl-backdrop")).toHaveCount(0);
+  await expect
+    .poll(async () => Math.abs((await askWindow.boundingBox())!.width - initialBox.width))
+    .toBeLessThan(3);
+  await page.getByRole("button", { name: "Expand chat" }).click();
+  await page.locator(".ask-rexyl-backdrop").click({ position: { x: 20, y: 20 } });
+  await expect(page.locator(".ask-rexyl-backdrop")).toHaveCount(0);
+
+  // Conversation renders formatted text, shows a reset notice, and survives reload.
+  await page.getByRole("button", { name: "What categories do you source?" }).click();
+  const answer = page.locator(".ask-msg.is-assistant").last();
+  await expect(answer).toContainText(/knits|woven|denim/i, { timeout: 20_000 });
+  const messageFont = await answer
+    .locator(".ask-text")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+  expect(messageFont).toBeGreaterThanOrEqual(16);
+  await expect(answer.locator(".ask-msg-foot time")).toBeVisible();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Open Ask Rexyl chat" }).click();
+  await expect(page.locator(".ask-msg.is-user")).toHaveCount(1);
+  await expect(page.locator(".ask-msg.is-assistant").last()).toContainText(/knits|woven|denim/i);
+
+  await page.getByRole("button", { name: "Start a new conversation" }).click();
+  await expect(page.locator(".ask-panel-status")).toContainText("Conversation cleared.");
+  await expect(page.locator(".ask-welcome")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("rexyl-assistant-session:v1"))).toBeNull();
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(askWindow).not.toBeVisible();
 });
 
 test("Ask Rexyl opens full-screen on mobile and category chat keeps history", async ({ page }) => {

@@ -77,7 +77,8 @@ export default async function PipelinePage() {
         <section className="card" aria-labelledby="stage-weight-title">
           <h2 id="stage-weight-title" style={{ fontSize: "1.05rem" }}>Stage probabilities</h2>
           <p className="small muted">Forecast weights are configuration for pipeline planning. Response-time and commercial value commitments require Managing Director sign-off.</p>
-          <table className="table">
+          <div className="table-wrap">
+<table className="table">
             <thead><tr><th scope="col">Stage</th><th scope="col">Probability</th><th scope="col">Value</th><th scope="col">Weighted</th></tr></thead>
             <tbody>
               {pipeline.filter((row) => row.isPipelineActive || row.briefCount > 0).map((row) => (
@@ -90,6 +91,7 @@ export default async function PipelinePage() {
               ))}
             </tbody>
           </table>
+</div>
         </section>
 
         <section className="card" aria-labelledby="won-lost-title">

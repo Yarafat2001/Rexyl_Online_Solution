@@ -75,7 +75,7 @@ export function DppHeroVideo({
             muted
             loop
             playsInline
-            preload="auto"
+            preload="metadata"
             aria-label={`${productName}: six product passport readiness areas`}
           >
             <source src="/media/dpp-six-parts.mp4" type="video/mp4" />

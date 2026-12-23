@@ -101,7 +101,7 @@ export default function AboutPage() {
       <div className="about-profile">
         <figure className="about-portrait">
           <Image
-            src="/images/cat-woven.jpg"
+            src="/images/cat-woven.webp"
             alt="Folded woven shirts and trousers displayed in a textile studio"
             fill
             sizes="(max-width: 1080px) 100vw, 44vw"

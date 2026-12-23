@@ -21,10 +21,11 @@ const DEFAULT_WIDTH = 452;
 const DEFAULT_HEIGHT = 610;
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 360;
-const MAX_EXPANDED_WIDTH = 760;
+const MAX_EXPANDED_WIDTH = 1120;
 const VIEWPORT_MARGIN = 16;
 const LAUNCHER_CLEARANCE = 84;
 const EXPANDED_MARGIN = 16;
+const LAUNCHER_STORAGE_KEY = "rexyl-assistant-launcher:v1";
 
 type FloatingGeometry = {
   left: number;
@@ -32,6 +33,41 @@ type FloatingGeometry = {
   width: number;
   height: number;
 };
+
+type LauncherPosition = {
+  left: number;
+  top: number;
+};
+
+function clampLauncherPosition(position: LauncherPosition, width: number, height: number): LauncherPosition {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  return {
+    left: Math.min(Math.max(position.left, 8), Math.max(8, viewportWidth - width - 8)),
+    top: Math.min(Math.max(position.top, 8), Math.max(8, viewportHeight - height - 8)),
+  };
+}
+
+function loadLauncherPosition(): LauncherPosition | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LAUNCHER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LauncherPosition>;
+    if (!Number.isFinite(parsed.left) || !Number.isFinite(parsed.top)) return null;
+    return { left: Number(parsed.left), top: Number(parsed.top) };
+  } catch {
+    return null;
+  }
+}
+
+function saveLauncherPosition(position: LauncherPosition) {
+  try {
+    window.localStorage.setItem(LAUNCHER_STORAGE_KEY, JSON.stringify(position));
+  } catch {
+    // Storage can be unavailable; dragging still works for this visit.
+  }
+}
 
 function isMobileViewport() {
   if (typeof window === "undefined") return false;
@@ -79,10 +115,23 @@ export function GlobalAssistant() {
   const [isMobile, setIsMobile] = useState(false);
   const [geometry, setGeometry] = useState<FloatingGeometry | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [docked, setDocked] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const [launcherPosition, setLauncherPosition] = useState<LauncherPosition | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const restoreGeometryRef = useRef<FloatingGeometry | null>(null);
+  const launcherDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originLeft: number;
+    originTop: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
+  const launcherMovedRef = useRef(false);
   const moveRef = useRef<{
     startX: number;
     startY: number;
@@ -114,7 +163,9 @@ export function GlobalAssistant() {
     if (typeof window !== "undefined") {
       const mobile = isMobileViewport();
       setIsMobile(mobile);
-      if (!mobile) {
+      if (mobile) {
+        setDocked(false);
+      } else {
         setGeometry((current) => current ?? getDefaultGeometry());
       }
     }
@@ -125,6 +176,7 @@ export function GlobalAssistant() {
   useEffect(() => {
     setOpen(false);
     setExpanded(false);
+    setDocked(false);
     setDragging(false);
     setResizing(false);
     moveRef.current = null;
@@ -138,6 +190,7 @@ export function GlobalAssistant() {
       setIsMobile(mobile);
       if (mobile) {
         setExpanded(false);
+        setDocked(false);
         setDragging(false);
         setResizing(false);
         moveRef.current = null;
@@ -152,9 +205,16 @@ export function GlobalAssistant() {
   }, []);
 
   useEffect(() => {
+    setLauncherPosition(loadLauncherPosition());
     function onWindowResize() {
-      if (window.matchMedia(MOBILE_QUERY).matches) return;
-      setGeometry((current) => (current ? clampGeometry(current) : current));
+      if (!window.matchMedia(MOBILE_QUERY).matches) {
+        setGeometry((current) => (current ? clampGeometry(current) : current));
+      }
+      setLauncherPosition((current) => {
+        if (!current) return current;
+        const rect = launcherRef.current?.getBoundingClientRect();
+        return clampLauncherPosition(current, rect?.width ?? 150, rect?.height ?? 46);
+      });
     }
     window.addEventListener("resize", onWindowResize);
     return () => window.removeEventListener("resize", onWindowResize);
@@ -163,20 +223,25 @@ export function GlobalAssistant() {
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      if (expanded && !isMobile && !docked) {
+        restoreExpanded();
+        return;
+      }
+      close();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [close, open]);
+  }, [close, docked, expanded, isMobile, open]);
 
   useEffect(() => {
-    if (!open || !isMobile) return;
+    if (!open || (!isMobile && !expanded)) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, isMobile]);
+  }, [open, isMobile, expanded]);
 
   useEffect(() => {
     if (!dragging && !resizing) return;
@@ -244,8 +309,88 @@ export function GlobalAssistant() {
     };
   }, [resizing]);
 
+  useEffect(() => {
+    function onPointerMove(event: PointerEvent) {
+      const start = launcherDragRef.current;
+      if (!start || event.pointerId !== start.pointerId) return;
+      const dx = event.clientX - start.startX;
+      const dy = event.clientY - start.startY;
+      if (!start.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      start.moved = true;
+      const next = clampLauncherPosition(
+        { left: start.originLeft + dx, top: start.originTop + dy },
+        start.width,
+        start.height,
+      );
+      setLauncherPosition(next);
+    }
+    function finishDrag(event: PointerEvent) {
+      const start = launcherDragRef.current;
+      if (!start || event.pointerId !== start.pointerId) return;
+      launcherDragRef.current = null;
+      if (start.moved) {
+        launcherMovedRef.current = true;
+        window.setTimeout(() => {
+          launcherMovedRef.current = false;
+        }, 320);
+        const rect = launcherRef.current?.getBoundingClientRect();
+        if (rect) saveLauncherPosition({ left: rect.left, top: rect.top });
+      }
+    }
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
+    };
+  }, []);
+
+  function handleLauncherPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (isMobile) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    launcherDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originLeft: rect.left,
+      originTop: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+  }
+
+  function restoreExpanded() {
+    if (!expanded) return;
+    const restore = restoreGeometryRef.current;
+    restoreGeometryRef.current = null;
+    setExpanded(false);
+    if (restore) setGeometry(clampGeometry(restore));
+  }
+
+  function toggleDock() {
+    if (isMobile) return;
+    if (!docked && expanded) {
+      restoreGeometryRef.current = null;
+      setExpanded(false);
+    }
+    setDragging(false);
+    setResizing(false);
+    moveRef.current = null;
+    resizeRef.current = null;
+    if (!docked) {
+      setDocked(true);
+    } else {
+      setDocked(false);
+      setGeometry((current) => (current ? clampGeometry(current) : getDefaultGeometry()));
+    }
+  }
+
   function handleHeaderPointerDown(event: ReactPointerEvent<HTMLElement>) {
-    if (isMobile || !geometry) return;
+    if (isMobile || docked || !geometry) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
@@ -264,7 +409,7 @@ export function GlobalAssistant() {
   }
 
   function handleResizePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (isMobile || !geometry) return;
+    if (isMobile || docked || !geometry) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
     if (expanded) {
@@ -281,7 +426,7 @@ export function GlobalAssistant() {
   }
 
   function handleResizeKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (isMobile || !geometry) return;
+    if (isMobile || docked || !geometry) return;
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     if (expanded) {
@@ -303,15 +448,15 @@ export function GlobalAssistant() {
   }
 
   function toggleExpanded() {
-    if (isMobile || !geometry) return;
+    if (isMobile) return;
     if (expanded) {
-      const restore = restoreGeometryRef.current;
-      restoreGeometryRef.current = null;
-      setExpanded(false);
-      if (restore) setGeometry(clampGeometry(restore));
+      restoreExpanded();
       return;
     }
-    restoreGeometryRef.current = geometry;
+    const current = geometry ?? getDefaultGeometry();
+    if (!geometry) setGeometry(current);
+    if (docked) setDocked(false);
+    restoreGeometryRef.current = current;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const width = Math.min(MAX_EXPANDED_WIDTH, viewportWidth - EXPANDED_MARGIN * 2);
@@ -330,32 +475,57 @@ export function GlobalAssistant() {
 
   if (hidden) return null;
 
-  const customGeometry = geometry && !isMobile ? geometry : null;
+  const customGeometry = geometry && !isMobile && !docked ? geometry : null;
+  const launcherStyle = launcherPosition && !isMobile
+    ? { left: launcherPosition.left, top: launcherPosition.top, right: "auto", bottom: "auto" }
+    : undefined;
 
   return (
     <>
       <button
         ref={launcherRef}
         type="button"
-        className="ask-rexyl-launcher"
+        className={`ask-rexyl-launcher${launcherPosition ? " has-position" : ""}`}
         aria-label={open ? "Close Ask Rexyl chat" : "Open Ask Rexyl chat"}
         aria-expanded={open}
         aria-controls="ask-rexyl-panel"
-        onClick={() => (open ? close() : openPanel())}
+        style={launcherStyle}
+        onPointerDown={handleLauncherPointerDown}
+        onClick={() => {
+          if (launcherMovedRef.current) {
+            launcherMovedRef.current = false;
+            return;
+          }
+          if (open) close();
+          else openPanel();
+        }}
       >
         <span className="ask-rexyl-launcher-mark" aria-hidden="true">
-          <RexylMark size={17} />
+          <RexylMark size={16} />
         </span>
         <span className="ask-rexyl-launcher-copy">
           <strong>Ask Rexyl</strong>
         </span>
         <span className="ask-rexyl-launcher-dot" aria-hidden="true" />
+        <span className="ask-rexyl-launcher-grip" aria-hidden="true" title="Drag to move">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
       </button>
+      {open && expanded && !isMobile && !docked ? (
+        <div className="ask-rexyl-backdrop" aria-hidden="true" onClick={restoreExpanded} />
+      ) : null}
       <div
         id="ask-rexyl-panel"
         className={`ask-rexyl-window ${open ? "is-open" : "is-closing"}${
           customGeometry ? " has-geometry" : ""
-        }${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}`}
+        }${expanded ? " is-expanded" : ""}${docked ? " is-docked" : ""}${
+          dragging ? " is-dragging" : ""
+        }${resizing ? " is-resizing" : ""}`}
         hidden={!mounted}
         aria-hidden={!open}
         inert={!open}
@@ -376,10 +546,12 @@ export function GlobalAssistant() {
             source="global_widget"
             onClose={close}
             expanded={expanded}
+            docked={docked}
             onToggleExpand={isMobile ? undefined : toggleExpanded}
-            onHeaderPointerDown={isMobile ? undefined : handleHeaderPointerDown}
+            onToggleDock={isMobile ? undefined : toggleDock}
+            onHeaderPointerDown={isMobile || docked ? undefined : handleHeaderPointerDown}
             resizeHandle={
-              isMobile
+              isMobile || docked
                 ? undefined
                 : {
                     dragging: resizing,

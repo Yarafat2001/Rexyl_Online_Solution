@@ -5,7 +5,7 @@ export const digitalProductPassport = {
   cardSummary: "A buyer guide to batch-level DPP readiness for Bangladesh’s RMG export market.",
   summary:
     "The EU is developing textile-specific Ecodesign rules under ESPR. Where a delegated act requires a Digital Product Passport, it sets the required data. See how Rexyl’s six-area framework maps batch-level information to what our module records.",
-  image: "/images/cat-woven.jpg",
+  image: "/images/cat-woven.webp",
   imageAlt: "Folded shirts and trousers in a sourcing studio",
   takeaways: [
     {

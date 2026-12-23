@@ -8,7 +8,7 @@ export type CustomerNavItem = { href: string; label: string; exact?: boolean };
 export function CustomerNav({ items }: { items: CustomerNavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav className="nav" aria-label="Customer portal sections">
+    <nav className="nav customer-nav" aria-label="Customer portal sections">
       {items.map((item) => {
         const active = item.exact
           ? pathname === item.href

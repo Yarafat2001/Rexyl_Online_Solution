@@ -14,8 +14,8 @@ const sans = Barlow({
 
 const serif = Playfair_Display({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
+  weight: ["500"],
+  style: ["italic"],
   variable: "--font-editorial",
   display: "swap",
   preload: false,

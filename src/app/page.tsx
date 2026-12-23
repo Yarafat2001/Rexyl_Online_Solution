@@ -1,113 +1,17 @@
-"use client";
-
-import { useEffect, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { site } from "@/content/site";
 import { communicationSteps } from "@/content/communication-steps";
 import { digitalProductPassport } from "@/content/insights";
+import { ArrowIcon, MaterialGlyph } from "@/components/home/home-icons";
+import { HeroGallery } from "@/components/home/hero-gallery";
+import { ProductBrowser } from "@/components/home/product-browser";
+import { DemoVideo } from "@/components/home/demo-video";
 
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
-const homeCategories = [
-  ...site.capabilities.cards.map((category) => ({
-    ...category,
-    id: category.code,
-    href: `/capabilities/${category.code.toLowerCase()}`,
-  })),
-  ...site.capabilities.additionalCards.map((category) => ({
-    ...category,
-    href: `/capabilities/${category.id}`,
-  })),
-] as const;
-const heroCategories = homeCategories;
-const heroCategoryCount = heroCategories.length;
-const heroGalleryVisible = 4;
-const heroGalleryCells = Array.from({ length: heroCategoryCount * 3 }, (_, cellIndex) => ({
-  category: getHomeCategory(cellIndex % heroCategoryCount),
-  categoryIndex: cellIndex % heroCategoryCount,
-  cellIndex,
-}));
-
-function prefersReducedMotion() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function normalizeGalleryPosition(position: number) {
-  return heroCategoryCount + (((position % heroCategoryCount) + heroCategoryCount) % heroCategoryCount);
-}
-
-function ArrowIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none">
-      <path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function MaterialGlyph({ index }: { index: number }) {
-  if (index === 0) {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
-        <path d="M4 7.2c3.2-1.5 6.4-1.5 9.6 0v10.4c-3.2-1.5-6.4-1.5-9.6 0V7.2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M13.6 7.2c2-1 4-1.3 6.4-.7v10.4c-2.4-.6-4.4-.3-6.4.7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M7 9.4h3.4M7 12h3.4M16.4 9.7h1.2M16.4 12.3h1.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
-      <path d="M6.2 8.4h11.6v9.4H6.2V8.4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M8.4 8.4V5.8A3.6 3.6 0 0 1 12 2.2a3.6 3.6 0 0 1 3.6 3.6v2.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M9.2 12.2h5.6M9.2 15h3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function getHomeCategory(index: number) {
-  const category = heroCategories[index];
-  if (!category) throw new RangeError("Homepage category selection is out of range.");
-  return category;
-}
-
-function matchesHomeCategory(category: (typeof homeCategories)[number], query: string) {
-  const terms = query
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[-/]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-  if (terms.length === 0) return true;
-
-  const keywords = "keywords" in category ? category.keywords : [];
-  const searchableText = [
-    category.name,
-    category.examples,
-    category.imageAlt,
-    category.assessmentNotes,
-    ...keywords,
-  ]
-    .join(" ")
-    .toLocaleLowerCase()
-    .replace(/[-/]/g, " ");
-
-  return terms.every((term) => searchableText.includes(term));
-}
-
 export default function HomePage() {
-  const [galleryPosition, setGalleryPosition] = useState(heroCategoryCount);
-  const [gallerySnapping, setGallerySnapping] = useState(false);
-  const [demoVideoLoaded, setDemoVideoLoaded] = useState(false);
-  const [categorySearch, setCategorySearch] = useState("");
-  const [galleryHovered, setGalleryHovered] = useState(false);
-  const [galleryFocused, setGalleryFocused] = useState(false);
-  const activeHeroSlide = galleryPosition % heroCategoryCount;
-  const heroSlide = getHomeCategory(activeHeroSlide);
-  const matchingCategories = homeCategories
-    .map((category, index) => ({ category, index }))
-    .filter(({ category }) => matchesHomeCategory(category, categorySearch));
   const processSteps = experimentEnabled
     ? communicationSteps.map((step, index) => ({
         number: String(index + 1).padStart(2, "0"),
@@ -121,54 +25,6 @@ export default function HomePage() {
         title: step.title,
         body: step.body,
       }));
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (
-        galleryHovered ||
-        galleryFocused ||
-        document.visibilityState !== "visible" ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ) {
-        return;
-      }
-      setGalleryPosition((position) => position + 1);
-    }, 5200);
-    return () => window.clearInterval(timer);
-  }, [galleryFocused, galleryHovered]);
-
-  useEffect(() => {
-    if (!gallerySnapping) return;
-    const frame = window.requestAnimationFrame(() => setGallerySnapping(false));
-    return () => window.cancelAnimationFrame(frame);
-  }, [gallerySnapping]);
-
-  function moveGalleryBy(delta: number) {
-    if (gallerySnapping) return;
-    setGalleryPosition((position) => {
-      const next = position + delta;
-      if (prefersReducedMotion() || next < 0 || next >= heroCategoryCount * 3) {
-        return normalizeGalleryPosition(next);
-      }
-      return next;
-    });
-  }
-
-  function selectGalleryCell(cellIndex: number) {
-    if (gallerySnapping) return;
-    setGalleryPosition((position) => {
-      if (cellIndex < position || cellIndex > position + heroGalleryVisible - 1) return position;
-      return prefersReducedMotion() ? normalizeGalleryPosition(cellIndex) : cellIndex;
-    });
-  }
-
-  function handleGalleryTransitionEnd(event: ReactTransitionEvent<HTMLDivElement>) {
-    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
-    if (galleryPosition < heroCategoryCount || galleryPosition >= heroCategoryCount * 2) {
-      setGallerySnapping(true);
-      setGalleryPosition(normalizeGalleryPosition(galleryPosition));
-    }
-  }
 
   return (
     <div className={`public-home${experimentEnabled ? " experiment-home" : ""}`}>
@@ -206,106 +62,7 @@ export default function HomePage() {
               </ul>
             </div>
 
-            <div
-              className="home-hero-visual"
-              role="region"
-              aria-label="Featured product categories"
-              aria-roledescription="carousel"
-              onMouseEnter={() => setGalleryHovered(true)}
-              onMouseLeave={() => setGalleryHovered(false)}
-              onFocusCapture={() => setGalleryFocused(true)}
-              onBlurCapture={(event) => {
-                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                  setGalleryFocused(false);
-                }
-              }}
-            >
-              <div className="home-gallery-media">
-                {experimentEnabled ? (
-                  <Image
-                    key={heroSlide.image}
-                    className="home-gallery-photo"
-                    src={heroSlide.image}
-                    alt={heroSlide.imageAlt}
-                    fill
-                    sizes="(max-width: 1000px) 100vw, 48vw"
-                    fetchPriority="high"
-                    preload
-                  />
-                ) : (
-                  <img
-                    key={heroSlide.image}
-                    className="home-gallery-photo"
-                    src={heroSlide.image}
-                    alt={heroSlide.imageAlt}
-                    fetchPriority="high"
-                  />
-                )}
-                <div className="home-gallery-label">
-                  <strong>{heroSlide.name}</strong>
-                </div>
-                <div className="home-gallery-nav" aria-label="Move between featured categories">
-                  <button
-                    type="button"
-                    aria-label="Previous featured category"
-                    onClick={() => moveGalleryBy(-1)}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
-                      <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next featured category"
-                    onClick={() => moveGalleryBy(1)}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="none">
-                      <path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                </div>
-                <Link
-                  href={heroSlide.href}
-                  className="home-gallery-action"
-                  aria-label={`Explore ${heroSlide.name} sourcing`}
-                >
-                  <ArrowIcon />
-                </Link>
-              </div>
-              <div className="home-gallery-controls" role="group" aria-label="Browse product categories">
-                <div
-                  className={`home-gallery-track${gallerySnapping ? " is-snapping" : ""}`}
-                  style={{ transform: `translateX(calc(var(--gallery-step) * -${galleryPosition}))` }}
-                  onTransitionEnd={handleGalleryTransitionEnd}
-                >
-                  {heroGalleryCells.map(({ category, categoryIndex, cellIndex }) => {
-                    const isVisible =
-                      cellIndex >= galleryPosition && cellIndex < galleryPosition + heroGalleryVisible;
-                    const isActive = activeHeroSlide === categoryIndex;
-                    return (
-                      <button
-                        key={cellIndex}
-                        type="button"
-                        tabIndex={isVisible ? 0 : -1}
-                        aria-hidden={isVisible ? undefined : true}
-                        aria-pressed={isVisible ? isActive : undefined}
-                        aria-label={`Preview ${category.name}`}
-                        onClick={() => selectGalleryCell(cellIndex)}
-                      >
-                        <img src={category.image} alt="" loading="eager" decoding="async" />
-                        <span>{category.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="home-gallery-caption">
-                <span>{heroSlide.examples}</span>
-                <Link href={heroSlide.href}>
-                  Discuss this category <ArrowIcon />
-                </Link>
-              </div>
-            </div>
+            <HeroGallery />
           </div>
         </section>
 
@@ -388,70 +145,7 @@ export default function HomePage() {
               </Link>
             </div>
 
-            {experimentEnabled ? (
-              <div className="home-product-search" role="search" aria-label="Search product categories">
-                <div className="home-product-search-field">
-                  <label htmlFor="home-product-search">Find a product category</label>
-                  <div className="home-product-search-control">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
-                      <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.8" />
-                      <path d="m16 16 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
-                    <input
-                      id="home-product-search"
-                      type="search"
-                      value={categorySearch}
-                      onChange={(event) => setCategorySearch(event.target.value)}
-                      placeholder="Try denim, polo, workwear or organic fibre"
-                      autoComplete="off"
-                      aria-controls="home-category-results"
-                    />
-                    {categorySearch ? (
-                      <button
-                        type="button"
-                        className="home-product-search-clear"
-                        aria-label="Clear product category search"
-                        onClick={() => setCategorySearch("")}
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
-                          <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-                <p className="home-product-search-status" aria-live="polite">
-                  {categorySearch.trim()
-                    ? `${matchingCategories.length} of ${homeCategories.length} categories match`
-                    : `Search ${homeCategories.length} categories by product, fabric or sourcing requirement`}
-                </p>
-              </div>
-            ) : null}
-
-            {matchingCategories.length > 0 ? (
-              <div className="pd home-category-grid" id="home-category-results">
-                {matchingCategories.map(({ category, index }) => (
-                  <Link
-                    key={category.id}
-                    href={category.href}
-                    className="pc"
-                    aria-label={`Explore ${category.name} sourcing`}
-                  >
-                    <img src={category.image} alt={category.imageAlt} loading="lazy" />
-                    <div className="in2">
-                      <span className="pd-badge">{String(index + 1).padStart(2, "0")} · {category.name}</span>
-                      <h3>{category.name}</h3>
-                      <p>{category.examples}</p>
-                      <span className="home-card-action">Explore category <ArrowIcon /></span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="home-category-empty" id="home-category-results">
-                No categories match that search. Try another product term or <Link href="/brief">describe your requirement</Link>.
-              </p>
-            )}
+            <ProductBrowser />
           </div>
         </section>
 
@@ -535,57 +229,7 @@ export default function HomePage() {
               </div>
             </div>
             <div className="home-media-demo-grid">
-              <article className="home-video-card">
-                {demoVideoLoaded ? (
-                  <div className="home-video-frame">
-                    <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${site.mediaDemo.video.id}?autoplay=1&rel=0`}
-                      title={`${site.mediaDemo.video.title} — third-party reference from ${site.mediaDemo.video.publisher}`}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      referrerPolicy="strict-origin-when-cross-origin"
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="home-video-trigger"
-                    aria-label={`Play third-party reference video: ${site.mediaDemo.video.title} by ${site.mediaDemo.video.publisher}`}
-                    onClick={() => setDemoVideoLoaded(true)}
-                  >
-                    <img
-                      src={`https://img.youtube.com/vi/${site.mediaDemo.video.id}/hqdefault.jpg`}
-                      alt=""
-                      loading="lazy"
-                      width="480"
-                      height="360"
-                    />
-                    <span className="home-video-play" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor">
-                        <path d="M8 5.7c0-.8.9-1.3 1.6-.9l10.1 5.8a1.6 1.6 0 0 1 0 2.8L9.6 19.2c-.7.4-1.6-.1-1.6-.9V5.7Z" />
-                      </svg>
-                    </span>
-                    <span className="home-video-overlay">
-                      <span>Third-party reference · {site.mediaDemo.video.publisher}</span>
-                      <strong>{site.mediaDemo.video.title}</strong>
-                    </span>
-                  </button>
-                )}
-                <div className="home-video-caption">
-                  <div>
-                    <p className="home-media-label">Reference video</p>
-                    <h3>{site.mediaDemo.video.title}</h3>
-                    <p>Published by {site.mediaDemo.video.publisher}; shown only as a client-demo reference.</p>
-                  </div>
-                  <a
-                    href={`https://www.youtube.com/watch?v=${site.mediaDemo.video.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open on YouTube <ArrowIcon />
-                  </a>
-                </div>
-              </article>
+              <DemoVideo />
               <aside className="home-media-records" aria-label="Demo documentation and social links">
                 <p className="k">Source checklist</p>
                 <h3>Proof first. Links only when verified.</h3>
