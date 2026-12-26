@@ -1,12 +1,31 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  compress: true,
   output: "standalone",
+  outputFileTracingRoot: rootDir,
   images: { unoptimized: true },
   serverExternalPackages: ["postgres"],
   env: {
     NEXT_PUBLIC_EXPERIMENT: process.env.NEXT_PUBLIC_EXPERIMENT ?? "1",
+  },
+  async redirects() {
+    return [
+      { source: "/desk", destination: "/admin", permanent: false },
+      { source: "/desk/:path*", destination: "/admin/:path*", permanent: false },
+      { source: "/login", destination: "/admin/login", permanent: false },
+      { source: "/staff/login", destination: "/admin/login", permanent: false },
+      { source: "/staff/dashboard", destination: "/admin", permanent: false },
+      { source: "/staff/inquiries", destination: "/admin/queue", permanent: false },
+      { source: "/staff/finance", destination: "/admin/finance", permanent: false },
+      { source: "/staff/administration/users", destination: "/admin/settings", permanent: false },
+    ];
   },
   async headers() {
     return [

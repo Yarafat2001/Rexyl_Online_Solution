@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 export function CustomerLoginForm() {
+  const params = useSearchParams();
+  const next = params.get("next") ?? undefined;
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "loading" | "sent" | "error">("idle");
+  const [state, setState] = useState<"idle" | "loading" | "sent" | "pending" | "error">("idle");
   const [message, setMessage] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -15,12 +18,21 @@ export function CustomerLoginForm() {
       const response = await fetch("/api/customer/auth/request-link", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: email.trim(), next }),
       });
-      const data = (await response.json().catch(() => null)) as { message?: string; error?: { message?: string } } | null;
+      const data = (await response.json().catch(() => null)) as {
+        requested?: boolean;
+        message?: string;
+        error?: { message?: string };
+      } | null;
       if (!response.ok) {
         setState("error");
         setMessage(data?.error?.message ?? "The sign-in link could not be requested. Please try again.");
+        return;
+      }
+      if (data?.requested === false) {
+        setState("pending");
+        setMessage(data.message ?? "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.");
         return;
       }
       setState("sent");
@@ -31,10 +43,12 @@ export function CustomerLoginForm() {
     }
   }
 
-  if (state === "sent") {
+  if (state === "sent" || state === "pending") {
     return (
-      <div className="callout callout-ok" role="status">
-        <strong style={{ display: "block", marginBottom: 4 }}>Check your email</strong>
+      <div className={state === "sent" ? "callout callout-ok" : "callout"} role="status">
+        <strong style={{ display: "block", marginBottom: 4 }}>
+          {state === "sent" ? "Check your email" : "Pending desk review"}
+        </strong>
         <p className="small" style={{ margin: 0 }}>{message}</p>
         <button type="button" className="btn btn-sm" style={{ marginTop: 10 }} onClick={() => setState("idle")}>
           Use a different email
@@ -46,7 +60,7 @@ export function CustomerLoginForm() {
   return (
     <form onSubmit={submit} className="stack" style={{ gap: 12 }}>
       <div className="field" style={{ marginBottom: 0 }}>
-        <label className="label" htmlFor="customer-email">Email address</label>
+        <label className="label" htmlFor="customer-email">Business email address</label>
         <input
           id="customer-email"
           name="email"
@@ -59,12 +73,12 @@ export function CustomerLoginForm() {
           required
         />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={state === "loading"}>
+      <button type="submit" className="btn btn-primary" disabled={state === "loading"} aria-busy={state === "loading"}>
         {state === "loading" ? "Sending link…" : "Email me a sign-in link"}
       </button>
       {state === "error" ? <p className="field-error" role="alert">{message}</p> : null}
       <p className="hint" style={{ margin: 0 }}>
-        We send a short-lived, single-use link. No password is needed. For security, we do not reveal whether an account exists.
+        We send a short-lived, single-use link — no password required. For security, we do not reveal whether an email is registered.
       </p>
     </form>
   );

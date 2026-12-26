@@ -146,7 +146,7 @@ export async function sendCustomerMessageAction(form: FormData): Promise<void> {
         body: body.slice(0, 240),
         entityType: "BRIEF",
         entityId: brief.id,
-        actionUrl: `/desk/briefs/${brief.id}`,
+        actionUrl: `/admin/briefs/${brief.id}`,
         dedupeKey: `portal-message:${message.id}`,
       });
     }

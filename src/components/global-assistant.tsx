@@ -8,6 +8,7 @@ import { RexylMark } from "@/components/brand-logo";
 import { site } from "@/content/site";
 
 const HIDDEN_ROUTES: Array<(pathname: string) => boolean> = [
+  (pathname) => pathname.startsWith("/admin"),
   (pathname) => pathname.startsWith("/desk"),
   (pathname) => pathname.startsWith("/staff"),
   (pathname) => pathname.startsWith("/customer"),

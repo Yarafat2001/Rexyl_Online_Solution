@@ -25,10 +25,16 @@ import { categoryDetails } from "@/content/categories";
  * history. Production never uses this file.
  */
 
+const seedHashCache = new Map<string, string>();
+
 function hash(password: string): string {
+  const cached = seedHashCache.get(password);
+  if (cached) return cached;
   const salt = Buffer.from("rexyl-demo-seed-salt");
   const derived = scryptSync(password, salt, 64);
-  return `scrypt$16384$${salt.toString("base64")}$${derived.toString("base64")}`;
+  const encoded = `scrypt$16384$${salt.toString("base64")}$${derived.toString("base64")}`;
+  seedHashCache.set(password, encoded);
+  return encoded;
 }
 
 const now = Date.now();
@@ -48,9 +54,7 @@ const CO = {
 
 const STAFF = {
   md: "22222222-2222-4222-8222-222222222201",
-  lead: "22222222-2222-4222-8222-222222222202",
-  coordinator: "22222222-2222-4222-8222-222222222203",
-  finance: "22222222-2222-4222-8222-222222222204",
+  admin: "22222222-2222-4222-8222-222222222202",
 };
 
 const CT = {
@@ -164,12 +168,12 @@ function brief(seed: BriefSeed): Brief {
 
 export function seedMemory(): MemorySeed {
   const companies: Company[] = [
-    company(CO.nordic, "Nordic Buyer AB", "SE", "nordic-buyer.example", "Apparel retail", STAFF.lead, "LinkedIn"),
-    company(CO.hudson, "Hudson & Co", "US", "hudson-co.example", "Department store", STAFF.coordinator, "Referral"),
-    company(CO.maison, "Maison Dubois", "FR", "maison-dubois.example", "Premium fashion", STAFF.lead, "Organic search"),
-    company(CO.gulf, "Gulf Apparel LLC", "AE", "gulf-apparel.example", "Distributor", STAFF.coordinator, "Event"),
-    company(CO.kiyomi, "Kiyomi Trading", "JP", "kiyomi-trading.example", "Trading house", STAFF.lead, "Referral"),
-    company(CO.atlas, "Atlas Workwear", "GB", "atlas-workwear.example", "Workwear brand", STAFF.coordinator, "Outbound"),
+    company(CO.nordic, "Nordic Buyer AB", "SE", "nordic-buyer.example", "Apparel retail", STAFF.admin, "LinkedIn"),
+    company(CO.hudson, "Hudson & Co", "US", "hudson-co.example", "Department store", STAFF.admin, "Referral"),
+    company(CO.maison, "Maison Dubois", "FR", "maison-dubois.example", "Premium fashion", STAFF.admin, "Organic search"),
+    company(CO.gulf, "Gulf Apparel LLC", "AE", "gulf-apparel.example", "Distributor", STAFF.admin, "Event"),
+    company(CO.kiyomi, "Kiyomi Trading", "JP", "kiyomi-trading.example", "Trading house", STAFF.admin, "Referral"),
+    company(CO.atlas, "Atlas Workwear", "GB", "atlas-workwear.example", "Workwear brand", STAFF.admin, "Outbound"),
   ];
 
   const contacts: Contact[] = [
@@ -213,7 +217,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001002",
       companyId: CO.hudson,
       contactId: CT.michael,
-      ownerId: STAFF.coordinator,
+      ownerId: STAFF.admin,
       stage: "TRIAGE",
       requirements: {
         category: "WOVEN",
@@ -239,7 +243,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001003",
       companyId: CO.maison,
       contactId: CT.claire,
-      ownerId: STAFF.lead,
+      ownerId: STAFF.admin,
       stage: "NEEDS_INFO",
       requirements: {
         category: "DENIM",
@@ -265,7 +269,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001004",
       companyId: CO.gulf,
       contactId: CT.omar,
-      ownerId: STAFF.coordinator,
+      ownerId: STAFF.admin,
       stage: "UNDER_REVIEW",
       requirements: {
         category: "SWEATERS",
@@ -291,7 +295,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001005",
       companyId: CO.kiyomi,
       contactId: CT.yuki,
-      ownerId: STAFF.lead,
+      ownerId: STAFF.admin,
       stage: "QUALIFIED",
       requirements: {
         category: "KNITS",
@@ -317,7 +321,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001006",
       companyId: CO.atlas,
       contactId: CT.ben,
-      ownerId: STAFF.coordinator,
+      ownerId: STAFF.admin,
       stage: "SAMPLING",
       requirements: {
         category: "WOVEN",
@@ -343,7 +347,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001007",
       companyId: CO.nordic,
       contactId: CT.anna,
-      ownerId: STAFF.lead,
+      ownerId: STAFF.admin,
       stage: "COSTING",
       requirements: {
         category: "SWEATERS",
@@ -369,7 +373,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001008",
       companyId: CO.hudson,
       contactId: CT.michael,
-      ownerId: STAFF.lead,
+      ownerId: STAFF.admin,
       stage: "COMMITTED",
       requirements: {
         category: "DENIM",
@@ -395,7 +399,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001009",
       companyId: CO.atlas,
       contactId: CT.ben,
-      ownerId: STAFF.coordinator,
+      ownerId: STAFF.admin,
       stage: "IN_PRODUCTION",
       requirements: {
         category: "KNITS",
@@ -421,7 +425,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001010",
       companyId: CO.maison,
       contactId: CT.claire,
-      ownerId: STAFF.lead,
+      ownerId: STAFF.admin,
       stage: "COMPLETED",
       requirements: {
         category: "WOVEN",
@@ -448,7 +452,7 @@ export function seedMemory(): MemorySeed {
       reference: "RX-2026-001011",
       companyId: CO.gulf,
       contactId: CT.omar,
-      ownerId: STAFF.coordinator,
+      ownerId: STAFF.admin,
       stage: "DECLINED",
       requirements: {
         category: "DENIM",
@@ -525,7 +529,7 @@ export function seedMemory(): MemorySeed {
       direction: "OUTBOUND",
       channel: "EMAIL",
       authorType: "STAFF",
-      authorId: STAFF.lead,
+      authorId: STAFF.admin,
       subject: "Re: fabric options",
       bodyText:
         "Thanks Claire. We can only confirm certification once the fabric mill is selected and the brief is complete. I have added the wash standards to the open questions.",
@@ -543,23 +547,23 @@ export function seedMemory(): MemorySeed {
 
   const activities: Activity[] = [
     { id: randomUUID(), type: "EMAIL", direction: "INBOUND", visibility: "TEAM", subject: "New brief", body: "Submitted the spring knitwear brief.", briefId: briefs[0]!.id, companyId: CO.nordic, contactId: CT.anna, occurredAt: hoursAgo(3), durationMinutes: null, ownerId: null, createdAt: hoursAgo(3) },
-    { id: randomUUID(), type: "CALL", direction: "OUTBOUND", visibility: "TEAM", subject: "Tech pack walkthrough", body: "Confirmed the poplin weight and two-fit plan. Tech pack received.", briefId: briefs[1]!.id, companyId: CO.hudson, contactId: CT.michael, occurredAt: hoursAgo(5), durationMinutes: 25, ownerId: STAFF.coordinator, createdAt: hoursAgo(5) },
-    { id: randomUUID(), type: "NOTE", direction: "INTERNAL", visibility: "TEAM", subject: "Wash standards pending", body: "Claire is waiting on their designer. Follow up Thursday if nothing arrives.", briefId: briefs[2]!.id, companyId: CO.maison, contactId: CT.claire, occurredAt: hoursAgo(18), durationMinutes: null, ownerId: STAFF.lead, createdAt: hoursAgo(18) },
-    { id: randomUUID(), type: "MEETING", direction: "INTERNAL", visibility: "TEAM", subject: "Sweater capacity check", body: "Capacity exists for 18k units across the winter window; costing needs a revised BOM.", briefId: briefs[3]!.id, companyId: CO.gulf, contactId: CT.omar, occurredAt: hoursAgo(6), durationMinutes: 40, ownerId: STAFF.coordinator, createdAt: hoursAgo(6) },
-    { id: randomUUID(), type: "SAMPLE", direction: "OUTBOUND", visibility: "TEAM", subject: "Sample set dispatched", body: "Two trouser samples sent by courier; tracking shared with Ben.", briefId: briefs[5]!.id, companyId: CO.atlas, contactId: CT.ben, occurredAt: hoursAgo(4), durationMinutes: null, ownerId: STAFF.coordinator, createdAt: hoursAgo(4) },
-    { id: randomUUID(), type: "WHATSAPP", direction: "INBOUND", visibility: "TEAM", subject: "Production photo", body: "Factory sent a cutting-floor photo for the hoodie run.", briefId: briefs[8]!.id, companyId: CO.atlas, contactId: CT.ben, occurredAt: hoursAgo(12), durationMinutes: null, ownerId: STAFF.coordinator, createdAt: hoursAgo(12) },
-    { id: randomUUID(), type: "EMAIL", direction: "OUTBOUND", visibility: "TEAM", subject: "Shipping documents", body: "Final QC report and shipping documents shared with Maison Dubois.", briefId: briefs[9]!.id, companyId: CO.maison, contactId: CT.claire, occurredAt: daysAgo(12), durationMinutes: null, ownerId: STAFF.lead, createdAt: daysAgo(12) },
+    { id: randomUUID(), type: "CALL", direction: "OUTBOUND", visibility: "TEAM", subject: "Tech pack walkthrough", body: "Confirmed the poplin weight and two-fit plan. Tech pack received.", briefId: briefs[1]!.id, companyId: CO.hudson, contactId: CT.michael, occurredAt: hoursAgo(5), durationMinutes: 25, ownerId: STAFF.admin, createdAt: hoursAgo(5) },
+    { id: randomUUID(), type: "NOTE", direction: "INTERNAL", visibility: "TEAM", subject: "Wash standards pending", body: "Claire is waiting on their designer. Follow up Thursday if nothing arrives.", briefId: briefs[2]!.id, companyId: CO.maison, contactId: CT.claire, occurredAt: hoursAgo(18), durationMinutes: null, ownerId: STAFF.admin, createdAt: hoursAgo(18) },
+    { id: randomUUID(), type: "MEETING", direction: "INTERNAL", visibility: "TEAM", subject: "Sweater capacity check", body: "Capacity exists for 18k units across the winter window; costing needs a revised BOM.", briefId: briefs[3]!.id, companyId: CO.gulf, contactId: CT.omar, occurredAt: hoursAgo(6), durationMinutes: 40, ownerId: STAFF.admin, createdAt: hoursAgo(6) },
+    { id: randomUUID(), type: "SAMPLE", direction: "OUTBOUND", visibility: "TEAM", subject: "Sample set dispatched", body: "Two trouser samples sent by courier; tracking shared with Ben.", briefId: briefs[5]!.id, companyId: CO.atlas, contactId: CT.ben, occurredAt: hoursAgo(4), durationMinutes: null, ownerId: STAFF.admin, createdAt: hoursAgo(4) },
+    { id: randomUUID(), type: "WHATSAPP", direction: "INBOUND", visibility: "TEAM", subject: "Production photo", body: "Factory sent a cutting-floor photo for the hoodie run.", briefId: briefs[8]!.id, companyId: CO.atlas, contactId: CT.ben, occurredAt: hoursAgo(12), durationMinutes: null, ownerId: STAFF.admin, createdAt: hoursAgo(12) },
+    { id: randomUUID(), type: "EMAIL", direction: "OUTBOUND", visibility: "TEAM", subject: "Shipping documents", body: "Final QC report and shipping documents shared with Maison Dubois.", briefId: briefs[9]!.id, companyId: CO.maison, contactId: CT.claire, occurredAt: daysAgo(12), durationMinutes: null, ownerId: STAFF.admin, createdAt: daysAgo(12) },
   ];
 
   /* ----------------------------------------------------------------- tasks */
 
   const tasks: Task[] = [
-    { id: randomUUID(), title: "Triage RX-2026-001001 and assign an owner", description: "New knitwear brief from Nordic Buyer AB.", status: "OPEN", priority: "HIGH", briefId: briefs[0]!.id, companyId: CO.nordic, contactId: CT.anna, assigneeId: STAFF.coordinator, dueAt: inHours(4), completedAt: null, createdAt: hoursAgo(3) },
-    { id: randomUUID(), title: "Send revised costing basis", description: "Gulf Apparel needs the BOM revision before the capacity window closes.", status: "IN_PROGRESS", priority: "URGENT", briefId: briefs[3]!.id, companyId: CO.gulf, contactId: CT.omar, assigneeId: STAFF.coordinator, dueAt: hoursAgo(2), completedAt: null, createdAt: daysAgo(1) },
-    { id: randomUUID(), title: "Chase wash standards from Maison Dubois", description: "Blocked on the buyer's designer.", status: "OPEN", priority: "HIGH", briefId: briefs[2]!.id, companyId: CO.maison, contactId: CT.claire, assigneeId: STAFF.lead, dueAt: inHours(20), completedAt: null, createdAt: hoursAgo(20) },
-    { id: randomUUID(), title: "Confirm production slot for Hudson denim", description: "Terms accepted; slot confirmation is the next milestone.", status: "OPEN", priority: "NORMAL", briefId: briefs[7]!.id, companyId: CO.hudson, contactId: CT.michael, assigneeId: STAFF.lead, dueAt: inHours(16), completedAt: null, createdAt: daysAgo(2) },
-    { id: randomUUID(), title: "Schedule QC checkpoint for Atlas hoodies", description: "Mid-production inspection next week.", status: "OPEN", priority: "HIGH", briefId: briefs[8]!.id, companyId: CO.atlas, contactId: CT.ben, assigneeId: STAFF.coordinator, dueAt: inHours(70), completedAt: null, createdAt: daysAgo(1) },
-    { id: randomUUID(), title: "Review Q4 response-time report", description: "Monthly SLA review with the MD.", status: "OPEN", priority: "LOW", briefId: null, companyId: null, contactId: null, assigneeId: STAFF.lead, dueAt: daysAgo(1), completedAt: null, createdAt: daysAgo(7) },
+    { id: randomUUID(), title: "Triage RX-2026-001001 and assign an owner", description: "New knitwear brief from Nordic Buyer AB.", status: "OPEN", priority: "HIGH", briefId: briefs[0]!.id, companyId: CO.nordic, contactId: CT.anna, assigneeId: STAFF.admin, dueAt: inHours(4), completedAt: null, createdAt: hoursAgo(3) },
+    { id: randomUUID(), title: "Send revised costing basis", description: "Gulf Apparel needs the BOM revision before the capacity window closes.", status: "IN_PROGRESS", priority: "URGENT", briefId: briefs[3]!.id, companyId: CO.gulf, contactId: CT.omar, assigneeId: STAFF.admin, dueAt: hoursAgo(2), completedAt: null, createdAt: daysAgo(1) },
+    { id: randomUUID(), title: "Chase wash standards from Maison Dubois", description: "Blocked on the buyer's designer.", status: "OPEN", priority: "HIGH", briefId: briefs[2]!.id, companyId: CO.maison, contactId: CT.claire, assigneeId: STAFF.admin, dueAt: inHours(20), completedAt: null, createdAt: hoursAgo(20) },
+    { id: randomUUID(), title: "Confirm production slot for Hudson denim", description: "Terms accepted; slot confirmation is the next milestone.", status: "OPEN", priority: "NORMAL", briefId: briefs[7]!.id, companyId: CO.hudson, contactId: CT.michael, assigneeId: STAFF.admin, dueAt: inHours(16), completedAt: null, createdAt: daysAgo(2) },
+    { id: randomUUID(), title: "Schedule QC checkpoint for Atlas hoodies", description: "Mid-production inspection next week.", status: "OPEN", priority: "HIGH", briefId: briefs[8]!.id, companyId: CO.atlas, contactId: CT.ben, assigneeId: STAFF.admin, dueAt: inHours(70), completedAt: null, createdAt: daysAgo(1) },
+    { id: randomUUID(), title: "Review Q4 response-time report", description: "Monthly SLA review with the MD.", status: "OPEN", priority: "LOW", briefId: null, companyId: null, contactId: null, assigneeId: STAFF.admin, dueAt: daysAgo(1), completedAt: null, createdAt: daysAgo(7) },
   ];
 
   /* --------------------------------------------------------------- knowledge */
@@ -740,9 +744,7 @@ export function seedMemory(): MemorySeed {
   return {
     staff: [
       staff(STAFF.md, "md@rexyl.net", "Khairul Alam", "MD", "ChangeMe!2026"),
-      staff(STAFF.lead, "lead@rexyl.net", "Sadia Rahman", "LEAD", "ChangeMe!2026"),
-      staff(STAFF.coordinator, "coordinator@rexyl.net", "Rexyl Coordinator", "COORDINATOR", "ChangeMe!2026"),
-      staff(STAFF.finance, "finance@rexyl.net", "Accounts", "FINANCE", "ChangeMe!2026"),
+      staff(STAFF.admin, "admin@rexyl.net", "Desk Admin", "ADMIN", "ChangeMe!2026"),
     ],
     companies,
     contacts,

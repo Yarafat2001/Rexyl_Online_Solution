@@ -115,12 +115,9 @@ describe("Experiment-gated buyer approval workflow", () => {
     expect(sent.some((event) => event.eventType === "email.customer_magic_link")).toBe(true);
   });
 
-  it("restricts buyer approval to MD and LEAD staff", () => {
+  it("allows Super Admin (MD) and Admin to approve buyer access", () => {
     expect(canApproveBuyerAccess("MD")).toBe(true);
-    expect(canApproveBuyerAccess("LEAD")).toBe(true);
-    for (const role of ["COORDINATOR", "FINANCE", "VIEWER"] as const) {
-      expect(canApproveBuyerAccess(role)).toBe(false);
-    }
+    expect(canApproveBuyerAccess("ADMIN")).toBe(true);
   });
 });
 
@@ -208,11 +205,8 @@ describe("AC-02 No public staff registration", () => {
 
   it("enforces invitation policy and leaves staff creation to MD-only administration", () => {
     expect(canInviteStaff("MD")).toBe(true);
-    expect(canInviteStaff("LEAD")).toBe(true);
-    for (const role of ["COORDINATOR", "FINANCE", "VIEWER"] as const) {
-      expect(canInviteStaff(role)).toBe(false);
-      for (const target of STAFF_ROLES) expect(canAssignRole(role, target)).toBe(false);
-    }
+    expect(canInviteStaff("ADMIN")).toBe(false);
+    for (const target of STAFF_ROLES) expect(canAssignRole("ADMIN", target)).toBe(false);
     for (const role of STAFF_ROLES) {
       expect(can(role, "user.manage")).toBe(role === "MD");
     }
@@ -225,22 +219,22 @@ describe("AC-02 No public staff registration", () => {
 
     const token = randomToken(24);
     const invitation = await repo.createStaffInvitation({
-      email: "new.coordinator@acceptance.example",
-      fullName: "New Coordinator",
-      role: "COORDINATOR",
+      email: "new.admin@acceptance.example",
+      fullName: "New Admin",
+      role: "ADMIN",
       invitedBy: md!.id,
       tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
     const accepted = await repo.acceptStaffInvitation({ tokenHash: sha256(token), passwordHash: "hash-1" });
-    expect(accepted.staff).toMatchObject({ email: "new.coordinator@acceptance.example", role: "COORDINATOR", isActive: true });
+    expect(accepted.staff).toMatchObject({ email: "new.admin@acceptance.example", role: "ADMIN", isActive: true });
     await expect(repo.acceptStaffInvitation({ tokenHash: sha256(token), passwordHash: "hash-1" })).rejects.toThrow(/already been accepted/i);
 
     const expiredToken = randomToken(24);
     await repo.createStaffInvitation({
       email: "expired@acceptance.example",
       fullName: "Expired Invite",
-      role: "VIEWER",
+      role: "ADMIN",
       invitedBy: md!.id,
       tokenHash: sha256(expiredToken),
       expiresAt: new Date(Date.now() - 60_000).toISOString(),
@@ -289,31 +283,29 @@ describe("AC-03 First Super Admin bootstrap", () => {
 
 /* ------------------------------------------------------------------ AC-04 */
 describe("AC-04 Role assignment", () => {
-  it("lets Super Admin invite any role and delegated Admin invite only operational roles", () => {
+  it("lets only Super Admin (MD) invite and assign roles", () => {
     for (const role of STAFF_ROLES) expect(canAssignRole("MD", role)).toBe(true);
-    expect(canAssignRole("LEAD", "MD")).toBe(false);
-    for (const role of ["LEAD", "COORDINATOR", "FINANCE", "VIEWER"] as const) {
-      expect(canAssignRole("LEAD", role)).toBe(true);
+    for (const role of STAFF_ROLES) {
+      expect(canAssignRole("ADMIN", role)).toBe(false);
     }
-    expect(canAssignRole("COORDINATOR", "COORDINATOR")).toBe(false);
   });
 
   it("records invitations and creates the account with the invited role on acceptance", async () => {
     const repo = new MemoryRepository();
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
-    expect(lead).toBeTruthy();
+    const md = await repo.findStaffByEmail("md@rexyl.net");
+    expect(md).toBeTruthy();
     const token = randomToken(24);
     const invitation = await repo.createStaffInvitation({
-      email: "finance2@acceptance.example",
-      fullName: "Second Finance",
-      role: "FINANCE",
-      invitedBy: lead!.id,
+      email: "admin2@acceptance.example",
+      fullName: "Second Admin",
+      role: "ADMIN",
+      invitedBy: md!.id,
       tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
-    expect(invitation.role).toBe("FINANCE");
+    expect(invitation.role).toBe("ADMIN");
     await repo.acceptStaffInvitation({ tokenHash: sha256(token), passwordHash: "hash" });
-    expect(await repo.findStaffByEmail("finance2@acceptance.example")).toMatchObject({ role: "FINANCE" });
+    expect(await repo.findStaffByEmail("admin2@acceptance.example")).toMatchObject({ role: "ADMIN" });
     const audits = await repo.listAuditLogs();
     expect(audits.some((entry) => entry.action === "staff.invited" && entry.entityId === invitation.id)).toBe(true);
     expect(audits.some((entry) => entry.action === "staff.invitation_accepted")).toBe(true);
@@ -322,11 +314,11 @@ describe("AC-04 Role assignment", () => {
   it("blocks self-role changes and self-deactivation", async () => {
     const repo = new MemoryRepository();
     const md = await repo.findStaffByEmail("md@rexyl.net");
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
-    expect(md && lead).toBeTruthy();
-    await expect(repo.updateStaffUser({ id: md!.id, actorId: md!.id, role: "LEAD" })).rejects.toThrow(/own role/i);
+    const admin = await repo.findStaffByEmail("admin@rexyl.net");
+    expect(md && admin).toBeTruthy();
+    await expect(repo.updateStaffUser({ id: md!.id, actorId: md!.id, role: "ADMIN" })).rejects.toThrow(/own role/i);
     await expect(repo.updateStaffUser({ id: md!.id, actorId: md!.id, isActive: false })).rejects.toThrow(/own active session/i);
-    await expect(repo.updateStaffUser({ id: lead!.id, actorId: lead!.id, role: "MD" })).rejects.toThrow(/own role/i);
+    await expect(repo.updateStaffUser({ id: admin!.id, actorId: admin!.id, role: "MD" })).rejects.toThrow(/own role/i);
   });
 
   it("returns safe invitation DTOs without token hashes", async () => {
@@ -336,7 +328,7 @@ describe("AC-04 Role assignment", () => {
     const invitation = await repo.createStaffInvitation({
       email: "safe@acceptance.example",
       fullName: "Safe Invite",
-      role: "VIEWER",
+      role: "ADMIN",
       invitedBy: md!.id,
       tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -350,11 +342,11 @@ describe("AC-05 Last Super Admin protection", () => {
   it("blocks disabling or demoting the last active MD", async () => {
     const repo = new MemoryRepository();
     const md = await repo.findStaffByEmail("md@rexyl.net");
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
-    expect(md && lead).toBeTruthy();
+    const admin = await repo.findStaffByEmail("admin@rexyl.net");
+    expect(md && admin).toBeTruthy();
 
-    await expect(repo.updateStaffUser({ id: md!.id, actorId: lead!.id, isActive: false })).rejects.toThrow(/last active Super Admin/i);
-    await expect(repo.updateStaffUser({ id: md!.id, actorId: lead!.id, role: "LEAD" })).rejects.toThrow(/last active Super Admin/i);
+    await expect(repo.updateStaffUser({ id: md!.id, actorId: admin!.id, isActive: false })).rejects.toThrow(/last active Super Admin/i);
+    await expect(repo.updateStaffUser({ id: md!.id, actorId: admin!.id, role: "ADMIN" })).rejects.toThrow(/last active Super Admin/i);
     expect(await repo.findStaffByEmail("md@rexyl.net")).toMatchObject({ role: "MD", isActive: true });
   });
 
@@ -367,11 +359,11 @@ describe("AC-05 Last Super Admin protection", () => {
       role: "MD",
       passwordHash: "hash",
     });
-    const demoted = await repo.updateStaffUser({ id: md!.id, actorId: second.id, role: "LEAD" });
-    expect(demoted.role).toBe("LEAD");
+    const demoted = await repo.updateStaffUser({ id: md!.id, actorId: second.id, role: "ADMIN" });
+    expect(demoted.role).toBe("ADMIN");
     // Now the second MD is the last active super admin and is protected.
-    await expect(repo.updateStaffUser({ id: second.id, actorId: second.id, role: "VIEWER" })).rejects.toThrow();
-    const other = await repo.findStaffByEmail("lead@rexyl.net");
+    await expect(repo.updateStaffUser({ id: second.id, actorId: second.id, role: "ADMIN" })).rejects.toThrow();
+    const other = await repo.findStaffByEmail("admin@rexyl.net");
     await expect(repo.updateStaffUser({ id: second.id, actorId: other!.id, isActive: false })).rejects.toThrow(/last active Super Admin/i);
   });
 });
@@ -380,7 +372,7 @@ describe("AC-05 Last Super Admin protection", () => {
 describe("AC-06 Session isolation", () => {
   it("keeps staff sessions and customer sessions in separate tables and cookie scopes", async () => {
     const repo = new MemoryRepository();
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
     const brief = await createSubmittedBrief(repo, "ac06");
     const { auth } = await customerSession(repo, {
       email: "buyer-ac06@acceptance.example",
@@ -413,7 +405,7 @@ describe("AC-06 Session isolation", () => {
   it("does not let a staff session confer customer company access", async () => {
     const repo = new MemoryRepository();
     const brief = await createSubmittedBrief(repo, "ac06staff");
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
     const auth = await repo.getCustomerSession(sha256(randomToken(32)));
     expect(auth).toBeNull();
     // Staff identity is not a customer membership; customer-data helpers require a customer session.
@@ -460,7 +452,7 @@ describe("AC-07 Customer isolation", () => {
       companyId: companyB,
       quotationNumber: "Q-AC07-B",
       currency: "USD",
-      createdBy: (await repo.findStaffByEmail("coordinator@rexyl.net"))!.id,
+      createdBy: (await repo.findStaffByEmail("admin@rexyl.net"))!.id,
       content: quotationContent(2400),
       status: "ISSUED",
     });
@@ -517,7 +509,7 @@ describe("AC-08 Internal data protection", () => {
   it("projects explicit allow-listed DTOs and never leaks internal fields", async () => {
     const repo = new MemoryRepository();
     const brief = await createSubmittedBrief(repo, "ac08");
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
     const quote = await repo.createQuotation({
       briefId: brief.id,
       companyId: brief.companyId!,
@@ -613,7 +605,7 @@ describe("AC-09 Quotation versioning", () => {
   it("keeps approved revisions immutable and preserves approval metadata when a new revision is issued", async () => {
     const repo = new MemoryRepository();
     const brief = await createSubmittedBrief(repo, "ac09");
-    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const coordinator = await repo.findStaffByEmail("admin@rexyl.net");
     const buyer = await customerSession(repo, {
       email: "buyer-ac09@acceptance.example",
       fullName: "Buyer AC09",
@@ -681,20 +673,15 @@ describe("AC-09 Quotation versioning", () => {
 
 /* ------------------------------------------------------------------ AC-10 */
 describe("AC-10 Finance authorization", () => {
-  it("allows only Finance and MD to mark invoices paid and audits unauthorized attempts", async () => {
+  it("allows only Super Admin (MD) to mark invoices paid and audits unauthorized Admin attempts", async () => {
     const repo = new MemoryRepository();
     const brief = await createSubmittedBrief(repo, "ac10");
-    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
-    const finance = await repo.findStaffByEmail("finance@rexyl.net");
+    const admin = await repo.findStaffByEmail("admin@rexyl.net");
     const md = await repo.findStaffByEmail("md@rexyl.net");
-    expect(coordinator && lead && finance && md).toBeTruthy();
+    expect(admin && md).toBeTruthy();
 
-    expect(canMarkInvoicePaid("FINANCE")).toBe(true);
     expect(canMarkInvoicePaid("MD")).toBe(true);
-    expect(canMarkInvoicePaid("LEAD")).toBe(false);
-    expect(canMarkInvoicePaid("COORDINATOR")).toBe(false);
-    expect(canMarkInvoicePaid("VIEWER")).toBe(false);
+    expect(canMarkInvoicePaid("ADMIN")).toBe(false);
 
     const invoice = await repo.createInvoice({
       invoiceNumber: "INV-AC10",
@@ -705,58 +692,34 @@ describe("AC-10 Finance authorization", () => {
       dueDate: new Date(Date.now() + 14 * 86_400_000).toISOString(),
     });
 
-    // Unauthorized role attempts are denied and audited.
+    // An Admin attempt is denied and audited.
     await expect(repo.markInvoicePaid({
       invoiceId: invoice.id,
-      actorId: coordinator!.id,
+      actorId: admin!.id,
       amount: 1000,
       method: "BANK_TRANSFER",
-      reference: "TX-DENIED-COORD",
-    })).rejects.toThrow(/Only Finance or the Super Admin/i);
-    await expect(repo.markInvoicePaid({
-      invoiceId: invoice.id,
-      actorId: lead!.id,
-      amount: 1000,
-      method: "BANK_TRANSFER",
-      reference: "TX-DENIED-LEAD",
-    })).rejects.toThrow(/Only Finance or the Super Admin/i);
+      reference: "TX-DENIED-ADMIN",
+    })).rejects.toThrow(/Only the Super Admin/i);
 
     let logs = await repo.listAuditLogs();
     const denials = logs.filter((entry) => entry.action === "invoice.mark_paid_denied" && entry.entityId === invoice.id);
-    expect(denials.length).toBe(2);
-    expect(denials.map((entry) => entry.actorId)).toEqual(expect.arrayContaining([coordinator!.id, lead!.id]));
+    expect(denials.length).toBe(1);
+    expect(denials[0]!.actorId).toBe(admin!.id);
     expect((await repo.getInvoice(invoice.id))?.status).toBe("ISSUED");
 
-    // Finance succeeds and records an append-only payment event.
+    // Super Admin succeeds and records an append-only payment event.
     const paid = await repo.markInvoicePaid({
       invoiceId: invoice.id,
-      actorId: finance!.id,
+      actorId: md!.id,
       amount: 1000,
       method: "BANK_TRANSFER",
-      reference: "TX-FINANCE-001",
-    });
-    expect(paid.invoice.status).toBe("PAID");
-    expect(paid.payment.recordedByStaffId).toBe(finance!.id);
-    expect(await repo.listPayments(invoice.id)).toHaveLength(1);
-    logs = await repo.listAuditLogs();
-    expect(logs.some((entry) => entry.action === "invoice.payment_recorded" && entry.actorId === finance!.id && entry.entityId === invoice.id)).toBe(true);
-
-    // MD oversight can also confirm payment on a second invoice.
-    const invoice2 = await repo.createInvoice({
-      invoiceNumber: "INV-AC10-2",
-      companyId: brief.companyId!,
-      briefId: brief.id,
-      currency: "USD",
-      amount: 500,
-    });
-    const paid2 = await repo.markInvoicePaid({
-      invoiceId: invoice2.id,
-      actorId: md!.id,
-      amount: 500,
-      method: "CARD",
       reference: "TX-MD-001",
     });
-    expect(paid2.invoice.status).toBe("PAID");
+    expect(paid.invoice.status).toBe("PAID");
+    expect(paid.payment.recordedByStaffId).toBe(md!.id);
+    expect(await repo.listPayments(invoice.id)).toHaveLength(1);
+    logs = await repo.listAuditLogs();
+    expect(logs.some((entry) => entry.action === "invoice.payment_recorded" && entry.actorId === md!.id && entry.entityId === invoice.id)).toBe(true);
   });
 });
 
@@ -765,12 +728,11 @@ describe("AC-11 Auditability", () => {
   it("records role changes, quotation approvals, payment changes and sensitive administrative actions", async () => {
     const repo = new MemoryRepository();
     const md = await repo.findStaffByEmail("md@rexyl.net");
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
-    const finance = await repo.findStaffByEmail("finance@rexyl.net");
-    expect(md && lead && finance).toBeTruthy();
+    const admin = await repo.findStaffByEmail("admin@rexyl.net");
+    expect(md && admin).toBeTruthy();
 
     // Role change: actorId is the MD.
-    await repo.updateStaffUser({ id: lead!.id, actorId: md!.id, role: "COORDINATOR" });
+    await repo.updateStaffUser({ id: admin!.id, actorId: md!.id, role: "MD" });
 
     const brief = await createSubmittedBrief(repo, "ac11");
     const buyer = await customerSession(repo, {
@@ -802,7 +764,7 @@ describe("AC-11 Auditability", () => {
     });
     await repo.markInvoicePaid({
       invoiceId: invoice.id,
-      actorId: finance!.id,
+      actorId: md!.id,
       amount: 900,
       method: "BANK_TRANSFER",
       reference: "TX-AC11",
@@ -810,7 +772,7 @@ describe("AC-11 Auditability", () => {
     const invitation = await repo.createStaffInvitation({
       email: "audit-invite@acceptance.example",
       fullName: "Audit Invite",
-      role: "VIEWER",
+      role: "ADMIN",
       invitedBy: md!.id,
       tokenHash: sha256(randomToken(16)),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -820,8 +782,8 @@ describe("AC-11 Auditability", () => {
       actorId: md!.id,
       action: "staff.role_change_requested",
       entityType: "STAFF",
-      entityId: lead!.id,
-      after: { role: "COORDINATOR" },
+      entityId: admin!.id,
+      after: { role: "MD" },
     });
 
     const logs = await repo.listAuditLogs(100);
@@ -857,7 +819,7 @@ describe("AC-12 Document authorization", () => {
       fullName: "Buyer Doc B",
       companyId: briefB.companyId!,
     });
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
 
     const visibleForA = await repo.createDocument({
       companyId: briefA.companyId!,
@@ -902,11 +864,10 @@ describe("AC-12 Document authorization", () => {
     expect(await getCustomerDocument(repo, sessionB.auth, visibleForB.id)).not.toBeNull();
 
     // Staff document access is permission-gated by role.
-    expect(can("VIEWER", "document.read")).toBe(true);
-    expect(can("FINANCE", "document.read")).toBe(true);
-    expect(can("COORDINATOR", "document.read")).toBe(true);
-    expect(can("VIEWER", "document.write")).toBe(false);
-    expect(can("FINANCE", "document.write")).toBe(false);
+    expect(can("MD", "document.read")).toBe(true);
+    expect(can("MD", "document.write")).toBe(true);
+    expect(can("ADMIN", "document.read")).toBe(true);
+    expect(can("ADMIN", "document.write")).toBe(true);
 
     // Document DTO never exposes the private storage key.
     expect(JSON.stringify(customerDocumentView(visibleForA))).not.toContain(visibleForA.storageKey);

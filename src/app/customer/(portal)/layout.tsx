@@ -1,17 +1,23 @@
 import Link from "next/link";
 import { RexylLogo } from "@/components/brand-logo";
 import { CustomerNav, type CustomerNavItem } from "@/components/customer-nav";
+import { config } from "@/lib/config";
 import { requireCustomer } from "@/lib/customer-auth";
 import { customerSignOutAction } from "@/app/customer/actions";
 import { Badge } from "@/components/ui";
 
 export default async function CustomerPortalLayout({ children }: { children: React.ReactNode }) {
   const auth = await requireCustomer();
+  const financeActive = config.flags.finance;
   const items: CustomerNavItem[] = [
     { href: "/customer/dashboard", label: "Dashboard" },
     { href: "/customer/briefs", label: "My briefs" },
-    { href: "/customer/quotations", label: "Quotations" },
-    { href: "/customer/orders", label: "Orders" },
+    ...(financeActive
+      ? [
+          { href: "/customer/quotations", label: "Quotations" },
+          { href: "/customer/orders", label: "Orders" },
+        ]
+      : [{ href: "/customer/orders", label: "Documents" }]),
     { href: "/customer/messages", label: "Messages" },
     { href: "/customer/profile", label: "Profile" },
   ];

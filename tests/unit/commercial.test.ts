@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { COMMERCIAL_STAGES, PIPELINE_META, assertPipelineIntegrity, STAGE_TO_COMMERCIAL, weightedValue } from "@/domain/commercial";
 import { STAGES } from "@/domain/stages";
-import { can, PERMISSIONS, recordDenial, ROLE_PERMISSIONS, STAFF_ROLES } from "@/domain/permissions";
+import {
+  can,
+  canAccessFinance,
+  canApproveBuyerAccess,
+  canInviteStaff,
+  canMarkInvoicePaid,
+  invitableRoles,
+  PERMISSIONS,
+  recordDenial,
+  ROLE_PERMISSIONS,
+  STAFF_ROLES,
+} from "@/domain/permissions";
 
 describe("commercial projection", () => {
   it("maps every brief stage to a defined commercial stage", () => {
@@ -26,35 +37,103 @@ describe("commercial projection", () => {
 });
 
 describe("staff permissions", () => {
+  it("exposes only two assignable roles: MD (Super Admin) and ADMIN (Admin)", () => {
+    expect([...STAFF_ROLES]).toEqual(["MD", "ADMIN"]);
+  });
+
   it("gives the MD every permission", () => {
     for (const permission of PERMISSIONS) expect(can("MD", permission)).toBe(true);
   });
 
-  it("keeps value and administration away from a viewer", () => {
-    expect(can("VIEWER", "value.read")).toBe(false);
-    expect(can("VIEWER", "user.manage")).toBe(false);
-    expect(can("VIEWER", "settings.write")).toBe(false);
+  it("keeps confidential, finance and administration areas away from Admin", () => {
+    const restricted = [
+      "value.read",
+      "quotation.write",
+      "invoice.manage",
+      "invoice.mark_paid",
+      "audit.read",
+      "user.manage",
+      "settings.write",
+      "staff.invite",
+      "erasure.manage",
+      "knowledge.write",
+      "knowledge.approve",
+      "template.approve",
+      "dpp.verify",
+      "dpp.publish",
+      "dpp.restricted.read",
+      "catalogue.category.write",
+      "catalogue.category.delete",
+      "catalogue.brand.manage",
+      "catalogue.filter.manage",
+      "catalogue.request.review",
+      "catalogue.product.delete",
+    ] as const;
+    for (const permission of restricted) expect(can("ADMIN", permission), permission).toBe(false);
   });
 
-  it("lets finance read value but not write briefs", () => {
-    expect(can("FINANCE", "value.read")).toBe(true);
-    expect(can("FINANCE", "brief.write")).toBe(false);
+  it("lets Admin handle operational desk work including buyer approval", () => {
+    const operational = [
+      "brief.read",
+      "brief.write",
+      "brief.transition",
+      "brief.assign",
+      "brief.decline",
+      "brief.merge",
+      "company.read",
+      "company.write",
+      "company.merge",
+      "contact.read",
+      "contact.write",
+      "contact.merge",
+      "activity.read",
+      "activity.write",
+      "task.read",
+      "task.write",
+      "campaign.read",
+      "campaign.write",
+      "template.read",
+      "template.write",
+      "knowledge.read",
+      "report.read",
+      "export.run",
+      "document.read",
+      "document.write",
+      "dpp.read",
+      "dpp.write",
+      "catalogue.read",
+      "catalogue.product.write",
+      "catalogue.request.submit",
+      "catalogue.report.read",
+    ] as const;
+    for (const permission of operational) expect(can("ADMIN", permission), permission).toBe(true);
+    expect(canApproveBuyerAccess("ADMIN")).toBe(true);
+    expect(canApproveBuyerAccess("MD")).toBe(true);
+  });
+
+  it("restricts finance to Super Admin (MD/CEO) and marks it non-operational for Admin", () => {
+    expect(canAccessFinance("MD")).toBe(true);
+    expect(canAccessFinance("ADMIN")).toBe(false);
+    expect(canMarkInvoicePaid("MD")).toBe(true);
+    expect(canMarkInvoicePaid("ADMIN")).toBe(false);
+  });
+
+  it("limits staff invitations and role assignment to Super Admin (MD/CEO)", () => {
+    expect(canInviteStaff("MD")).toBe(true);
+    expect(canInviteStaff("ADMIN")).toBe(false);
+    expect([...invitableRoles("MD")]).toEqual(["MD", "ADMIN"]);
+    expect([...invitableRoles("ADMIN")]).toEqual([]);
   });
 
   it("maps DPP permissions to the approved staff roles", () => {
     for (const permission of ["dpp.read", "dpp.write", "dpp.verify", "dpp.publish", "dpp.restricted.read"] as const) {
       expect(can("MD", permission)).toBe(true);
-      expect(can("LEAD", permission)).toBe(true);
     }
-    expect(can("COORDINATOR", "dpp.read")).toBe(true);
-    expect(can("COORDINATOR", "dpp.write")).toBe(true);
-    expect(can("COORDINATOR", "dpp.verify")).toBe(false);
-    expect(can("COORDINATOR", "dpp.restricted.read")).toBe(false);
-    for (const role of ["FINANCE", "VIEWER"] as const) {
-      expect(can(role, "dpp.read")).toBe(true);
-      expect(can(role, "dpp.write")).toBe(false);
-      expect(can(role, "dpp.restricted.read")).toBe(false);
-    }
+    expect(can("ADMIN", "dpp.read")).toBe(true);
+    expect(can("ADMIN", "dpp.write")).toBe(true);
+    expect(can("ADMIN", "dpp.verify")).toBe(false);
+    expect(can("ADMIN", "dpp.publish")).toBe(false);
+    expect(can("ADMIN", "dpp.restricted.read")).toBe(false);
   });
 
   it("only references known permissions", () => {
@@ -66,22 +145,15 @@ describe("staff permissions", () => {
     }
   });
 
-  it("scopes a coordinator to their own records", () => {
+  it("does not scope the two active roles to their own records", () => {
     expect(
-      recordDenial("COORDINATOR", "approve_reply", { isOwner: false, assignedTo: "someone-else", selfId: "me" }),
-    ).toContain("own briefs");
-    expect(
-      recordDenial("COORDINATOR", "approve_reply", { isOwner: true, assignedTo: "me", selfId: "me" }),
+      recordDenial("ADMIN", "approve_reply", { isOwner: false, assignedTo: "someone-else", selfId: "me" }),
     ).toBeNull();
-  });
-
-  it("does not let a coordinator assign work to someone else", () => {
-    expect(recordDenial("COORDINATOR", "assign", { isOwner: false, assignedTo: "other", selfId: "me" })).toContain(
-      "themselves",
-    );
-  });
-
-  it("lets leads act across the team", () => {
-    expect(recordDenial("LEAD", "merge", { isOwner: false, assignedTo: "other", selfId: "me" })).toBeNull();
+    expect(
+      recordDenial("ADMIN", "assign", { isOwner: false, assignedTo: "other", selfId: "me" }),
+    ).toBeNull();
+    expect(
+      recordDenial("MD", "merge", { isOwner: false, assignedTo: "other", selfId: "me" }),
+    ).toBeNull();
   });
 });

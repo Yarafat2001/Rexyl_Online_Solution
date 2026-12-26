@@ -6,12 +6,37 @@ import { communicationSteps } from "@/content/communication-steps";
 import { digitalProductPassport } from "@/content/insights";
 import { ArrowIcon, MaterialGlyph } from "@/components/home/home-icons";
 import { HeroGallery } from "@/components/home/hero-gallery";
-import { ProductBrowser } from "@/components/home/product-browser";
+import { ProductBrowser, type HomeDivisionItem } from "@/components/home/product-browser";
 import { DemoVideo } from "@/components/home/demo-video";
+import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
+
+export const dynamic = "force-dynamic";
 
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
 export default function HomePage() {
+  const catalogueSnap = getPublicCatalogueSnapshot();
+  const homeDivisions: HomeDivisionItem[] = catalogueSnap.categories
+    .filter((c) => c.depth === 1)
+    .map((root) => ({
+      id: root.id,
+      name: root.name,
+      slug: root.slug,
+      description: root.description ?? "",
+      imageUrl: root.imageUrl ?? "/images/cat-workwear.webp",
+      imageAlt: root.imageAlt ?? root.name,
+      productCount: root.productCount,
+      subcategories: catalogueSnap.categories
+        .filter((child) => child.parentId === root.id)
+        .map((child) => child.name),
+      href: `/catalogue?category=${encodeURIComponent(root.id)}`,
+    }));
+
+  const featuredProducts = [
+    ...catalogueSnap.products.filter((p) => p.isNewArrival),
+    ...catalogueSnap.products.filter((p) => !p.isNewArrival),
+  ].slice(0, 4);
+
   const processSteps = experimentEnabled
     ? communicationSteps.map((step, index) => ({
         number: String(index + 1).padStart(2, "0"),
@@ -48,7 +73,7 @@ export default function HomePage() {
                 <Link href="/brief" className="btn btn-primary">
                   Start an inquiry <ArrowIcon />
                 </Link>
-                <Link href="/capabilities" className="btn btn-ghost">
+                <Link href="/catalogue" className="btn btn-ghost">
                   Explore products
                 </Link>
               </div>
@@ -136,16 +161,16 @@ export default function HomePage() {
           <div className="container">
             <div className="home-section-heading">
               <div>
-                <p className="k">Discover</p>
-                <h2>What are you looking to make?</h2>
-                <p>Choose a category to start a written inquiry. A Rexyl coordinator reviews every requirement.</p>
+                <p className="k">Product Catalogue</p>
+                <h2>Six core apparel &amp; textile divisions.</h2>
+                <p>Explore active categories, color variations and size runs — or send any style straight into a written brief.</p>
               </div>
-              <Link href="/capabilities" className="home-text-link">
-                View all capabilities <ArrowIcon />
+              <Link href="/catalogue" className="home-text-link">
+                Open full catalogue <ArrowIcon />
               </Link>
             </div>
 
-            <ProductBrowser />
+            <ProductBrowser divisions={homeDivisions} featuredProducts={featuredProducts} />
           </div>
         </section>
 

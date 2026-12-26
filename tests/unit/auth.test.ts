@@ -56,20 +56,25 @@ describe("signed buyer links", () => {
 });
 
 describe("staff login", () => {
-  it("accepts the seeded coordinator password", async () => {
-    const result = await login("coordinator@rexyl.net", "ChangeMe!2026");
-    expect(result?.staff).toMatchObject({ email: "coordinator@rexyl.net", role: "COORDINATOR" });
+  it("accepts the seeded admin password", async () => {
+    const result = await login("admin@rexyl.net", "ChangeMe!2026");
+    expect(result?.staff).toMatchObject({ email: "admin@rexyl.net", role: "ADMIN" });
     expect(result?.token).toBeTruthy();
     const repo = await getRepo();
     expect(await repo.getSession(sha256(result!.token))).toMatchObject({
-      staff: { email: "coordinator@rexyl.net" },
+      staff: { email: "admin@rexyl.net" },
     });
     expect((await repo.listAuditLogs()).some((entry) => entry.action === "staff.login")).toBe(true);
   });
 
+  it("accepts the seeded Super Admin (MD) password", async () => {
+    const result = await login("md@rexyl.net", "ChangeMe!2026");
+    expect(result?.staff).toMatchObject({ email: "md@rexyl.net", role: "MD" });
+  });
+
   it("lower-cases the email and rejects a bad password", async () => {
-    expect(await login("COORDINATOR@REXYL.NET", "ChangeMe!2026")).not.toBeNull();
-    expect(await login("coordinator@rexyl.net", "wrong")).toBeNull();
+    expect(await login("ADMIN@REXYL.NET", "ChangeMe!2026")).not.toBeNull();
+    expect(await login("admin@rexyl.net", "wrong")).toBeNull();
     expect(await login("nobody@rexyl.net", "ChangeMe!2026")).toBeNull();
   });
 });

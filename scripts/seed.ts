@@ -59,10 +59,8 @@ function log(message: string): void {
 /* ------------------------------------------------------------------- staff */
 
 const staffInput = [
-  { email: "md@rexyl.net", fullName: "Rexyl Managing Director", role: "MD" as const },
-  { email: "lead@rexyl.net", fullName: "Sadia Rahman", role: "LEAD" as const },
-  { email: "coordinator@rexyl.net", fullName: "Rexyl Coordinator", role: "COORDINATOR" as const },
-  { email: "finance@rexyl.net", fullName: "Accounts", role: "FINANCE" as const },
+  { email: "md@rexyl.net", fullName: "Rexyl Super Admin (MD/CEO)", role: "MD" as const },
+  { email: "admin@rexyl.net", fullName: "Rexyl Admin", role: "ADMIN" as const },
 ];
 
 const staff = new Map<string, StaffUser>();
@@ -77,9 +75,8 @@ for (const input of staffInput) {
 }
 if (resetSeedStaffPasswords) log("passwords reset for seeded staff accounts; remove RESET_SEED_STAFF_PASSWORDS after this deployment");
 const md = staff.get("md@rexyl.net");
-const lead = staff.get("lead@rexyl.net");
-const coordinator = staff.get("coordinator@rexyl.net");
-if (!md || !lead || !coordinator) throw new Error("Staff bootstrap failed.");
+const admin = staff.get("admin@rexyl.net");
+if (!md || !admin) throw new Error("Staff bootstrap failed.");
 
 /* --------------------------------------------------------------- companies */
 
@@ -92,12 +89,12 @@ type CompanySeed = {
 };
 
 const companySeeds: CompanySeed[] = [
-  { name: "Nordic Buyer AB", countryCode: "SE", website: "nordic-buyer.example", industry: "Apparel retail", ownerId: lead.id },
-  { name: "Hudson & Co", countryCode: "US", website: "hudson-co.example", industry: "Department store", ownerId: coordinator.id },
-  { name: "Maison Dubois", countryCode: "FR", website: "maison-dubois.example", industry: "Premium fashion", ownerId: lead.id },
-  { name: "Gulf Apparel LLC", countryCode: "AE", website: "gulf-apparel.example", industry: "Distributor", ownerId: coordinator.id },
-  { name: "Kiyomi Trading", countryCode: "JP", website: "kiyomi-trading.example", industry: "Trading house", ownerId: lead.id },
-  { name: "Atlas Workwear", countryCode: "GB", website: "atlas-workwear.example", industry: "Workwear brand", ownerId: coordinator.id },
+  { name: "Nordic Buyer AB", countryCode: "SE", website: "nordic-buyer.example", industry: "Apparel retail", ownerId: admin.id },
+  { name: "Hudson & Co", countryCode: "US", website: "hudson-co.example", industry: "Department store", ownerId: admin.id },
+  { name: "Maison Dubois", countryCode: "FR", website: "maison-dubois.example", industry: "Premium fashion", ownerId: admin.id },
+  { name: "Gulf Apparel LLC", countryCode: "AE", website: "gulf-apparel.example", industry: "Distributor", ownerId: admin.id },
+  { name: "Kiyomi Trading", countryCode: "JP", website: "kiyomi-trading.example", industry: "Trading house", ownerId: admin.id },
+  { name: "Atlas Workwear", countryCode: "GB", website: "atlas-workwear.example", industry: "Workwear brand", ownerId: admin.id },
 ];
 
 const companies = new Map<string, { id: string; name: string; countryCode: string; website: string }>();
@@ -194,7 +191,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Hudson & Co",
     contactEmail: "michael@hudson-co.example",
-    ownerId: coordinator.id,
+    ownerId: admin.id,
     source: "Referral",
     requirements: requirements({
       category: "WOVEN",
@@ -213,7 +210,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Maison Dubois",
     contactEmail: "claire@maison-dubois.example",
-    ownerId: lead.id,
+    ownerId: admin.id,
     source: "Organic search",
     requirements: requirements({
       category: "DENIM",
@@ -232,7 +229,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Gulf Apparel LLC",
     contactEmail: "omar@gulf-apparel.example",
-    ownerId: coordinator.id,
+    ownerId: admin.id,
     source: "Event",
     requirements: requirements({
       category: "SWEATERS",
@@ -253,7 +250,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Kiyomi Trading",
     contactEmail: "yuki@kiyomi-trading.example",
-    ownerId: lead.id,
+    ownerId: admin.id,
     source: "Referral",
     requirements: requirements({
       category: "KNITS",
@@ -275,7 +272,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Atlas Workwear",
     contactEmail: "ben@atlas-workwear.example",
-    ownerId: coordinator.id,
+    ownerId: admin.id,
     source: "Outbound",
     requirements: requirements({
       category: "WOVEN",
@@ -299,7 +296,7 @@ const briefSeeds: BriefSeed[] = [
   {
     companyName: "Hudson & Co",
     contactEmail: "michael@hudson-co.example",
-    ownerId: coordinator.id,
+    ownerId: admin.id,
     source: "Referral",
     requirements: requirements({
       category: "DENIM",
@@ -369,7 +366,7 @@ if (existing.total > 0) {
         id: current.id,
         to: step.to,
         actorType: "staff",
-        actorId: seed.ownerId ?? lead.id,
+        actorId: seed.ownerId ?? admin.id,
         reason: step.reason,
         extras: step.extras,
       });
@@ -384,7 +381,7 @@ if (existing.total > 0) {
       briefId: current.id,
       companyId: current.companyId ?? undefined,
       contactId: current.contactId ?? undefined,
-      ownerId: seed.ownerId ?? lead.id,
+      ownerId: seed.ownerId ?? admin.id,
     });
 
     if (seed.ownerId && current.stage !== "DECLINED" && current.stage !== "COMPLETED") {
@@ -423,7 +420,7 @@ try {
   await sql.end({ timeout: 5 });
 }
 
-log("complete. Sign in with coordinator@rexyl.net using the configured SEED_STAFF_PASSWORD; existing accounts keep their current passwords.");
+log("complete. Sign in with admin@rexyl.net using the configured SEED_STAFF_PASSWORD; existing accounts keep their current passwords.");
 process.exit(0);
 }
 

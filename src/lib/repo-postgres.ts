@@ -539,16 +539,63 @@ function mapDppLifecycleEvent(row: Row): DppLifecycleEvent {
 export class PostgresRepository implements Repository {
   readonly kind = "postgres" as const;
   private sql: ReturnType<typeof postgres>;
+  private readCache = new Map<string, { value: unknown; expiresAt: number }>();
 
   constructor(url: string) {
     this.sql = postgres(url, {
-      max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
+      max: 20,
+      idle_timeout: 30,
+      max_lifetime: 60 * 30,
+      connect_timeout: 8,
+      connection: {
+        statement_timeout: 15000,
+      },
       // Works behind pgBouncer/Neon pooled connections; no session state.
       prepare: false,
       onnotice: () => {},
     });
+  }
+
+  private async cachedRead<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    const now = Date.now();
+    const hit = this.readCache.get(key);
+    if (hit && hit.expiresAt > now) {
+      return hit.value as T;
+    }
+    const value = await loader();
+    this.readCache.set(key, { value, expiresAt: now + ttlMs });
+    return value;
+  }
+
+  private invalidateReadCache(...keys: string[]): void {
+    if (keys.length === 0) {
+      this.readCache.clear();
+      return;
+    }
+    for (const key of keys) {
+      this.readCache.delete(key);
+    }
+  }
+
+  /**
+   * Executes a database transaction with automatic bounded retry on transient
+   * PostgreSQL serialization failures (40001) or deadlocks (40P01).
+   */
+  async withRetryableTx<T>(fn: (tx: Tx) => Promise<T>, maxAttempts = 3): Promise<T> {
+    let attempt = 0;
+    while (true) {
+      attempt += 1;
+      try {
+        return (await this.sql.begin(fn)) as T;
+      } catch (err) {
+        const pgCode = (err as { code?: string } | null)?.code;
+        if ((pgCode === "40001" || pgCode === "40P01") && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 40));
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   async init(): Promise<void> {
@@ -619,10 +666,12 @@ export class PostgresRepository implements Repository {
   }
 
   async listStaff(): Promise<StaffUser[]> {
-    const rows = await this.sql`
-      select * from staff_users where deleted_at is null and is_active order by full_name
-    `;
-    return rows.map(mapStaff);
+    return this.cachedRead("staff:active", 5000, async () => {
+      const rows = await this.sql`
+        select * from staff_users where deleted_at is null and is_active order by full_name
+      `;
+      return rows.map(mapStaff);
+    });
   }
 
   async listAllStaff(): Promise<StaffUser[]> {
@@ -639,7 +688,10 @@ export class PostgresRepository implements Repository {
       on conflict do nothing
       returning *
     `;
-    if (rows[0]) return mapStaff(rows[0]);
+    if (rows[0]) {
+      this.invalidateReadCache("staff:active");
+      return mapStaff(rows[0]);
+    }
     throw new Error("A staff account with that email already exists.");
   }
 
@@ -704,6 +756,7 @@ export class PostgresRepository implements Repository {
                 ${tx.json({ role: existing.role, isActive: existing.is_active })},
                 ${tx.json({ role: rows[0]!.role, isActive: rows[0]!.is_active })})
       `;
+      this.invalidateReadCache("staff:active");
       return mapStaff(rows[0]!);
     });
   }
@@ -1394,18 +1447,18 @@ export class PostgresRepository implements Repository {
         values ('BUYER', 'brief.submitted', 'BRIEF', ${id}, ${tx.json({ stage: "SUBMITTED" })}, ${ctx.ipHash ?? null})
       `;
 
-      const coordinator = (await tx`
+      const admin = (await tx`
         select id from staff_users
         where is_active and deleted_at is null
-        order by case role when 'COORDINATOR' then 0 when 'LEAD' then 1 else 2 end, created_at
+        order by case role when 'ADMIN' then 0 else 1 end, created_at
         limit 1
       `)[0];
-      if (coordinator) {
+      if (admin) {
         await tx`
           insert into notifications (staff_user_id, type, title, body, entity_type, entity_id, action_url, dedupe_key)
-          values (${coordinator.id}, 'BRIEF_NEW', ${`New brief ${brief.reference}`},
+          values (${admin.id}, 'BRIEF_NEW', ${`New brief ${brief.reference}`},
                   ${`${contact?.full_name ?? "A buyer"} at ${company?.name ?? "a company"} submitted a requirement.`},
-                  'BRIEF', ${id}, ${`/desk/briefs/${id}`}, ${`brief-new:${id}`})
+                  'BRIEF', ${id}, ${`/admin/briefs/${id}`}, ${`brief-new:${id}`})
           on conflict (staff_user_id, dedupe_key) do nothing
         `;
       }
@@ -1418,6 +1471,7 @@ export class PostgresRepository implements Repository {
       `;
 
       const rows = await tx`select ${this.briefColumns} ${this.briefFrom} where b.id = ${id}`;
+      this.invalidateReadCache("dashboard", "pipeline");
       return mapBrief(rows[0]);
     });
   }
@@ -1436,16 +1490,18 @@ export class PostgresRepository implements Repository {
     const where = conds.slice(1).reduce((acc, cond) => this.sql`${acc} and ${cond}`, conds[0]!);
     const limit = filter.limit ?? 50;
     const offset = filter.offset ?? 0;
-    const rows = await this.sql`
-      select ${this.briefColumns} ${this.briefFrom}
-      where ${where}
-      order by b.last_activity_at desc
-      limit ${limit}
-      offset ${offset}
-    `;
-    const countRows = await this.sql`
-      select count(*)::int as total ${this.briefFrom} where ${where}
-    `;
+    const [rows, countRows] = await Promise.all([
+      this.sql`
+        select ${this.briefColumns} ${this.briefFrom}
+        where ${where}
+        order by b.last_activity_at desc
+        limit ${limit}
+        offset ${offset}
+      `,
+      this.sql`
+        select count(*)::int as total ${this.briefFrom} where ${where}
+      `,
+    ]);
     return { items: rows.map(mapBrief), total: numRequired(countRows[0]?.total), offset, limit };
   }
 
@@ -1529,6 +1585,7 @@ export class PostgresRepository implements Repository {
         `;
       }
       const rows = await tx`select ${this.briefColumns} ${this.briefFrom} where b.id = ${input.id}`;
+      this.invalidateReadCache("dashboard", "pipeline");
       return mapBrief(rows[0]);
     });
   }
@@ -1546,7 +1603,7 @@ export class PostgresRepository implements Repository {
       await tx`
         insert into notifications (staff_user_id, type, title, body, entity_type, entity_id, action_url, dedupe_key)
         select ${input.ownerId}, 'BRIEF_ASSIGNED', 'Brief ' || b.reference || ' assigned to you', ${input.reason},
-               'BRIEF', b.id, ${`/desk/briefs/${input.id}`}, ${`assigned:${input.id}:${input.ownerId}`}
+               'BRIEF', b.id, ${`/admin/briefs/${input.id}`}, ${`assigned:${input.id}:${input.ownerId}`}
         from briefs b where b.id = ${input.id}
         on conflict (staff_user_id, dedupe_key) do nothing
       `;
@@ -1556,6 +1613,7 @@ export class PostgresRepository implements Repository {
                 ${tx.json({ ownerId: from })}, ${tx.json({ ownerId: input.ownerId, reason: input.reason })})
       `;
       const rows = await tx`select ${this.briefColumns} ${this.briefFrom} where b.id = ${input.id}`;
+      this.invalidateReadCache("dashboard");
       return mapBrief(rows[0]);
     });
   }
@@ -1638,55 +1696,73 @@ export class PostgresRepository implements Repository {
   }
 
   async pipeline(): Promise<PipelineRow[]> {
-    const rows = await this.sql`select * from v_pipeline_summary order by sort_order`;
-    return rows.map((r) => ({
-      code: r.code,
-      label: r.label,
-      sortOrder: numRequired(r.sort_order),
-      probability: numRequired(r.probability),
-      isWon: Boolean(r.is_won),
-      isLost: Boolean(r.is_lost),
-      isPipelineActive: Boolean(r.is_pipeline_active),
-      briefCount: numRequired(r.brief_count),
-      totalValue: numRequired(r.total_value),
-      weightedValue: numRequired(r.weighted_value),
-    }));
+    return this.cachedRead("pipeline", 2500, async () => {
+      const rows = await this.sql`select * from v_pipeline_summary order by sort_order`;
+      return rows.map((r) => ({
+        code: r.code,
+        label: r.label,
+        sortOrder: numRequired(r.sort_order),
+        probability: numRequired(r.probability),
+        isWon: Boolean(r.is_won),
+        isLost: Boolean(r.is_lost),
+        isPipelineActive: Boolean(r.is_pipeline_active),
+        briefCount: numRequired(r.brief_count),
+        totalValue: numRequired(r.total_value),
+        weightedValue: numRequired(r.weighted_value),
+      }));
+    });
   }
 
   async dashboard(): Promise<DashboardStats> {
-    const [open, week, sla, month, won, unassigned, tasks, weighted] = await Promise.all([
-      this.sql`select count(*)::int as n from briefs where deleted_at is null and stage not in ('COMPLETED','DECLINED','WITHDRAWN','ABANDONED','SPAM_REJECTED','ARCHIVED')`,
-      this.sql`select count(*)::int as n from briefs where deleted_at is null and submitted_at >= now() - interval '7 days'`,
-      this.sql`select
-        count(*) filter (where sla_state = 'AT_RISK')::int as at_risk,
-        count(*) filter (where sla_state = 'BREACHED')::int as breached
-        from v_brief_sla`,
-      this.sql`select count(*)::int as n from briefs where deleted_at is null and stage in ('QUALIFIED','SAMPLING','COSTING','COMMITTED','IN_PRODUCTION') and stage_entered_at >= now() - interval '30 days'`,
-      this.sql`select count(*)::int as n from briefs where deleted_at is null and stage = 'COMPLETED' and closed_at >= now() - interval '30 days'`,
-      this.sql`select count(*)::int as n from briefs where deleted_at is null and owner_id is null and stage not in ('COMPLETED','DECLINED','WITHDRAWN','ABANDONED','SPAM_REJECTED','ARCHIVED')`,
-      this.sql`select
-        count(*) filter (where status in ('OPEN','IN_PROGRESS'))::int as open,
-        count(*) filter (where status in ('OPEN','IN_PROGRESS') and due_at is not null and due_at < now())::int as overdue
-        from tasks`,
-      this.sql`select coalesce(sum(weighted_value), 0) as v from v_pipeline_summary`,
-    ]);
-    const openValue = await this.sql`
-      select coalesce(sum(estimated_value), 0) as v from briefs
-      where deleted_at is null and commercial_stage not in ('WON','LOST','DORMANT','ARCHIVED')
-    `;
-    return {
-      openBriefs: numRequired(open[0]?.n),
-      newThisWeek: numRequired(week[0]?.n),
-      slaAtRisk: numRequired(sla[0]?.at_risk),
-      slaBreached: numRequired(sla[0]?.breached),
-      qualifiedThisMonth: numRequired(month[0]?.n),
-      wonThisMonth: numRequired(won[0]?.n),
-      openPipelineValue: numRequired(openValue[0]?.v),
-      weightedPipelineValue: numRequired(weighted[0]?.v),
-      unassigned: numRequired(unassigned[0]?.n),
-      openTasks: numRequired(tasks[0]?.open),
-      overdueTasks: numRequired(tasks[0]?.overdue),
-    };
+    return this.cachedRead("dashboard", 2500, async () => {
+      const [briefAgg, slaAgg, taskAgg, pipelineAgg] = await Promise.all([
+        this.sql`
+          select
+            count(*) filter (where stage not in ('COMPLETED','DECLINED','WITHDRAWN','ABANDONED','SPAM_REJECTED','ARCHIVED'))::int as open_briefs,
+            count(*) filter (where submitted_at >= now() - interval '7 days')::int as new_this_week,
+            count(*) filter (where stage in ('QUALIFIED','SAMPLING','COSTING','COMMITTED','IN_PRODUCTION') and stage_entered_at >= now() - interval '30 days')::int as qualified_month,
+            count(*) filter (where stage = 'COMPLETED' and closed_at >= now() - interval '30 days')::int as won_month,
+            count(*) filter (where owner_id is null and stage not in ('COMPLETED','DECLINED','WITHDRAWN','ABANDONED','SPAM_REJECTED','ARCHIVED'))::int as unassigned,
+            coalesce(sum(estimated_value) filter (where commercial_stage not in ('WON','LOST','DORMANT','ARCHIVED')), 0) as open_value
+          from briefs
+          where deleted_at is null
+        `,
+        this.sql`
+          select
+            count(*) filter (where sla_state = 'AT_RISK')::int as at_risk,
+            count(*) filter (where sla_state = 'BREACHED')::int as breached
+          from v_brief_sla
+        `,
+        this.sql`
+          select
+            count(*)::int as open_tasks,
+            count(*) filter (where due_at is not null and due_at < now())::int as overdue_tasks
+          from tasks
+          where status in ('OPEN', 'IN_PROGRESS')
+        `,
+        this.sql`
+          select coalesce(sum(weighted_value), 0) as weighted_value
+          from v_pipeline_summary
+        `,
+      ]);
+      const b = briefAgg[0];
+      const s = slaAgg[0];
+      const t = taskAgg[0];
+      const p = pipelineAgg[0];
+      return {
+        openBriefs: numRequired(b?.open_briefs),
+        newThisWeek: numRequired(b?.new_this_week),
+        slaAtRisk: numRequired(s?.at_risk),
+        slaBreached: numRequired(s?.breached),
+        qualifiedThisMonth: numRequired(b?.qualified_month),
+        wonThisMonth: numRequired(b?.won_month),
+        openPipelineValue: numRequired(b?.open_value),
+        weightedPipelineValue: numRequired(p?.weighted_value),
+        unassigned: numRequired(b?.unassigned),
+        openTasks: numRequired(t?.open_tasks),
+        overdueTasks: numRequired(t?.overdue_tasks),
+      };
+    });
   }
 
   /* ------------------------------------------------------------ companies */
@@ -1694,8 +1770,8 @@ export class PostgresRepository implements Repository {
   async listCompanies(search?: string): Promise<CompanySummary[]> {
     const q = search ? `%${search}%` : null;
     const rows = q
-      ? await this.sql`select * from v_company_360 where name ilike ${q} or domain ilike ${q} order by name`
-      : await this.sql`select * from v_company_360 order by name`;
+      ? await this.sql`select * from v_company_360 where name ilike ${q} or domain ilike ${q} order by name limit 250`
+      : await this.sql`select * from v_company_360 order by name limit 250`;
     return rows.map(mapCompany);
   }
 
@@ -1742,22 +1818,21 @@ export class PostgresRepository implements Repository {
 
   /* -------------------------------------------------------------- contacts */
 
-  async listContacts(search?: string): Promise<Contact[]> {
-    const q = search ? `%${search}%` : null;
-    const rows = q
-      ? await this.sql`
-          select ct.*, co.name as company_name from contacts ct
-          left join companies co on co.id = ct.company_id
-          where ct.deleted_at is null and ct.merged_into_id is null
-            and (ct.full_name ilike ${q} or ct.email ilike ${q} or co.name ilike ${q})
-          order by ct.full_name
-        `
-      : await this.sql`
-          select ct.*, co.name as company_name from contacts ct
-          left join companies co on co.id = ct.company_id
-          where ct.deleted_at is null and ct.merged_into_id is null
-          order by ct.full_name
-        `;
+  async listContacts(search?: string, companyId?: string): Promise<Contact[]> {
+    const conds = [this.sql`ct.deleted_at is null and ct.merged_into_id is null`];
+    if (companyId) conds.push(this.sql`ct.company_id = ${companyId}`);
+    if (search) {
+      const q = `%${search}%`;
+      conds.push(this.sql`(ct.full_name ilike ${q} or ct.email ilike ${q} or co.name ilike ${q})`);
+    }
+    const where = conds.slice(1).reduce((acc, cond) => this.sql`${acc} and ${cond}`, conds[0]!);
+    const rows = await this.sql`
+      select ct.*, co.name as company_name from contacts ct
+      left join companies co on co.id = ct.company_id
+      where ${where}
+      order by ct.full_name
+      limit 250
+    `;
     return rows.map(mapContact);
   }
 
@@ -1904,6 +1979,7 @@ export class PostgresRepository implements Repository {
       returning *
     `;
     const r = rows[0]!;
+    this.invalidateReadCache("dashboard");
     return {
       id: r.id, title: r.title, description: r.description ?? null, status: r.status,
       priority: r.priority, briefId: r.brief_id ?? null, companyId: r.company_id ?? null,
@@ -1929,6 +2005,7 @@ export class PostgresRepository implements Repository {
     `;
     const r = rows[0];
     if (!r) throw new Error("Task not found.");
+    this.invalidateReadCache("dashboard");
     return {
       id: r.id, title: r.title, description: r.description ?? null, status: r.status,
       priority: r.priority, briefId: r.brief_id ?? null, companyId: r.company_id ?? null,
@@ -1940,13 +2017,15 @@ export class PostgresRepository implements Repository {
   /* ------------------------------------------------------------- knowledge */
 
   async listApprovedSources(): Promise<KbSource[]> {
-    const rows = await this.sql`
-      select * from kb_sources where status = 'APPROVED' order by category, title
-    `;
-    return rows.map((r) => ({
-      id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
-      version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
-    }));
+    return this.cachedRead("kb:approved", 10000, async () => {
+      const rows = await this.sql`
+        select * from kb_sources where status = 'APPROVED' order by category, title
+      `;
+      return rows.map((r) => ({
+        id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
+        version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
+      }));
+    });
   }
 
   async listAllKbSources(): Promise<KbSource[]> {
@@ -1989,6 +2068,7 @@ export class PostgresRepository implements Repository {
         values ('STAFF', ${input.actorId}, 'kb.saved', 'KB_SOURCE', ${r.id},
                 ${tx.json({ slug, status: input.status, version: nextVersion })})
       `;
+      this.invalidateReadCache("kb:approved");
       return {
         id: r.id, slug: r.slug, title: r.title, category: r.category, body: r.body,
         version: Number(r.version), status: r.status, approvedOn: r.approved_on ? String(r.approved_on) : null, locale: r.locale,
@@ -2381,14 +2461,14 @@ export class PostgresRepository implements Repository {
       limit 1
     `;
     const actor = actorRows[0];
-    if (!actor || (actor.role !== "FINANCE" && actor.role !== "MD")) {
+    if (!actor || actor.role !== "MD") {
       await this.sql`
         insert into audit_log (actor_type, actor_id, action, entity_type, entity_id, after, ip_hash)
         values ('STAFF', ${input.actorId}, 'invoice.mark_paid_denied', 'INVOICE', ${input.invoiceId},
                 ${this.sql.json({ reason: "role_not_authorized", role: actor?.role ?? null })},
                 ${input.ipHash ?? null})
       `;
-      throw new Error("Only Finance or the Super Admin may mark an invoice as paid.");
+      throw new Error("Only the Super Admin (MD/CEO) may mark an invoice as paid.");
     }
     return this.sql.begin(async (tx: Tx) => {
       const invoiceRows = await tx`select * from invoices where id = ${input.invoiceId} for update`;
@@ -2530,25 +2610,45 @@ export class PostgresRepository implements Repository {
     const passportRow = passportRows[0];
     if (!passportRow) return null;
 
-    const [productRows, materials, traceability, guidanceRows, certificates, lifecycleEvents] = await Promise.all([
-      this.sql`select * from dpp_products where id = ${passportRow.product_id} limit 1`,
+    const [productPartyRows, materials, traceability, guidanceRows, certificates, lifecycleEvents] = await Promise.all([
+      this.sql`
+        select
+          p.*,
+          rp.id as rp_id, rp.role as rp_role, rp.legal_name as rp_legal_name,
+          rp.country_code as rp_country_code, rp.external_identifier as rp_external_identifier,
+          rp.contact_email as rp_contact_email, rp.created_by as rp_created_by,
+          rp.created_at as rp_created_at, rp.updated_at as rp_updated_at
+        from dpp_products p
+        left join dpp_parties rp on rp.id = p.responsible_party_id
+        where p.id = ${passportRow.product_id}
+        limit 1
+      `,
       this.sql`select * from dpp_materials where passport_id = ${id} order by created_at, id`,
       this.sql`select * from dpp_traceability where passport_id = ${id} order by tier, created_at, id`,
       this.sql`select * from dpp_use_guidance where passport_id = ${id} limit 1`,
       this.sql`select * from dpp_certificates where passport_id = ${id} order by created_at, id`,
       this.sql`select * from dpp_lifecycle_events where passport_id = ${id} order by occurred_at, id`,
     ]);
-    const productRow = productRows[0];
-    if (!productRow) throw new DppError("INVALID_REFERENCE", 422, "DPP passport references a missing product.");
-    const partyRows = await this.sql`
-      select * from dpp_parties where id = ${productRow.responsible_party_id} limit 1
-    `;
-    if (!partyRows[0]) throw new DppError("INVALID_REFERENCE", 422, "DPP product references a missing responsible party.");
+    const joinedRow = productPartyRows[0];
+    if (!joinedRow) throw new DppError("INVALID_REFERENCE", 422, "DPP passport references a missing product.");
+    if (!joinedRow.rp_id) throw new DppError("INVALID_REFERENCE", 422, "DPP product references a missing responsible party.");
+
+    const partyRow: Row = {
+      id: joinedRow.rp_id,
+      role: joinedRow.rp_role,
+      legal_name: joinedRow.rp_legal_name,
+      country_code: joinedRow.rp_country_code,
+      external_identifier: joinedRow.rp_external_identifier,
+      contact_email: joinedRow.rp_contact_email,
+      created_by: joinedRow.rp_created_by,
+      created_at: joinedRow.rp_created_at,
+      updated_at: joinedRow.rp_updated_at,
+    };
 
     return {
       ...mapDppPassport(passportRow),
-      product: mapDppProduct(productRow),
-      responsibleParty: mapDppParty(partyRows[0]),
+      product: mapDppProduct(joinedRow),
+      responsibleParty: mapDppParty(partyRow),
       materials: materials.map(mapDppMaterial),
       traceability: traceability.map(mapDppTraceability),
       useGuidance: guidanceRows[0] ? mapDppUseGuidance(guidanceRows[0]) : null,
@@ -2972,6 +3072,8 @@ export class PostgresRepository implements Repository {
       "STAFF", "CUSTOMER", "INVITATION", "QUOTATION", "ORDER", "INVOICE", "PAYMENT",
       "DOCUMENT", "BOOTSTRAP", "DPP_PARTY", "DPP_FACILITY", "DPP_PRODUCT", "DPP_PASSPORT",
       "DPP_MATERIAL", "DPP_TRACEABILITY", "DPP_CERTIFICATE", "DPP_LIFECYCLE_EVENT",
+      "CATALOGUE_CATEGORY", "CATALOGUE_PRODUCT", "CATALOGUE_BRAND", "CATALOGUE_FILTER",
+      "CATALOGUE_REQUEST", "CATALOGUE_POLICY", "CATALOGUE_MEDIA",
     ]);
     const safeType = VALID_RECORD_TYPES.has(input.entityType) ? input.entityType : "CAMPAIGN";
     await this.sql`

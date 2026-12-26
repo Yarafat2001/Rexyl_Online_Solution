@@ -35,7 +35,7 @@ export async function acceptInvitationAction(form: FormData): Promise<void> {
     }
     const passwordHash = await hashPassword(parsed.data.password);
     await repo.acceptStaffInvitation({ tokenHash: sha256(token), passwordHash });
-    redirect("/login?notice=" + encodeURIComponent("Invitation accepted. Sign in with your new password.") + "&tone=ok");
+    redirect("/admin/login?notice=" + encodeURIComponent("Invitation accepted. Sign in with your new password.") + "&tone=ok");
   } catch (error) {
     unstable_rethrow(error);
     flashAccept(token, error instanceof Error ? error.message : "Could not accept the invitation.", "error");

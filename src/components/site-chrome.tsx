@@ -19,26 +19,54 @@ type HeaderSearchItem = {
 };
 
 const headerSearchItems: HeaderSearchItem[] = [
-  ...site.capabilities.cards.map((category) => ({
-    id: category.code,
-    name: category.name,
-    examples: category.examples,
-    image: category.image,
-    href: `/capabilities/${category.code.toLowerCase()}`,
-    haystack: `${category.name} ${category.examples} ${category.assessmentNotes} ${category.keywords.join(" ")}`
-      .toLowerCase()
-      .replace(/[-/]/g, " "),
-  })),
-  ...site.capabilities.additionalCards.map((category) => ({
-    id: category.id,
-    name: category.name,
-    examples: category.examples,
-    image: category.image,
-    href: `/capabilities/${category.id}`,
-    haystack: `${category.name} ${category.examples} ${category.assessmentNotes}`
-      .toLowerCase()
-      .replace(/[-/]/g, " "),
-  })),
+  {
+    id: "cat-knits",
+    name: "Knits & Jersey",
+    examples: "Polo shirts, heavy jersey tees, sweatshirts, hoodies, organic cotton knits",
+    image: "/images/cat-knits.webp",
+    href: "/catalogue?category=cat-knits",
+    haystack: "knits jersey polo shirts t-shirts sweatshirts hoodies fleece organic cotton piqué",
+  },
+  {
+    id: "cat-woven",
+    name: "Woven Apparel",
+    examples: "Oxford dress shirts, poplin shirting, service chinos, technical outerwear",
+    image: "/images/cat-woven.webp",
+    href: "/catalogue?category=cat-woven",
+    haystack: "woven apparel oxford shirts poplin chinos trousers jackets softshell parkas",
+  },
+  {
+    id: "cat-workwear",
+    name: "Workwear & Hi-Vis",
+    examples: "Craftsmen trousers, EN ISO 20471 Hi-Vis vests, EN 343 waterproof shells",
+    image: "/images/cat-workwear.webp",
+    href: "/catalogue?category=cat-workwear",
+    haystack: "workwear hi-vis hivis craftsmen trousers overalls safety vest shell jacket en 343 en iso 20471",
+  },
+  {
+    id: "cat-denim",
+    name: "Denim & Utility",
+    examples: "13 oz stretch work jeans, carpenter denim, ozone & enzyme low-impact wash",
+    image: "/images/cat-denim.webp",
+    href: "/catalogue?category=cat-denim",
+    haystack: "denim utility jeans carpenter selvedge trucker jacket ozone wash indigo",
+  },
+  {
+    id: "cat-sweaters",
+    name: "Sweaters & Flat Knit",
+    examples: "12-gauge cotton-wool pullovers, cardigans, zip knits, uniform knitwear",
+    image: "/images/cat-sweaters.webp",
+    href: "/catalogue?category=cat-sweaters",
+    haystack: "sweaters flat knit pullover crewneck cardigan merino wool gauge uniform",
+  },
+  {
+    id: "cat-home-accessories",
+    name: "Home Textiles & Accessories",
+    examples: "550 GSM terry hospitality towels, Fair-Trade canvas aprons, organic basics",
+    image: "/images/cat-terry-towels.webp",
+    href: "/catalogue?category=cat-home-accessories",
+    haystack: "home textiles accessories terry towels bathrobes aprons organic fair trade gots socks caps",
+  },
 ];
 
 function searchHeaderItems(query: string): HeaderSearchItem[] {
@@ -301,7 +329,7 @@ function HeaderSearch({ onOpen }: { onOpen: () => void }) {
       return;
     }
     closeSearch();
-    router.push(`/capabilities?q=${encodeURIComponent(trimmed)}`);
+    router.push(`/catalogue?q=${encodeURIComponent(trimmed)}`);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -346,7 +374,7 @@ function HeaderSearch({ onOpen }: { onOpen: () => void }) {
   function viewAll() {
     const queryString = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
     closeSearch();
-    router.push(`/capabilities${queryString}`);
+    router.push(`/catalogue${queryString}`);
   }
 
   return (
@@ -552,6 +580,10 @@ export function BackToTop() {
   const pathname = usePathname();
 
   useEffect(() => {
+    if (pathname?.startsWith("/admin") || pathname?.startsWith("/desk")) {
+      setVisible(false);
+      return;
+    }
     const update = () => {
       const scrollY = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
       setVisible(scrollY > 200);
@@ -561,6 +593,8 @@ export function BackToTop() {
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
   }, [pathname]);
+
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/desk")) return null;
 
   const scrollToTop = () => {
     const isReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -628,7 +662,7 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
   const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
   const links = [
     { label: "Home", href: "/" },
-    { label: "Products", href: "/capabilities" },
+    { label: "Products", href: "/catalogue" },
     { label: "How We Work", href: "/how-we-communicate" },
     { label: "Materials", href: "/materials" },
     ...(experimentEnabled
@@ -709,7 +743,8 @@ export function SiteFooter() {
           </div>
           <nav className="footer-column footer-explore" aria-label="Footer explore">
             <h4>Explore</h4>
-            <Link href="/capabilities">Products &amp; Sourcing</Link>
+            <Link href="/catalogue">Product Catalogue</Link>
+            <Link href="/capabilities">Sourcing Guide</Link>
             <Link href="/how-we-communicate">Communication Standard</Link>
             <Link href="/materials">Imported Materials</Link>
             <Link href="/about">About Rexyl &amp; MD</Link>
@@ -730,7 +765,7 @@ export function SiteFooter() {
             <div className="footer-legal">
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms &amp; Disclaimers</Link>
-              <Link href="/login">Staff Desk Login</Link>
+              {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? <Link href="/customer/login">Buyer Portal</Link> : null}
             </div>
           </div>
           <div className="footer-column">
@@ -751,7 +786,7 @@ function ExperimentFooter() {
   const links = [
     ...site.footer.explore,
     { label: "Insights", href: "/insights/digital-product-passport" },
-    { label: "Staff login", href: "/login" },
+    { label: "Buyer portal", href: "/customer/login" },
   ];
 
   return (

@@ -1,14 +1,15 @@
 import { DismissibleNotice } from "@/components/dismissible-notice";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { config } from "@/lib/config";
 import { requireCustomer } from "@/lib/customer-auth";
 import { getRepo } from "@/lib/repo-index";
 import { customerDocumentDtos, customerInvoiceDtos, customerOrderDtos } from "@/lib/customer-data";
-import { Badge } from "@/components/ui";
+import { Badge, Callout } from "@/components/ui";
 import { formatDate, formatMoney } from "@/lib/format";
 import { noticeFrom } from "@/lib/notices";
 
-export const metadata: Metadata = { title: "Orders, invoices & documents — Rexyl Customer Portal", robots: { index: false } };
+export const metadata: Metadata = { title: "Documents & orders — Rexyl Customer Portal", robots: { index: false } };
 
 export default async function CustomerOrdersPage({
   searchParams,
@@ -18,9 +19,10 @@ export default async function CustomerOrdersPage({
   const auth = await requireCustomer("/customer/orders");
   const repo = await getRepo();
   const notice = noticeFrom(await searchParams);
+  const financeActive = config.flags.finance;
   const [orders, invoices, documents] = await Promise.all([
-    customerOrderDtos(repo, auth),
-    customerInvoiceDtos(repo, auth),
+    financeActive ? customerOrderDtos(repo, auth) : Promise.resolve([]),
+    financeActive ? customerInvoiceDtos(repo, auth) : Promise.resolve([]),
     customerDocumentDtos(repo, auth),
   ]);
 
@@ -28,16 +30,29 @@ export default async function CustomerOrdersPage({
     <>
       <div className="desk-head">
         <div>
-          <p className="eyebrow" style={{ marginBottom: 4 }}>Customer portal</p>
-          <h1 style={{ marginBottom: 4 }}>Orders, invoices &amp; documents</h1>
-          <p className="muted" style={{ margin: 0 }}>Confirmed orders, issued invoices and shared documents for your company.</p>
+          <h1 style={{ marginBottom: 4 }}>{financeActive ? "Orders, invoices & documents" : "Shared documents"}</h1>
+          <p className="muted" style={{ margin: 0 }}>
+            {financeActive
+              ? "Confirmed orders, issued invoices and shared documents for your company."
+              : "Documents shared with your company by the Rexyl sourcing desk."}
+          </p>
         </div>
       </div>
       {notice ? (
         <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 18 }} />
       ) : null}
 
-      <section className="card" aria-labelledby="orders-heading" style={{ marginBottom: 20 }}>
+      {!financeActive ? (
+        <div style={{ marginBottom: 20 }}>
+          <Callout tone="warn" title="Commercial orders & invoicing — coming in a future release">
+            Order billing and invoice tracking are currently handled offline by your Rexyl coordinator and are staged for future portal activation. Shared documents remain available below.
+          </Callout>
+        </div>
+      ) : null}
+
+      {financeActive ? (
+        <>
+          <section className="card" aria-labelledby="orders-heading" style={{ marginBottom: 20 }}>
         <h2 id="orders-heading" style={{ fontSize: "1.1rem" }}>Orders</h2>
         {orders.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>No confirmed orders yet.</p>
@@ -104,6 +119,8 @@ export default async function CustomerOrdersPage({
           </div>
         )}
       </section>
+        </>
+      ) : null}
 
       <section className="card" aria-labelledby="docs-heading">
         <h2 id="docs-heading" style={{ fontSize: "1.1rem" }}>Shared documents</h2>

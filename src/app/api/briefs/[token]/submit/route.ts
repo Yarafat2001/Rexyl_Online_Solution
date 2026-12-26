@@ -86,7 +86,7 @@ export async function POST(
     // outbox, so the acknowledgment is drained after the response. With
     // PostgreSQL the worker does the same work and this is a no-op race that
     // the atomic claim resolves.
-    after(async () => {
+    const drain = async () => {
       try {
         await processOutbox(repo, { limit: 5, workerId: "request-inline" });
       } catch (error) {
@@ -96,7 +96,12 @@ export async function POST(
           error: error instanceof Error ? error.message : String(error),
         }));
       }
-    });
+    };
+    if (repo.kind === "memory" || !process.env.EMAIL_PROVIDER) {
+      await drain();
+    } else {
+      after(drain);
+    }
     return ok({ brief: buyerBriefPayload(submitted), token: emailToken }, { headers: { location: `/status/${emailToken}` } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The brief could not be submitted.";

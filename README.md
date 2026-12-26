@@ -25,10 +25,8 @@ product and the adapter the automated tests use.
 
 | Email | Role |
 |---|---|
-| `md@rexyl.net` | MD |
-| `lead@rexyl.net` | Lead |
-| `coordinator@rexyl.net` | Coordinator |
-| `finance@rexyl.net` | Finance |
+| `md@rexyl.net` | Super Admin (MD/CEO) — full access including finance |
+| `admin@rexyl.net` | Admin — operational desk only |
 
 Password: `ChangeMe!2026`
 
@@ -36,7 +34,7 @@ Useful pages:
 
 - `/` — homepage, communication standard and assistant
 - `/brief` — buyer brief wizard (creates a real record and a signed status link)
-- `/desk` — staff dashboard (sign in first)
+- `/admin` — dedicated admin console (redirects to `/admin/login` when signed out; legacy `/desk/*` and `/login` redirect here)
 - `/how-we-communicate`, `/capabilities`, `/materials`, `/about`, `/privacy`, `/terms`
 
 The in-memory seed is demo data. Restarting the server resets it.

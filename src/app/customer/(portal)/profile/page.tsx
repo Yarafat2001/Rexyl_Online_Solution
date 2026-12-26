@@ -1,27 +1,46 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireCustomer } from "@/lib/customer-auth";
-import { getRepo } from "@/lib/repo-index";
 import { customerProfileView } from "@/domain/customer";
-import { Badge } from "@/components/ui";
+import { Badge, Callout } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { CustomerProfileForm } from "@/components/customer-profile-form";
 
 export const metadata: Metadata = { title: "Profile — Rexyl Customer Portal", robots: { index: false } };
 
-export default async function CustomerProfilePage() {
+export default async function CustomerProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const auth = await requireCustomer("/customer/profile");
-  const repo = await getRepo();
+  const params = await searchParams;
+  const isSetup = params.setup === "1";
   const profile = customerProfileView(auth.customer, auth.memberships);
 
   return (
     <>
       <div className="desk-head">
         <div>
-          <p className="eyebrow" style={{ marginBottom: 4 }}>Customer portal</p>
-          <h1 style={{ marginBottom: 4 }}>Your profile</h1>
-          <p className="muted" style={{ margin: 0 }}>Identity and company access for your customer account.</p>
+          <h1 style={{ marginBottom: 4 }}>{isSetup ? "Complete your buyer profile" : "Your profile"}</h1>
+          <p className="muted" style={{ margin: 0 }}>
+            {isSetup
+              ? "Your email is verified and your portal access is active. Confirm your details below to open your sourcing workspace."
+              : "Identity and company access for your customer account."}
+          </p>
         </div>
+        {isSetup ? (
+          <Link href="/customer/dashboard" className="btn btn-sm">Skip to dashboard →</Link>
+        ) : null}
       </div>
+
+      {isSetup ? (
+        <div style={{ marginBottom: 18 }}>
+          <Callout tone="ok" title="Email verified — portal activated">
+            Your Rexyl buyer account is now active. Review your contact name and phone number below, then continue to your sourcing dashboard.
+          </Callout>
+        </div>
+      ) : null}
 
       <div className="grid grid-2">
         <section className="card" aria-labelledby="profile-identity">
@@ -41,7 +60,7 @@ export default async function CustomerProfilePage() {
           </dl>
           {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? (
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
-              <CustomerProfileForm name={profile.user.fullName} phone={profile.user.phone} />
+              <CustomerProfileForm name={profile.user.fullName} phone={profile.user.phone} isSetup={isSetup} />
             </div>
           ) : null}
         </section>

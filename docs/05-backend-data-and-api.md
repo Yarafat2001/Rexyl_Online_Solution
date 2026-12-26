@@ -284,12 +284,12 @@ Full contract: `spec/crm.openapi.yaml` (21 paths, 29 operations).
 | DELETE | `/admin/views/{id}` | Delete own view |
 | GET | `/admin/notifications` | Unread notifications |
 | POST | `/admin/notifications/{id}/read` | Mark read |
-| GET | `/admin/audit` | Audit entries (MD/LEAD) |
+| GET | `/admin/audit` | Audit entries (MD only) |
 | GET/POST | `/admin/erasure-requests` | Privacy requests |
 
 **CRM invariants enforced at the API edge:** `commercial_stage`, `stage_entered_at` and `owner`-history
 fields are read-only; `estimated_value` is omitted unless the caller has `value.read`; merges require
-`LEAD`/`MD`; every mutation writes `audit_log`.
+`MD`; every mutation writes `audit_log`.
 
 ### 3.4 DPP module (current App Router paths)
 

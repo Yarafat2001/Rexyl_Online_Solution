@@ -5,6 +5,12 @@ import { notFound } from "next/navigation";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { CategoryChat } from "@/components/category-chat";
 import { AnalyticsPing } from "@/components/analytics-ping";
+import { PublicProductCard } from "@/components/public-catalogue/product-card";
+import {
+  filterProductsForCapabilitySlug,
+  getPublicCatalogueSnapshot,
+} from "@/lib/catalogue-public";
+import { getCatalogueStore } from "@/lib/catalogue-store";
 import {
   categoryBriefHref,
   categoryDetails,
@@ -48,6 +54,17 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const related = category.related
     .map((relatedSlug) => getCategoryDetail(relatedSlug))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const pubSnapshot = getPublicCatalogueSnapshot();
+  const store = getCatalogueStore();
+  const visibleCats = store.listCategories({ includeHidden: false, includeDeleted: false });
+  const rawPublished = store
+    .listProducts({ status: "PUBLISHED" })
+    .filter((p) => p.isVisible && !p.deletedAt);
+  const matchingRawIds = new Set(
+    filterProductsForCapabilitySlug(category.slug, rawPublished, visibleCats).map((p) => p.id),
+  );
+  const matchingProducts = pubSnapshot.products.filter((p) => matchingRawIds.has(p.id));
 
   return (
     <div className="public-home category-page">
@@ -176,6 +193,31 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
             </div>
           </div>
         </section>
+
+        {matchingProducts.length > 0 ? (
+          <section className="section pub-cap-products" aria-labelledby="cap-live-styles">
+            <div className="container">
+              <div className="between" style={{ marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+                <div>
+                  <h2 id="cap-live-styles" style={{ marginBottom: 4 }}>
+                    Active {category.name.toLowerCase()} styles in catalogue
+                  </h2>
+                  <p className="muted" style={{ margin: 0 }}>
+                    Select color swatches on any style to preview SKUs and sizes, or open the full interactive catalogue for EN standard and brand filters.
+                  </p>
+                </div>
+                <Link href="/catalogue" className="btn btn-primary btn-sm">
+                  Open full catalogue <ArrowIcon />
+                </Link>
+              </div>
+              <div className="pub-product-grid">
+                {matchingProducts.map((product) => (
+                  <PublicProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         <section className="category-chat-section" id="category-chat">
           <div className="container">

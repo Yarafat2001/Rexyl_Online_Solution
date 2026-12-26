@@ -1,11 +1,11 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { config } from "@/lib/config";
 import { randomToken, sha256 } from "@/lib/crypto";
-import type { CustomerSessionAuth } from "@/lib/repo";
-import type { Repository } from "@/lib/repo";
+import type { CustomerSessionAuth, Repository } from "@/lib/repo";
 import type { CustomerUser } from "@/lib/types";
-import { getRepo } from "@/lib/repo-index";
+import { getRepo, onRepoReset } from "@/lib/repo-index";
 
 /**
  * Customer identity and session boundary.
@@ -17,59 +17,129 @@ import { getRepo } from "@/lib/repo-index";
  */
 
 export const CUSTOMER_SESSION_COOKIE = "rexyl_customer_session";
-const CUSTOMER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const CUSTOMER_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const CUSTOMER_SESSION_TTL_MS = CUSTOMER_SESSION_TTL_SECONDS * 1000;
 export const CUSTOMER_MAGIC_LINK_TTL_MS = 20 * 60 * 1000;
+/** Activation / profile-setup links sent upon admin approval remain valid for 48 hours. */
+export const CUSTOMER_ACTIVATION_LINK_TTL_MS = 48 * 60 * 60 * 1000;
+const CUSTOMER_SESSION_CACHE_TTL_MS = 5000;
+const CUSTOMER_SESSION_CACHE_MAX = 500;
 
-function isHttpsRequest(hdrs: Headers, host: string): boolean {
-  const proto = hdrs.get("x-forwarded-proto") ?? "";
-  const origin = hdrs.get("origin") ?? "";
-  const fwdHost = hdrs.get("x-forwarded-host") ?? "";
-  return (
-    proto.includes("https") ||
-    origin.startsWith("https://") ||
-    fwdHost.includes(".run.app") ||
-    host.includes(".run.app") ||
-    config.isProduction
-  );
+const customerSessionCache = new Map<string, { auth: CustomerSessionAuth; expiresAt: number }>();
+onRepoReset(() => customerSessionCache.clear());
+
+export function invalidateCustomerSessionCache(target?: { tokenHash?: string; customerUserId?: string }): void {
+  if (!target) {
+    customerSessionCache.clear();
+    return;
+  }
+  if (target.tokenHash) {
+    customerSessionCache.delete(target.tokenHash);
+  }
+  if (target.customerUserId) {
+    for (const [key, entry] of customerSessionCache.entries()) {
+      if (entry.auth.customer.id === target.customerUserId) {
+        customerSessionCache.delete(key);
+      }
+    }
+  }
+}
+
+function isLoopbackHost(host: string): boolean {
+  const clean = host.split(",")[0]?.trim().toLowerCase() ?? "";
+  return /^(\[::1\]|localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(clean);
+}
+
+/**
+ * When APP_URL is not explicitly configured outside production, local testing
+ * (for example a dev server on port 3100) needs links on the running loopback
+ * origin instead of the hardcoded port-3000 default. Only strict loopback hosts
+ * are accepted; any other host falls back to the configured APP_URL.
+ */
+function loopbackRequestOrigin(hdrs: Headers): string | null {
+  if (config.isProduction || (process.env.APP_URL ?? "").trim()) return null;
+  const host = (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0]?.trim().toLowerCase();
+  if (!host || !isLoopbackHost(host)) return null;
+  const forwardedProto = (hdrs.get("x-forwarded-proto") ?? "").split(",")[0]?.trim().toLowerCase();
+  return `${forwardedProto === "https" ? "https" : "http"}://${host}`;
+}
+
+async function magicLinkOrigin(): Promise<string> {
+  try {
+    const hdrs = await headers();
+    const origin = loopbackRequestOrigin(hdrs);
+    if (origin) return origin;
+  } catch {
+    // Outside a request scope (unit tests, scripts): use configured APP_URL.
+  }
+  return config.appUrl.replace(/\/+$/, "");
+}
+
+export function isHttpsRequest(hdrs: Headers, hostFallback = ""): boolean {
+  const proto = (hdrs.get("x-forwarded-proto") ?? "").toLowerCase();
+  const origin = (hdrs.get("origin") ?? "").toLowerCase();
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? hostFallback;
+  if (proto.includes("https") || origin.startsWith("https://")) return true;
+  if (isLoopbackHost(host)) return false;
+  return host.includes(".run.app") || (config.isProduction && config.appUrl.startsWith("https://"));
+}
+
+export function customerSessionCookieOptions(secure: boolean) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure,
+    path: "/",
+    maxAge: CUSTOMER_SESSION_TTL_SECONDS,
+  };
 }
 
 export async function setCustomerSessionCookie(token: string): Promise<void> {
   const store = await cookies();
   const hdrs = await headers();
-  const isHttps = isHttpsRequest(hdrs, hdrs.get("host") ?? "");
-  store.set(CUSTOMER_SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: isHttps ? "none" : "lax",
-    secure: isHttps,
-    path: "/",
-    maxAge: CUSTOMER_SESSION_TTL_MS / 1000,
-  });
+  const secure = isHttpsRequest(hdrs, hdrs.get("host") ?? "");
+  store.set(CUSTOMER_SESSION_COOKIE, token, customerSessionCookieOptions(secure));
 }
 
 export async function clearCustomerSessionCookie(): Promise<void> {
   const store = await cookies();
   const token = store.get(CUSTOMER_SESSION_COOKIE)?.value;
   if (token) {
+    const tokenHash = sha256(token);
+    invalidateCustomerSessionCache({ tokenHash });
     const repo = await getRepo();
-    await repo.revokeCustomerSession(sha256(token));
+    await repo.revokeCustomerSession(tokenHash);
   }
   store.delete(CUSTOMER_SESSION_COOKIE);
 }
 
-export async function currentCustomer(): Promise<CustomerSessionAuth | null> {
+/** Request-scoped + short-TTL cached customer session lookup. */
+export const currentCustomer = cache(async (): Promise<CustomerSessionAuth | null> => {
   const store = await cookies();
   const token = store.get(CUSTOMER_SESSION_COOKIE)?.value;
   if (!token) return null;
+  const tokenHash = sha256(token);
+  const hit = customerSessionCache.get(tokenHash);
+  if (hit && hit.expiresAt > Date.now()) return hit.auth;
+  if (hit) customerSessionCache.delete(tokenHash);
   const repo = await getRepo();
-  return repo.getCustomerSession(sha256(token));
-}
+  const auth = await repo.getCustomerSession(tokenHash);
+  if (auth) {
+    if (customerSessionCache.size >= CUSTOMER_SESSION_CACHE_MAX) {
+      const oldest = customerSessionCache.keys().next().value;
+      if (oldest) customerSessionCache.delete(oldest);
+    }
+    customerSessionCache.set(tokenHash, { auth, expiresAt: Date.now() + CUSTOMER_SESSION_CACHE_TTL_MS });
+  }
+  return auth;
+});
 
 /** Server-component guard for the customer portal. */
 export async function requireCustomer(nextPath = "/customer/dashboard"): Promise<CustomerSessionAuth> {
   const auth = await currentCustomer();
   if (!auth) redirect(`/customer/login?next=${encodeURIComponent(nextPath)}`);
   if (process.env.NEXT_PUBLIC_EXPERIMENT === "1" && auth.customer.status !== "APPROVED") {
-    redirect("/customer/login");
+    redirect("/customer/login?error=pending");
   }
   return auth;
 }
@@ -89,7 +159,8 @@ export async function customerMagicLinkFor(
   const purpose = options.purpose ?? "LOGIN";
   const token = randomToken(32);
   const tokenHash = sha256(token);
-  const expiresAt = new Date(Date.now() + CUSTOMER_MAGIC_LINK_TTL_MS).toISOString();
+  const ttlMs = purpose === "VERIFY_EMAIL" ? CUSTOMER_ACTIVATION_LINK_TTL_MS : CUSTOMER_MAGIC_LINK_TTL_MS;
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
   await repo.createCustomerLoginToken({
     customerUserId: customer.id,
     tokenHash,
@@ -98,7 +169,8 @@ export async function customerMagicLinkFor(
     ipHash: options.ipHash,
   });
   const next = safeCustomerNext(options.nextPath);
-  const url = `${config.appUrl}/customer/auth/verify?token=${encodeURIComponent(token)}${next === "/customer/dashboard" ? "" : `&next=${encodeURIComponent(next)}`}`;
+  const origin = await magicLinkOrigin();
+  const url = `${origin}/customer/auth/verify?token=${encodeURIComponent(token)}${next === "/customer/dashboard" ? "" : `&next=${encodeURIComponent(next)}`}`;
   return { url, expiresAt };
 }
 
@@ -120,36 +192,39 @@ export async function requestCustomerLoginLink(input: {
   const memberships = await repo.listCustomerMemberships(customer.id);
   if (memberships.length === 0) return { requested: true };
 
+  const isFirstVerification = !customer.emailVerifiedAt;
   const link = await customerMagicLinkFor(repo, customer, {
-    purpose: customer.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL",
+    purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
     ipHash: input.ipHash,
-    nextPath: input.nextPath,
+    nextPath: input.nextPath ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
   });
-  await repo.enqueue({
-    eventType: "email.customer_magic_link",
-    aggregateType: "CUSTOMER",
-    aggregateId: customer.id,
-    payload: {
-      customerUserId: customer.id,
-      to: customer.email,
-      name: customer.fullName,
-      url: link.url,
-      purpose: customer.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL",
-      expiresAt: link.expiresAt,
-    },
-    // A new link supersedes earlier unused links for the same user/purpose, so
-    // use a fresh dedupe key per link request.
-    dedupeKey: `customer-magic:${customer.id}:${randomToken(8)}`,
-  });
-  await repo.audit({
-    actorType: "buyer",
-    actorId: customer.id,
-    action: "customer.magic_link_requested",
-    entityType: "CUSTOMER",
-    entityId: customer.id,
-    after: { purpose: customer.emailVerifiedAt ? "LOGIN" : "VERIFY_EMAIL", expiresAt: link.expiresAt },
-    ipHash: input.ipHash,
-  });
+  await Promise.all([
+    repo.enqueue({
+      eventType: "email.customer_magic_link",
+      aggregateType: "CUSTOMER",
+      aggregateId: customer.id,
+      payload: {
+        customerUserId: customer.id,
+        to: customer.email,
+        name: customer.fullName,
+        url: link.url,
+        purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
+        expiresAt: link.expiresAt,
+      },
+      // A new link supersedes earlier unused links for the same user/purpose, so
+      // use a fresh dedupe key per link request.
+      dedupeKey: `customer-magic:${customer.id}:${randomToken(8)}`,
+    }),
+    repo.audit({
+      actorType: "buyer",
+      actorId: customer.id,
+      action: "customer.magic_link_requested",
+      entityType: "CUSTOMER",
+      entityId: customer.id,
+      after: { purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN", expiresAt: link.expiresAt },
+      ipHash: input.ipHash,
+    }),
+  ]);
   return { requested: true };
 }
 
@@ -162,16 +237,20 @@ export async function verifyCustomerMagicLink(input: {
   ipHash?: string;
   userAgent?: string;
   purpose?: "LOGIN" | "VERIFY_EMAIL";
-}): Promise<{ customer: CustomerUser; sessionToken: string } | null> {
+}): Promise<{ customer: CustomerUser; sessionToken: string; firstVerification: boolean } | null> {
   if (!input.token) return null;
   const repo = await getRepo();
   const tokenHash = sha256(input.token);
   let customer: CustomerUser | null = null;
+  let matchedPurpose: "LOGIN" | "VERIFY_EMAIL" | null = null;
   const preferred = input.purpose ?? "LOGIN";
   const purposes: Array<"LOGIN" | "VERIFY_EMAIL"> = preferred === "LOGIN" ? ["LOGIN", "VERIFY_EMAIL"] : ["VERIFY_EMAIL", "LOGIN"];
   for (const purpose of purposes) {
     customer = await repo.consumeCustomerLoginToken({ tokenHash, purpose });
-    if (customer) break;
+    if (customer) {
+      matchedPurpose = purpose;
+      break;
+    }
   }
   if (!customer) return null;
   if (process.env.NEXT_PUBLIC_EXPERIMENT === "1" && customer.status !== "APPROVED") return null;
@@ -180,23 +259,25 @@ export async function verifyCustomerMagicLink(input: {
 
   const sessionToken = randomToken(32);
   const expiresAt = new Date(Date.now() + CUSTOMER_SESSION_TTL_MS).toISOString();
-  await repo.createCustomerSession({
-    tokenHash: sha256(sessionToken),
-    customerUserId: customer.id,
-    expiresAt,
-    ipHash: input.ipHash,
-    userAgent: input.userAgent,
-  });
-  await repo.audit({
-    actorType: "buyer",
-    actorId: customer.id,
-    action: "customer.login",
-    entityType: "CUSTOMER",
-    entityId: customer.id,
-    after: { emailVerified: Boolean(customer.emailVerifiedAt) },
-    ipHash: input.ipHash,
-  });
-  return { customer, sessionToken };
+  await Promise.all([
+    repo.createCustomerSession({
+      tokenHash: sha256(sessionToken),
+      customerUserId: customer.id,
+      expiresAt,
+      ipHash: input.ipHash,
+      userAgent: input.userAgent,
+    }),
+    repo.audit({
+      actorType: "buyer",
+      actorId: customer.id,
+      action: "customer.login",
+      entityType: "CUSTOMER",
+      entityId: customer.id,
+      after: { emailVerified: Boolean(customer.emailVerifiedAt), purpose: matchedPurpose },
+      ipHash: input.ipHash,
+    }),
+  ]);
+  return { customer, sessionToken, firstVerification: matchedPurpose === "VERIFY_EMAIL" };
 }
 
 export function belongsToCompany(auth: CustomerSessionAuth, companyId: string): boolean {

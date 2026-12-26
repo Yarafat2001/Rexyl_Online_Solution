@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { config } from "@/lib/config";
 import { requestCustomerLoginLink } from "@/lib/customer-auth";
 import { sha256 } from "@/lib/crypto";
 import { fail, ipHash, ok, sameOrigin } from "@/lib/http";
@@ -30,19 +31,24 @@ export async function POST(request: Request): Promise<Response> {
 
   const next = typeof body?.next === "string" ? body.next : undefined;
   try {
+    const repo = await getRepo();
     if (process.env.NEXT_PUBLIC_EXPERIMENT === "1") {
-      const repo = await getRepo();
       const customer = await repo.getCustomerByEmail(email);
-      if (customer && (customer.status === "PENDING_APPROVAL" || customer.status === "REJECTED")) {
+      if (customer && customer.status === "PENDING_APPROVAL") {
         return ok(
           { requested: false, message: "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved." },
           { headers: rateLimitHeaders(emailLimit) },
         );
       }
+      if (customer && customer.status === "REJECTED") {
+        return ok(
+          { requested: false, message: "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance." },
+          { headers: rateLimitHeaders(emailLimit) },
+        );
+      }
     }
     await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
-    const repo = await getRepo();
-    after(async () => {
+    const drain = async () => {
       try {
         await processOutbox(repo, { limit: 5, workerId: "request-inline" });
       } catch (error) {
@@ -52,7 +58,12 @@ export async function POST(request: Request): Promise<Response> {
           error: error instanceof Error ? error.message : String(error),
         }));
       }
-    });
+    };
+    if (!config.email.provider || repo.kind === "memory") {
+      await drain();
+    } else {
+      after(drain);
+    }
     return ok(
       {
         requested: true,

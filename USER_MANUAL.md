@@ -44,7 +44,7 @@ New buyer accounts need approval from the Rexyl desk.
 
 ### Sign in to the Buyer Portal
 
-Open `/customer/login` (or use the link on the staff login page: **"Approved buyer? Access the Buyer Portal"**).
+Open `/customer/login` (linked from the public footer as **Buyer Portal**, or open the activation link emailed after admin approval).
 
 1. Enter your email.
 2. Click **Email me a sign-in link**.
@@ -70,14 +70,12 @@ You only see your own company's records. Internal notes, supplier details and ot
 
 ### Staff login
 
-Open `/login` and sign in with your staff email and password.
+Open `/admin` (or `/admin/login`) and sign in with your staff email and password. The admin console is separated from the public website.
 
 Local demo accounts (testing only):
 
-- `md@rexyl.net`
-- `lead@rexyl.net`
-- `coordinator@rexyl.net`
-- `finance@rexyl.net`
+- `md@rexyl.net` — Super Admin (MD/CEO)
+- `admin@rexyl.net` — Admin
 
 Password for all local demo accounts: **`ChangeMe!2026`**
 
@@ -85,10 +83,10 @@ Password for all local demo accounts: **`ChangeMe!2026`**
 
 | Role | Main access |
 |---|---|
-| **MD / LEAD** | Full admin, approve/reject buyer access, manage staff |
-| **COORDINATOR** | Daily desk work: briefs, replies, tasks |
-| **FINANCE** | Invoices and payments |
-| **VIEWER** | Read-only |
+| **Super Admin (MD/CEO)** | Full access: all desk operations, buyer approval, finance, value/analytics, staff/user roles, knowledge approval, audit logs and settings |
+| **Admin** | Operational desk work: briefs, replies, assignments, tasks, documents, buyer approval. Finance is coming soon and restricted to Super Admin; confidential areas remain Super Admin only |
+
+Finance and interconnected commercial billing (quotations, commercial orders, invoicing, payments, and weighted value forecasting) are currently **inactive** (`FINANCE_ENABLED=false`) and staged for future activation. Finance appears with an **Inactive** badge for Super Admin only; Admin does not see it.
 
 ### Main desk pages
 
@@ -104,9 +102,9 @@ Password for all local demo accounts: **`ChangeMe!2026`**
   - attach documents
 - **Companies & Contacts** — customer and contact records
 - **Activities & Tasks** — follow-ups and reminders
-- **Finance** — invoices and payment status (only FINANCE or MD can mark invoices paid)
+- **Finance** — inactive/staged for future activation (`FINANCE_ENABLED=true`); visible to Super Admin (MD/CEO) only
 - **DPP** — create Digital Product Passports, publish or revoke them, and show the public passport page/QR code
-- **Settings / Staff Administration** — manage users and roles (MD/LEAD only)
+- **Settings / Staff Administration** — manage users and roles (Super Admin only)
 
 ### Approve or reject a new buyer
 
@@ -116,7 +114,7 @@ Password for all local demo accounts: **`ChangeMe!2026`**
    - **Approve Buyer Access** — activates the account and sends a one-time sign-in email.
    - **Reject access** — blocks access and sends no email.
 
-Only **MD** or **LEAD** can see these buttons. A buyer must be in **Pending approval** status to approve or reject.
+Only **Super Admin (MD/CEO)** or **Admin** can see these buttons. A buyer must be in **Pending approval** status to approve or reject.
 
 ---
 
@@ -124,9 +122,9 @@ Only **MD** or **LEAD** can see these buttons. A buyer must be in **Pending appr
 
 - **No sign-in email?** Check spam. Links are single-use and expire in 20 minutes. Request a new link.
 - **Buyer cannot log in?** Their account may still be pending or was rejected. Check the brief's Buyer portal access box.
-- **Cannot mark an invoice paid?** Only FINANCE or MD can do that.
-- **Staff login page or buyer login page?** Staff use `/login`. Buyers use `/customer/login`. They are separate accounts.
-- **Forgot staff password?** Ask MD or LEAD; staff accounts are invitation-only.
+- **Cannot mark an invoice paid?** Only the Super Admin (MD/CEO) can do that.
+- **Admin login or buyer login?** Internal staff use `/admin` (or `/admin/login`). Buyers use `/customer/login`. They are completely separate accounts and sessions.
+- **Forgot staff password?** Ask the Super Admin (MD/CEO); staff accounts are invitation-only.
 
 ---
 

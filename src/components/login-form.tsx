@@ -5,23 +5,29 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 type DemoRole = {
-  role: "MD" | "LEAD" | "COORDINATOR" | "FINANCE";
+  role: "MD" | "ADMIN";
   label: string;
   email: string;
   brd: string;
 };
 
 const DEMO_ROLES: DemoRole[] = [
-  { role: "MD", label: "Managing Director", email: "md@rexyl.net", brd: "Full admin, user & KB approval, audit" },
-  { role: "LEAD", label: "Sourcing Lead", email: "lead@rexyl.net", brd: "Desk triage, assignments, transitions, exports" },
-  { role: "COORDINATOR", label: "Business Coordinator", email: "coordinator@rexyl.net", brd: "Owns assigned briefs, requests info, replies" },
-  { role: "FINANCE", label: "Finance & Compliance", email: "finance@rexyl.net", brd: "Pipeline values, reports, audit log viewer" },
+  { role: "MD", label: "Super Admin (MD/CEO)", email: "md@rexyl.net", brd: "Full access: value & analytics, finance (staged), users/roles, KB approval, audit, settings" },
+  { role: "ADMIN", label: "Admin", email: "admin@rexyl.net", brd: "Operational desk, buyer approval, documents, DPP drafts. Confidential & finance restricted to Super Admin" },
 ];
+
+function safeAdminNext(next: string | null): string {
+  if (!next) return "/admin";
+  if (next.startsWith("/admin/login")) return "/admin";
+  if (next.startsWith("/admin")) return next;
+  if (next.startsWith("/desk")) return next.replace(/^\/desk/, "/admin");
+  return "/admin";
+}
 
 export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") ?? "/desk";
+  const next = safeAdminNext(params.get("next"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
@@ -49,7 +55,7 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
         setMessage(data?.error?.message ?? "Sign-in failed. Check your details and try again.");
         return;
       }
-      router.replace(next.startsWith("/desk") ? next : "/desk");
+      router.replace(next);
       router.refresh();
     } catch {
       setState("error");
@@ -60,12 +66,12 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
   return (
     <form className="login-form" onSubmit={submit} noValidate>
       {isMemoryAdapter ? (
-        <div style={{ marginBottom: 18, padding: 12, background: "var(--paper)", border: "1px solid var(--line)" }}>
+        <div style={{ marginBottom: 18, padding: 12, background: "var(--paper)", border: "1px solid var(--line)", borderRadius: "var(--radius-sm)" }}>
           <div className="between" style={{ marginBottom: 6 }}>
-            <span className="small" style={{ fontWeight: 700, fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--red)" }}>
-              1-Click Demo Fill
+            <span className="small" style={{ fontWeight: 700, fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--red)" }}>
+              Demo Quick Fill
             </span>
-            <span className="small muted" style={{ fontSize: "0.72rem" }}>Password: ChangeMe!2026</span>
+            <span className="small muted num" style={{ fontSize: "0.72rem" }}>Password: ChangeMe!2026</span>
           </div>
           <div className="demo-role-grid">
             {DEMO_ROLES.map((r) => (
@@ -75,8 +81,8 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
                 className="btn btn-sm"
                 onClick={() => quickFill(r.email)}
                 style={{
-                  padding: "6px 8px",
-                  fontSize: "0.76rem",
+                  padding: "7px 10px",
+                  fontSize: "0.78rem",
                   justifyContent: "flex-start",
                   textAlign: "left",
                   borderColor: email === r.email ? "var(--red)" : "var(--line)",
@@ -84,7 +90,7 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
                   color: email === r.email ? "var(--red)" : "var(--ink)",
                 }}
               >
-                <strong>{r.role}:</strong> {r.label.split(" ")[0]}
+                <strong>{r.role}:</strong> {r.label}
               </button>
             ))}
           </div>
@@ -117,15 +123,22 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
         />
       </div>
       {state === "error" ? <p className="field-error" role="alert">{message}</p> : null}
-      <button className="btn btn-primary" type="submit" disabled={state === "loading"} style={{ width: "100%" }}>
-        {state === "loading" ? "Signing in…" : "Sign in to the desk"}
+      <button className="btn btn-primary" type="submit" disabled={state === "loading"} aria-busy={state === "loading"} style={{ width: "100%" }}>
+        {state === "loading" ? (
+          <span className="btn-pending-inner">
+            <span className="btn-spinner" aria-hidden="true" />
+            <span>Signing in…</span>
+          </span>
+        ) : (
+          "Sign in to Admin"
+        )}
       </button>
       <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
         <p className="hint" style={{ margin: "0 0 6px" }}>
-          <strong>Prospective buyers:</strong> You do not need a login. Sourcing briefs are initiated from the homepage or <Link href="/brief">Start a Brief</Link>.
+          <strong>Prospective buyers:</strong> Submit a brief on the <Link href="/brief">public inquiry page</Link> — no admin login needed.
         </p>
         <p className="hint" style={{ margin: 0 }}>
-          Already submitted? Check your signed status link from your confirmation email.
+          Approved buyers access their workspace separately through the <Link href="/customer/login">Buyer Portal</Link>.
         </p>
       </div>
     </form>

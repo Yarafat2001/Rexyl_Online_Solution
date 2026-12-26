@@ -54,7 +54,7 @@ export const site = {
       "No unverified claims online",
     ],
     stats: [
-      { value: "4", label: "Core product categories" },
+      { value: "6", label: "Core product divisions" },
       { value: "6", label: "Documented brief stages" },
       { value: "1", label: "Named owner per requirement" },
     ],
@@ -274,7 +274,7 @@ export const site = {
       { label: "Privacy", href: "/privacy" },
       { label: "Terms", href: "/terms" },
       { label: "Data requests", href: "/privacy#requests" },
-      { label: "Staff sign-in", href: "/login" },
+      { label: "Buyer portal", href: "/customer/login" },
     ],
     note: "All timing is measured in Dhaka business hours (Sun–Thu). Commercial terms are confirmed in writing only.",
   },

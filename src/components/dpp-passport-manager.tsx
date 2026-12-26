@@ -194,7 +194,7 @@ export function DppPassportManager({
           <span>Verification <StateBadge value={passport.verificationStatus} /></span>
         </div>
         <div className="row">
-          <Link className="btn btn-sm" href="/desk/dpp">All passports</Link>
+          <Link className="btn btn-sm" href="/admin/dpp">All passports</Link>
           {passport.publicationStatus === "PUBLISHED" ? (
             <Link className="btn btn-sm btn-primary" href={`/01/${passport.product.gtin}/10/${encodeURIComponent(passport.batchLot)}`} target="_blank" rel="noopener noreferrer">
               Open public passport
@@ -294,7 +294,7 @@ export function DppPassportManager({
           ) : null}
         </Panel>
 
-        <Panel title="Origin & traceability" description="Supplier tiers and source references are restricted to MD/LEAD." status={passport.traceabilityStatus}>
+        <Panel title="Origin & traceability" description="Supplier tiers and source references are restricted to Super Admin (MD/CEO)." status={passport.traceabilityStatus}>
           {passport.traceability.length ? (
             <ul className="dpp-admin-records">
               {passport.traceability.map((record) => (

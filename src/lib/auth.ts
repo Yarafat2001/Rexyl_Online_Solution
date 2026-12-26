@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
@@ -6,14 +7,81 @@ import { randomToken, sha256, verifyPassword } from "@/lib/crypto";
 import type { StaffUser } from "@/lib/types";
 import type { Permission } from "@/domain/permissions";
 import { can } from "@/domain/permissions";
-import { getRepo } from "@/lib/repo-index";
+import { getRepo, onRepoReset } from "@/lib/repo-index";
 
 export const SESSION_COOKIE = "rexyl_session";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const BRIEF_TTL = "30d";
+const SESSION_CACHE_TTL_MS = 5000;
+const SESSION_CACHE_MAX = 500;
+
+type CachedStaffSession = {
+  staff: StaffUser;
+  expiresAt: number;
+};
+
+const staffSessionCache = new Map<string, CachedStaffSession>();
+onRepoReset(() => staffSessionCache.clear());
+
+function getCachedStaffSession(tokenHash: string): StaffUser | undefined {
+  const hit = staffSessionCache.get(tokenHash);
+  if (!hit) return undefined;
+  if (hit.expiresAt <= Date.now()) {
+    staffSessionCache.delete(tokenHash);
+    return undefined;
+  }
+  return hit.staff;
+}
+
+function setCachedStaffSession(tokenHash: string, staff: StaffUser, sessionExpiresIso?: string): void {
+  if (staffSessionCache.size >= SESSION_CACHE_MAX) {
+    const oldestKey = staffSessionCache.keys().next().value;
+    if (oldestKey) staffSessionCache.delete(oldestKey);
+  }
+  const sessionExpiry = sessionExpiresIso ? Date.parse(sessionExpiresIso) : Number.POSITIVE_INFINITY;
+  const expiresAt = Math.min(Date.now() + SESSION_CACHE_TTL_MS, Number.isFinite(sessionExpiry) ? sessionExpiry : Date.now() + SESSION_CACHE_TTL_MS);
+  if (expiresAt > Date.now()) {
+    staffSessionCache.set(tokenHash, { staff, expiresAt });
+  }
+}
+
+/**
+ * Evicts cached staff sessions immediately on logout, role change, deactivation,
+ * password rotation, or test repository reset so authorization remains airtight.
+ */
+export function invalidateStaffSessionCache(target?: { tokenHash?: string; staffUserId?: string }): void {
+  if (!target) {
+    staffSessionCache.clear();
+    return;
+  }
+  if (target.tokenHash) {
+    staffSessionCache.delete(target.tokenHash);
+  }
+  if (target.staffUserId) {
+    for (const [key, entry] of staffSessionCache.entries()) {
+      if (entry.staff.id === target.staffUserId) {
+        staffSessionCache.delete(key);
+      }
+    }
+  }
+}
 
 function secret(): Uint8Array {
   return new TextEncoder().encode(config.sessionSecret);
+}
+
+function isLoopbackHost(host: string): boolean {
+  const clean = host.split(",")[0]?.trim().toLowerCase() ?? "";
+  return /^(\[::1\]|localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(clean);
+}
+
+function isSecureRequest(hdrs: Headers): boolean {
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
+  const proto = (hdrs.get("x-forwarded-proto") ?? "").toLowerCase();
+  const origin = (hdrs.get("origin") ?? "").toLowerCase();
+  if (proto.includes("https") || origin.startsWith("https://")) return true;
+  if (isLoopbackHost(host)) return false;
+  return host.includes(".run.app") || (config.isProduction && config.appUrl.startsWith("https://"));
 }
 
 /* ------------------------------------------------------------------ staff */
@@ -30,11 +98,14 @@ export async function login(email: string, password: string): Promise<{ staff: S
   if (!valid) return null;
   const staff = credentials.staff;
   const token = randomToken(32);
+  const tokenHash = sha256(token);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await repo.recordStaffLogin({
-    tokenHash: sha256(token),
+    tokenHash,
     staffUserId: staff.id,
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    expiresAt,
   });
+  setCachedStaffSession(tokenHash, staff, expiresAt);
   await repo.audit({ actorType: "staff", actorId: staff.id, action: "staff.login", entityType: "STAFF", entityId: staff.id });
   return { staff, token };
 }
@@ -42,21 +113,12 @@ export async function login(email: string, password: string): Promise<{ staff: S
 export async function setSessionCookie(token: string): Promise<void> {
   const store = await cookies();
   const hdrs = await headers();
-  const proto = hdrs.get("x-forwarded-proto") ?? "";
-  const origin = hdrs.get("origin") ?? "";
-  const fwdHost = hdrs.get("x-forwarded-host") ?? "";
-  const host = hdrs.get("host") ?? "";
-  const isHttps =
-    proto.includes("https") ||
-    origin.startsWith("https://") ||
-    fwdHost.includes(".run.app") ||
-    host.includes(".run.app") ||
-    config.isProduction;
+  const secure = isSecureRequest(hdrs);
 
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: isHttps ? "none" : "lax",
-    secure: isHttps,
+    sameSite: "lax",
+    secure,
     path: "/",
     maxAge: SESSION_TTL_MS / 1000,
   });
@@ -66,31 +128,44 @@ export async function clearSessionCookie(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
+    const tokenHash = sha256(token);
+    invalidateStaffSessionCache({ tokenHash });
     const repo = await getRepo();
-    await repo.revokeSession(sha256(token));
+    await repo.revokeSession(tokenHash);
   }
   store.delete(SESSION_COOKIE);
 }
 
-export async function currentStaff(): Promise<StaffUser | null> {
+/**
+ * Request-scoped + short-TTL verified staff lookup so layout + page + nested server
+ * components and rapid sidebar transitions avoid redundant session DB round-trips.
+ */
+export const currentStaff = cache(async (): Promise<StaffUser | null> => {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
+  const tokenHash = sha256(token);
+  const cached = getCachedStaffSession(tokenHash);
+  if (cached) return cached;
   const repo = await getRepo();
-  const session = await repo.getSession(sha256(token));
-  return session?.staff ?? null;
-}
+  const session = await repo.getSession(tokenHash);
+  if (session?.staff) {
+    setCachedStaffSession(tokenHash, session.staff, session.session.expiresAt);
+    return session.staff;
+  }
+  return null;
+});
 
-/** Server-component guard. Redirects to login, preserving the destination. */
-export async function requireStaff(nextPath = "/desk"): Promise<StaffUser> {
+/** Server-component guard. Redirects to admin login, preserving the destination. */
+export async function requireStaff(nextPath = "/admin"): Promise<StaffUser> {
   const staff = await currentStaff();
-  if (!staff) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  if (!staff) redirect(`/admin/login?next=${encodeURIComponent(nextPath)}`);
   return staff;
 }
 
-export async function requirePermission(permission: Permission, nextPath = "/desk"): Promise<StaffUser> {
+export async function requirePermission(permission: Permission, nextPath = "/admin"): Promise<StaffUser> {
   const staff = await requireStaff(nextPath);
-  if (!can(staff.role, permission)) redirect("/desk?denied=" + encodeURIComponent(permission));
+  if (!can(staff.role, permission)) redirect("/admin?denied=" + encodeURIComponent(permission));
   return staff;
 }
 

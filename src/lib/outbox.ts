@@ -206,7 +206,7 @@ async function handleEvent(repo: Repository, event: OutboxEvent): Promise<boolea
         body: `${brief.contactName ?? "A buyer"} at ${brief.companyName ?? "a company"} submitted a requirement.`,
         entityType: "BRIEF",
         entityId: briefId,
-        actionUrl: `/desk/briefs/${briefId}`,
+        actionUrl: `/admin/briefs/${briefId}`,
         dedupeKey: `brief-new:${briefId}`,
       });
       return true;

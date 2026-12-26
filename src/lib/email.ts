@@ -49,7 +49,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
       msg: "email.console",
       to: message.to,
       subject: message.subject,
-      preview: message.text.slice(0, 160),
+      preview: message.text,
     }),
   );
   return { provider: "console" };
@@ -84,12 +84,14 @@ export function customerMagicLinkEmail(input: { name: string; url: string; expir
   const firstName = input.name.split(" ")[0] || "there";
   return {
     to: "",
-    subject: input.isVerification ? "Verify your Rexyl customer portal email" : "Your Rexyl customer portal sign-in link",
+    subject: input.isVerification
+      ? "Your Rexyl buyer portal is approved — complete your profile"
+      : "Your Rexyl customer portal sign-in link",
     text: [
       `Hello ${firstName},`,
       "",
       input.isVerification
-        ? "Verify your email to activate your Rexyl customer portal access using this single-use link:"
+        ? "Your sourcing brief has been reviewed and your Rexyl customer portal access is now approved. Verify your email and complete your buyer profile using this single-use link:"
         : "Use this single-use link to sign in to your Rexyl customer portal:",
       input.url,
       "",

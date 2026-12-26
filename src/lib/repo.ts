@@ -382,7 +382,7 @@ export interface Repository {
   updateCompany(id: string, patch: Partial<{ name: string; website: string; industry: string; countryCode: string; ownerId: string | null }>): Promise<Company>;
 
   /* -------------------------------------------------------------- contacts */
-  listContacts(search?: string): Promise<Contact[]>;
+  listContacts(search?: string, companyId?: string): Promise<Contact[]>;
   createContact(input: { companyId?: string; fullName: string; email: string; phone?: string; roleTitle?: string }): Promise<Contact>;
   updateContact(id: string, patch: Partial<{ fullName: string; email: string; phone: string | null; roleTitle: string | null; isPrimary: boolean }>): Promise<Contact>;
 

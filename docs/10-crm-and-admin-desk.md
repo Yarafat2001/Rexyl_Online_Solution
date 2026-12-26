@@ -293,7 +293,7 @@ Enforcement is server-side on every endpoint (`requireRole`, `requirePermission`
 it cannot perform, but hiding is not the control.
 
 DPP permissions are enforced independently as `dpp.read`, `dpp.write`, `dpp.verify`, `dpp.publish`,
-and `dpp.restricted.read`. Restricted supplier-tier and evidence access is limited to MD/LEAD; no
+and `dpp.restricted.read`. Restricted supplier-tier and evidence access is limited to MD; no
 separate auditor identity is provisioned in this phase.
 
 ---

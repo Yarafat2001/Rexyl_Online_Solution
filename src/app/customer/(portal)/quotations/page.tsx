@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { config } from "@/lib/config";
 import { requireCustomer } from "@/lib/customer-auth";
 import { getRepo } from "@/lib/repo-index";
 import { customerQuotationDtos } from "@/lib/customer-data";
-import { Badge } from "@/components/ui";
+import { Badge, Callout } from "@/components/ui";
 import { DismissibleNotice } from "@/components/dismissible-notice";
 import { PendingButton } from "@/components/pending-button";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
@@ -18,6 +19,22 @@ export default async function CustomerQuotationsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const auth = await requireCustomer("/customer/quotations");
+  if (!config.flags.finance) {
+    return (
+      <>
+        <div className="desk-head">
+          <div>
+            <h1 style={{ marginBottom: 4 }}>Quotations</h1>
+            <p className="muted" style={{ margin: 0 }}>Online commercial quotations are staged for a future release.</p>
+          </div>
+          <Badge tone="neutral">Inactive</Badge>
+        </div>
+        <Callout tone="warn" title="Handled directly in writing">
+          Pricing, quotations and commercial billing are currently coordinated directly by your Rexyl sourcing coordinator via email and brief messages. Online quotation approval will activate in a future release.
+        </Callout>
+      </>
+    );
+  }
   const repo = await getRepo();
   const notice = noticeFrom(await searchParams);
   const quotations = await customerQuotationDtos(repo, auth);

@@ -41,7 +41,7 @@ export default async function AcceptInvitationPage({
           <Link href="/" className="brand">
             <RexylLogo variant="dark" height={36} />
           </Link>
-          <Link href="/login" className="btn btn-sm">Staff sign in →</Link>
+          <Link href="/admin/login" className="btn btn-sm">Admin sign in →</Link>
         </div>
         <div className="card login-panel">
           <p className="eyebrow" style={{ marginBottom: 8 }}>Internal Desk Access</p>
@@ -59,7 +59,7 @@ export default async function AcceptInvitationPage({
           {invalidReason ? (
             <>
               <p className="small muted" style={{ marginBottom: 16 }}>{invalidReason}</p>
-              <Link href="/login" className="btn btn-primary">Go to staff sign in</Link>
+              <Link href="/admin/login" className="btn btn-primary">Go to admin sign in</Link>
             </>
           ) : invitation ? (
             <>

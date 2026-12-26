@@ -23,7 +23,7 @@ function int(name: string, fallback: number): number {
 }
 
 export const config = {
-  appUrl: str("APP_URL", "http://localhost:3000"),
+  appUrl: str("APP_URL", str("RENDER_EXTERNAL_URL", "http://localhost:3000")),
   dppResolverDomain: str("NEXT_PUBLIC_DPP_RESOLVER_DOMAIN"),
   nodeEnv: str("NODE_ENV", "development"),
   databaseUrl: str("DATABASE_URL"),
@@ -51,12 +51,13 @@ export const config = {
   flags: {
     assistant: flag("ASSISTANT_ENABLED", true),
     crm: flag("CRM_ENABLED", true),
+    finance: flag("FINANCE_ENABLED", false),
     attachments: flag("ATTACHMENTS_ENABLED", false),
   },
   seed: {
-    staffEmail: str("SEED_STAFF_EMAIL", "coordinator@rexyl.net"),
+    staffEmail: str("SEED_STAFF_EMAIL", "admin@rexyl.net"),
     staffPassword: str("SEED_STAFF_PASSWORD", "ChangeMe!2026"),
-    staffName: str("SEED_STAFF_NAME", "Rexyl Coordinator"),
+    staffName: str("SEED_STAFF_NAME", "Rexyl Admin"),
   },
   redisUrl: str("REDIS_URL"),
   isProduction: str("NODE_ENV", "development") === "production",

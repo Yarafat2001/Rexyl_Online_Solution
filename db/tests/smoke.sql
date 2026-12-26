@@ -27,7 +27,7 @@ $$;
 
 -- Fixtures -------------------------------------------------------------------
 insert into staff_users (id, email, full_name, role, mfa_enabled, mfa_secret_encrypted)
-values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'smoke-test@rexyl.example', 'Test Coordinator', 'COORDINATOR', true, 'enc');
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'smoke-test@rexyl.example', 'Test Admin', 'ADMIN', true, 'enc');
 
 insert into companies (id, name, country_code, domain)
 values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Smoke Buyer AB', 'SE', 'smoke-buyer.example');
@@ -343,7 +343,7 @@ end;
 $$;
 
 insert into staff_invitations (email, full_name, role, invited_by, token_hash, expires_at)
-values ('invitee@smoke.example', 'Invited Person', 'FINANCE',
+values ('invitee@smoke.example', 'Invited Person', 'ADMIN',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'smoke-token-hash', now() + interval '1 day');
 
 insert into customer_users (id, email, full_name)

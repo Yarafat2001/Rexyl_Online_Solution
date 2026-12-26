@@ -34,8 +34,8 @@ describe("memory repository", () => {
     const repo = new MemoryRepository();
     await repo.init();
     const staff = await repo.listStaff();
-    expect(staff.length).toBeGreaterThanOrEqual(4);
-    expect(await repo.findStaffByEmail("coordinator@rexyl.net")).toMatchObject({ role: "COORDINATOR" });
+    expect(staff.length).toBeGreaterThanOrEqual(2);
+    expect(await repo.findStaffByEmail("admin@rexyl.net")).toMatchObject({ role: "ADMIN" });
     expect((await repo.listBriefs({ limit: 100 })).total).toBeGreaterThan(0);
     expect((await repo.listApprovedSources()).length).toBeGreaterThan(0);
   });
@@ -48,7 +48,7 @@ describe("memory repository", () => {
     const ensured = await ensureSeedStaffAccount(repo, {
       email: "MD@rexyl.net",
       fullName: "Replacement name",
-      role: "COORDINATOR",
+      role: "ADMIN",
       passwordHash: "replacement-hash",
     });
 
@@ -58,8 +58,8 @@ describe("memory repository", () => {
 
   it("resets existing seeded staff credentials only when explicitly requested", async () => {
     const repo = new MemoryRepository();
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
-    const originalHash = await repo.getStaffPasswordHash("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
+    const originalHash = await repo.getStaffPasswordHash("admin@rexyl.net");
     await repo.createSession({
       tokenHash: "old-session",
       staffUserId: staff!.id,
@@ -79,8 +79,8 @@ describe("memory repository", () => {
 
   it("counts only overdue open tasks assigned to the requested staff member", async () => {
     const repo = new MemoryRepository();
-    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+    const coordinator = await repo.findStaffByEmail("admin@rexyl.net");
+    const lead = await repo.findStaffByEmail("md@rexyl.net");
     const dueAt = new Date(Date.now() - 60_000).toISOString();
     const before = await repo.countOverdueTasks(coordinator!.id);
 
@@ -126,7 +126,7 @@ describe("memory repository", () => {
     const events = await repo.listStageEvents(brief.id);
     expect(events[0]).toMatchObject({ fromStage: "DRAFT", toStage: "SUBMITTED", actorType: "BUYER" });
 
-    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const coordinator = await repo.findStaffByEmail("admin@rexyl.net");
     const notifications = await repo.listNotifications(coordinator!.id);
     expect(notifications.some((n) => n.type === "BRIEF_NEW")).toBe(true);
 
@@ -143,7 +143,7 @@ describe("memory repository", () => {
   it("moves a brief through review with a named owner and survives guards", async () => {
     const repo = new MemoryRepository();
     const brief = await submitted(repo);
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+    const lead = await repo.findStaffByEmail("md@rexyl.net");
 
     await repo.assignBrief({ id: brief.id, ownerId: lead!.id, actorId: lead!.id, reason: "Test assignment." });
     await repo.transitionBrief({ id: brief.id, to: "TRIAGE", actorType: "staff", actorId: lead!.id, reason: "Completeness checked." });
@@ -188,7 +188,7 @@ describe("memory repository", () => {
   it("requires a decline reason category", async () => {
     const repo = new MemoryRepository();
     const brief = await submitted(repo);
-    const lead = await repo.findStaffByEmail("lead@rexyl.net");
+    const lead = await repo.findStaffByEmail("md@rexyl.net");
     await repo.assignBrief({ id: brief.id, ownerId: lead!.id, actorId: lead!.id, reason: "Test assignment." });
     await repo.transitionBrief({ id: brief.id, to: "TRIAGE", actorType: "staff", actorId: lead!.id, reason: "Completeness checked." });
     await repo.transitionBrief({ id: brief.id, to: "UNDER_REVIEW", actorType: "staff", actorId: lead!.id, reason: "Queued for review." });
@@ -254,7 +254,7 @@ describe("memory repository", () => {
     const repo = new MemoryRepository();
     const brief = await submitted(repo);
     await repo.recordConsent({ briefId: brief.id, type: "PRIVACY", textVersion: "2026-01", granted: true });
-    const staff = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const staff = await repo.findStaffByEmail("admin@rexyl.net");
     await repo.createNotification({
       staffUserId: staff!.id,
       type: "BRIEF_NEW",
@@ -308,7 +308,7 @@ describe("memory repository", () => {
     const repo = new MemoryRepository();
     await repo.init();
     const brief = await submitted(repo);
-    const coordinator = await repo.findStaffByEmail("coordinator@rexyl.net");
+    const coordinator = await repo.findStaffByEmail("admin@rexyl.net");
 
     const revised = await repo.updateBriefRequirements({
       id: brief.id,
@@ -349,16 +349,16 @@ describe("memory repository", () => {
     const repo = new MemoryRepository();
     await repo.init();
     const allStaff = await repo.listAllStaff();
-    expect(allStaff.length).toBeGreaterThanOrEqual(4);
+    expect(allStaff.length).toBeGreaterThanOrEqual(2);
 
-    const coordinator = allStaff.find((s) => s.email === "coordinator@rexyl.net")!;
+    const coordinator = allStaff.find((s) => s.email === "admin@rexyl.net")!;
     const updated = await repo.updateStaffUser({
       id: coordinator.id,
       actorId: "staff-md-1",
-      role: "LEAD",
+      role: "MD",
       isActive: true,
     });
-    expect(updated.role).toBe("LEAD");
+    expect(updated.role).toBe("MD");
     expect(updated.isActive).toBe(true);
 
     // Self-deactivation protection

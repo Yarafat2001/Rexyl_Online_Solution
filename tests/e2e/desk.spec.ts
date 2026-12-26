@@ -41,7 +41,7 @@ const buyer = {
   },
 };
 
-test("a buyer brief reaches the desk and a coordinator can work it", async ({ page, request }) => {
+test("a buyer brief reaches the desk and an admin can work it", async ({ page, request }) => {
   const created = await request.post("/api/briefs", { data: { ...buyer, source: "Playwright" } });
   expect(created.status()).toBe(201);
   const { token } = (await created.json()) as { token: string };
@@ -52,19 +52,19 @@ test("a buyer brief reaches the desk and a coordinator can work it", async ({ pa
   expect(submitted.status()).toBe(200);
   const briefId = ((await (await request.get(`/api/briefs/${token}`)).json()) as { brief: { id: string } }).brief.id;
 
-  await page.goto("/login");
-  await page.fill("#email", "coordinator@rexyl.net");
+  await page.goto("/admin/login");
+  await page.fill("#email", "admin@rexyl.net");
   await page.fill("#password", "ChangeMe!2026");
-  await page.getByRole("button", { name: /sign in to the desk/i }).click();
-  await expect(page).toHaveURL(/\/desk$/);
+  await page.getByRole("button", { name: /sign in to admin/i }).click();
+  await expect(page).toHaveURL(/\/admin$/);
 
-  await page.goto("/desk/queue");
+  await page.goto("/admin/queue");
   await expect(page.getByText("Browser Test AB", { exact: false }).first()).toBeVisible();
 
-  await page.goto(`/desk/briefs/${briefId}`);
+  await page.goto(`/admin/briefs/${briefId}`);
   await expect(page.getByRole("heading", { name: /Browser Test AB/i })).toBeVisible();
 
-  const coordinatorId = await page.locator("#ownerId option", { hasText: "Rexyl Coordinator" }).getAttribute("value");
+  const coordinatorId = await page.locator("#ownerId option", { hasText: "Desk Admin" }).getAttribute("value");
   expect(coordinatorId).toBeTruthy();
   await page.selectOption("#ownerId", coordinatorId!);
   await page.fill("#assign-reason", "Browser test: self-assigned for review.");
@@ -133,20 +133,20 @@ test("a buyer can complete the four-step brief wizard", async ({ page }) => {
   await expect(page.locator(".timeline")).toContainText("Submitted");
 });
 
-test("demo role quick-fill (memory) or staff credentials (Postgres) signs into the CRM", async ({ page }) => {
-  await page.goto("/login");
-  const quickFill = page.getByRole("button", { name: /coordinator: business/i });
+test("demo role quick-fill (memory) or staff credentials (Postgres) signs into the Admin console", async ({ page }) => {
+  await page.goto("/admin/login");
+  const quickFill = page.getByRole("button", { name: /admin: admin/i });
   if (await quickFill.count()) {
     // The quick-fill panel is shown only with the in-memory demo adapter.
     await quickFill.click();
   } else {
-    await page.fill("#email", "coordinator@rexyl.net");
+    await page.fill("#email", "admin@rexyl.net");
     await page.fill("#password", "ChangeMe!2026");
   }
-  await expect(page.locator("#email")).toHaveValue("coordinator@rexyl.net");
+  await expect(page.locator("#email")).toHaveValue("admin@rexyl.net");
   await expect(page.locator("#password")).toHaveValue("ChangeMe!2026");
-  await page.getByRole("button", { name: /sign in to the desk/i }).click();
-  await expect(page).toHaveURL(/\/desk$/);
+  await page.getByRole("button", { name: /sign in to admin/i }).click();
+  await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening),/ })).toBeVisible();
   await expect(page.locator(".desk-grid")).not.toContainText(/\d+\.\d+%/);
 });
@@ -846,7 +846,7 @@ test("public pages render", async ({ request }) => {
     "/privacy",
     "/terms",
     "/brief",
-    "/login",
+    "/admin/login",
     "/robots.txt",
     "/sitemap.xml",
   ]) {
@@ -961,7 +961,7 @@ test("category chat keeps saved history and can reset or clear it", async ({ pag
   expect(await page.evaluate(() => localStorage.getItem("rexyl-category-chat-history:v2:denim"))).toBeNull();
 });
 
-test("anonymous visitors are redirected away from the desk", async ({ page }) => {
-  await page.goto("/desk/queue");
-  await expect(page).toHaveURL(/\/login\?next=%2Fdesk/);
+test("anonymous visitors are redirected away from admin routes", async ({ page }) => {
+  await page.goto("/admin/queue");
+  await expect(page).toHaveURL(/\/admin\/login\?next=%2Fadmin/);
 });

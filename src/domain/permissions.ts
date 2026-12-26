@@ -1,11 +1,17 @@
 /**
  * Staff roles and permissions.
  *
- * Mirrors docs/10 §7. The API enforces this server-side on every endpoint; the
- * UI hides actions it cannot perform, but hiding is never the control.
+ * Two assignable roles only:
+ *  - MD    — Super Admin (MD/CEO): full access, including finance, value data,
+ *            audit logs, user/role management and settings.
+ *  - ADMIN — Admin: operational desk work only. Confidential/finance areas are
+ *            restricted to Super Admin; finance is not operational yet.
+ *
+ * The API enforces this server-side on every endpoint; the UI hides actions it
+ * cannot perform, but hiding is never the control.
  */
 
-export const STAFF_ROLES = ["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"] as const;
+export const STAFF_ROLES = ["MD", "ADMIN"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const PERMISSIONS = [
@@ -46,6 +52,16 @@ export const PERMISSIONS = [
   "dpp.verify",
   "dpp.publish",
   "dpp.restricted.read",
+  "catalogue.read",
+  "catalogue.category.write",
+  "catalogue.category.delete",
+  "catalogue.brand.manage",
+  "catalogue.filter.manage",
+  "catalogue.request.submit",
+  "catalogue.request.review",
+  "catalogue.product.write",
+  "catalogue.product.delete",
+  "catalogue.report.read",
   "audit.read",
   "settings.write",
   "user.manage",
@@ -57,35 +73,18 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Readonly<Record<StaffRole, readonly Permission[]>> = {
   MD: [...PERMISSIONS],
-  LEAD: [
-    "brief.read", "brief.write", "brief.transition", "brief.assign", "brief.decline",
-    "brief.merge", "company.read", "company.write", "company.merge",
+  ADMIN: [
+    "brief.read", "brief.write", "brief.transition", "brief.assign", "brief.decline", "brief.merge",
+    "company.read", "company.write", "company.merge",
     "contact.read", "contact.write", "contact.merge",
     "activity.read", "activity.write", "task.read", "task.write",
-    "campaign.read", "campaign.write", "value.read",
-    "template.read", "template.write", "template.approve",
-    "knowledge.read", "knowledge.write", "knowledge.approve",
-    "report.read", "export.run", "quotation.write", "document.read", "document.write", "audit.read",
-    "dpp.read", "dpp.write", "dpp.verify", "dpp.publish", "dpp.restricted.read",
-    "staff.invite",
-  ],
-  COORDINATOR: [
-    "brief.read", "brief.write", "brief.transition", "brief.assign", "brief.decline",
-    "company.read", "company.write",
-    "contact.read", "contact.write",
-    "activity.read", "activity.write", "task.read", "task.write",
-    "campaign.read", "value.read",
-    "template.read", "knowledge.read", "report.read",
-    "quotation.write", "document.read", "document.write",
+    "campaign.read", "campaign.write",
+    "template.read", "template.write", "knowledge.read",
+    "report.read", "export.run",
+    "document.read", "document.write",
     "dpp.read", "dpp.write",
+    "catalogue.read", "catalogue.product.write", "catalogue.request.submit", "catalogue.report.read",
   ],
-  FINANCE: [
-    "brief.read", "company.read", "contact.read",
-    "activity.read", "task.read", "campaign.read", "value.read",
-    "report.read", "export.run", "invoice.manage", "invoice.mark_paid", "document.read", "audit.read",
-    "dpp.read",
-  ],
-  VIEWER: ["brief.read", "company.read", "contact.read", "activity.read", "task.read", "report.read", "document.read", "dpp.read"],
 };
 
 export type RoleDirectoryEntry = {
@@ -98,16 +97,12 @@ export type RoleDirectoryEntry = {
 };
 
 /**
- * Invitation policy (PDF §5.5 / §5.6).
- * A Super Admin (MD) may invite any role. A delegated Admin (LEAD) may invite
- * operational roles but never another Super Admin. No other role may invite.
+ * Invitation policy.
+ * A Super Admin (MD) may invite either role. Admin cannot invite staff.
  */
 export const INVITABLE_ROLES: Readonly<Record<StaffRole, readonly StaffRole[]>> = {
   MD: STAFF_ROLES,
-  LEAD: ["LEAD", "COORDINATOR", "FINANCE", "VIEWER"],
-  COORDINATOR: [],
-  FINANCE: [],
-  VIEWER: [],
+  ADMIN: [],
 };
 
 export function canInviteStaff(actorRole: StaffRole): boolean {
@@ -122,55 +117,44 @@ export function canAssignRole(actorRole: StaffRole, targetRole: StaffRole): bool
   return canInviteStaff(actorRole) && invitableRoles(actorRole).includes(targetRole);
 }
 
-/** Only Finance and Super Admin oversight may confirm payment (PDF §7.3). */
+/** Only Super Admin (MD/CEO) may confirm payment. */
 export function canMarkInvoicePaid(role: StaffRole): boolean {
-  return role === "FINANCE" || role === "MD";
+  return role === "MD";
 }
 
-/** Buyer portal approval is restricted to the MD (Super Admin) and delegated LEAD admin. */
+/** Finance is not operational yet; all finance routes/actions are Super Admin only. */
+export function canAccessFinance(role: StaffRole): boolean {
+  return role === "MD";
+}
+
+/** Buyer portal approval is available to Super Admin (MD) and Admin. */
 export function canApproveBuyerAccess(role: StaffRole): boolean {
-  return role === "MD" || role === "LEAD";
+  return role === "MD" || role === "ADMIN";
 }
 
 export const ROLE_DIRECTORY: readonly RoleDirectoryEntry[] = [
   {
     code: "MD",
-    title: "Managing Director / Super Admin",
-    pdfLabel: "Super Admin / Owner",
-    brdLabel: "Administrator / MD",
-    scopeSummary: "Full CRM pipeline, user/role access management, AI knowledge & site content approval, audit logs, and CSV exports.",
+    title: "Super Admin (MD / CEO)",
+    pdfLabel: "Super Admin",
+    brdLabel: "Managing Director",
+    scopeSummary: "Full access: pipeline, value & analytics, finance, catalogue governance (categories, brands, filters, approvals), user/role management, knowledge/content approval, audit logs, and settings.",
     demoEmail: "md@rexyl.net",
   },
   {
-    code: "LEAD",
-    title: "Sourcing Lead / Admin",
-    pdfLabel: "Admin (delegated)",
-    brdLabel: "Sourcing Manager / Team",
-    scopeSummary: "Full desk triage, brief assignment across coordinators, stage transitions, buyer replies, reports, and exports.",
-    demoEmail: "lead@rexyl.net",
-  },
-  {
-    code: "COORDINATOR",
-    title: "Business Coordinator",
-    pdfLabel: "Operations Coordinator",
-    brdLabel: "Sourcing Coordinator",
-    scopeSummary: "Intake triage, self-assignment, requesting missing info, revising briefs, and replying in writing on owned briefs.",
-    demoEmail: "coordinator@rexyl.net",
-  },
-  {
-    code: "FINANCE",
-    title: "Finance & Compliance",
-    pdfLabel: "Finance",
-    brdLabel: "Compliance / Finance Audit",
-    scopeSummary: "Read-only CRM pipeline valuation, KPI analytics, CSV exports, and immutable system audit logs.",
-    demoEmail: "finance@rexyl.net",
+    code: "ADMIN",
+    title: "Admin",
+    pdfLabel: "Operations Admin",
+    brdLabel: "Desk Admin",
+    scopeSummary: "Operational desk & catalogue work: triage, briefs, companies, contacts, replies, buyer access approval, products/SKUs/images, category requests, documents, DPP drafts and reports. Finance, category structure, brands, filters, audit logs, user management and settings are restricted to Super Admin.",
+    demoEmail: "admin@rexyl.net",
   },
   {
     code: "PUBLIC_BUYER",
     title: "Public Buyer (No Account)",
-    pdfLabel: "Customer (portal after inquiry)",
+    pdfLabel: "Customer (portal after approval)",
     brdLabel: "Prospective Buyer",
-    scopeSummary: "Explores categories, uses the grounded message assistant, submits a brief, and tracks status via signed link.",
+    scopeSummary: "Explores categories, submits a brief, and accesses the portal after admin approval.",
   },
 ];
 
@@ -184,19 +168,6 @@ export function recordDenial(
   action: "transition" | "assign" | "approve_reply" | "merge",
   ctx: { isOwner: boolean; assignedTo?: string | null; selfId: string },
 ): string | null {
-  if (role === "MD" || role === "LEAD") return null;
-  if (role === "COORDINATOR") {
-    if (action === "transition" && !ctx.isOwner && ctx.assignedTo) {
-      return "A coordinator can only transition briefs they own or that are unassigned.";
-    }
-    if (action === "assign" && ctx.assignedTo !== ctx.selfId) {
-      return "A coordinator can only assign a brief to themselves.";
-    }
-    if (action === "approve_reply" && !ctx.isOwner) {
-      return "A coordinator can only send replies on their own briefs.";
-    }
-    if (action === "merge") return "Merging records requires a lead or the MD.";
-    return null;
-  }
+  if (role === "MD" || role === "ADMIN") return null;
   return "Your role cannot perform this action.";
 }

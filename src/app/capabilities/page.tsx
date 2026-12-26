@@ -5,6 +5,7 @@ import { AnalyticsPing } from "@/components/analytics-ping";
 import { ContentPage } from "@/components/content-page";
 import { categoryHref, getCategoryDetail } from "@/content/categories";
 import { site } from "@/content/site";
+import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
 
 export const metadata: Metadata = {
   title: "Products & capabilities",
@@ -137,6 +138,7 @@ export default async function CapabilitiesPage({
   );
   const totalResults = cards.length + additionalCards.length;
   const totalRoutes = site.capabilities.cards.length + site.capabilities.additionalCards.length;
+  const catalogueSnap = getPublicCatalogueSnapshot();
 
   return (
     <ContentPage
@@ -194,6 +196,19 @@ export default async function CapabilitiesPage({
             </Link>
           ) : null}
         </div>
+      </section>
+
+      <section className="pub-cap-banner" aria-label="Interactive Product Catalogue">
+        <div>
+          <h2>Browse live styles by color variation, size run &amp; EN standard</h2>
+          <p>
+            Explore {catalogueSnap.products.length} published B2B styles across {catalogueSnap.categories.filter((c) => c.depth === 1).length} divisions —
+            with interactive color swatches, size matrices, brand filters and one-click brief handoff.
+          </p>
+        </div>
+        <Link href="/catalogue" className="btn btn-primary">
+          Open Product Catalogue <ArrowRightIcon />
+        </Link>
       </section>
 
       {rawQuery && totalResults > 0 ? (

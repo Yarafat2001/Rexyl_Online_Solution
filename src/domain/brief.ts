@@ -291,19 +291,19 @@ export const analyticsEventSchema = z.object({
 export const staffCreateSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the staff member's full name.").max(120),
   email: z.email("Enter a valid @rexyl.net or work email.").max(254),
-  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]),
+  role: z.enum(["MD", "ADMIN"]),
   password: z.string().min(10, "Initial password must be at least 10 characters.").max(128),
 });
 
 export const staffUpdateSchema = z.object({
-  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]).optional(),
+  role: z.enum(["MD", "ADMIN"]).optional(),
   isActive: z.boolean().optional(),
 });
 
 export const staffInviteSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the staff member's full name.").max(120),
   email: z.email("Enter a valid work email address.").max(254),
-  role: z.enum(["MD", "LEAD", "COORDINATOR", "FINANCE", "VIEWER"]),
+  role: z.enum(["MD", "ADMIN"]),
 });
 
 export const invitationAcceptSchema = z

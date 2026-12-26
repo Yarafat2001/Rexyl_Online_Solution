@@ -82,7 +82,7 @@ export function DppCreateForm({
         orderId: formData.get("orderId") || undefined,
         briefId: formData.get("briefId") || undefined,
       });
-      router.push(`/desk/dpp/${response.passport.id}`);
+      router.push(`/admin/dpp/${response.passport.id}`);
       router.refresh();
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "The passport could not be created.";

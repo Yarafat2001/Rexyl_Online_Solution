@@ -1003,23 +1003,23 @@ export class MemoryRepository implements Repository {
       reason: "Buyer submitted the brief.",
       createdAt: submittedAt,
     });
-    const coordinator = this.state.staff.find((s) => s.role === "COORDINATOR" && s.isActive) ?? this.state.staff.find((s) => s.isActive);
-    if (coordinator) {
+    const admin = this.state.staff.find((s) => s.role === "ADMIN" && s.isActive) ?? this.state.staff.find((s) => s.isActive);
+    if (admin) {
       await this.createNotification({
-        staffUserId: coordinator.id,
+        staffUserId: admin.id,
         type: "BRIEF_NEW",
         title: `New brief ${brief.reference}`,
         body: `${brief.contactName} at ${brief.companyName} submitted a ${brief.requirements.category ?? "sourcing"} requirement.`,
         entityType: "BRIEF",
         entityId: brief.id,
-        actionUrl: `/desk/briefs/${brief.id}`,
+        actionUrl: `/admin/briefs/${brief.id}`,
         dedupeKey: `brief-new:${brief.id}`,
       });
       await this.enqueue({
         eventType: "notification.staff_new_brief",
         aggregateType: "BRIEF",
         aggregateId: brief.id,
-        payload: { briefId: brief.id, staffUserId: coordinator.id },
+        payload: { briefId: brief.id, staffUserId: admin.id },
         dedupeKey: `notify-new:${brief.id}`,
       });
     }
@@ -1316,10 +1316,10 @@ export class MemoryRepository implements Repository {
 
   /* -------------------------------------------------------------- contacts */
 
-  async listContacts(search?: string): Promise<Contact[]> {
+  async listContacts(search?: string, companyId?: string): Promise<Contact[]> {
     const q = search?.toLowerCase();
     return this.state.contacts
-      .filter((c) => !q || c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q))
+      .filter((c) => (!companyId || c.companyId === companyId) && (!q || c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)))
       .map((c) => ({
         ...c,
         companyName: this.state.companies.find((co) => co.id === c.companyId)?.name ?? null,
@@ -1944,7 +1944,7 @@ export class MemoryRepository implements Repository {
 
   async markInvoicePaid(input: { invoiceId: string; actorId: string; amount: number; method: string; reference: string; note?: string; ipHash?: string }): Promise<{ invoice: Invoice; payment: Payment }> {
     const actor = this.state.staff.find((item) => item.id === input.actorId && item.isActive);
-    if (!actor || (actor.role !== "FINANCE" && actor.role !== "MD")) {
+    if (!actor || actor.role !== "MD") {
       await this.audit({
         actorType: "staff",
         actorId: input.actorId,
@@ -1954,7 +1954,7 @@ export class MemoryRepository implements Repository {
         after: { reason: "role_not_authorized", role: actor?.role ?? null },
         ipHash: input.ipHash,
       });
-      throw new Error("Only Finance or the Super Admin may mark an invoice as paid.");
+      throw new Error("Only the Super Admin (MD/CEO) may mark an invoice as paid.");
     }
     const invoice = this.state.invoices.find((item) => item.id === input.invoiceId);
     if (!invoice) throw new Error("Invoice not found.");
