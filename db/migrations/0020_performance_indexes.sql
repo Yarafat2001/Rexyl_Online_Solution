@@ -20,10 +20,10 @@ CREATE INDEX IF NOT EXISTS idx_briefs_active_company
   ON briefs (company_id, created_at DESC)
   WHERE deleted_at IS NULL;
 
--- Fast overdue task counter (Admin layout sidebar badge)
-CREATE INDEX IF NOT EXISTS idx_tasks_overdue_assignee
-  ON tasks (assignee_id, due_at)
-  WHERE deleted_at IS NULL AND status IN ('OPEN', 'IN_PROGRESS');
+-- Fast overdue task counter (Admin layout sidebar badge).
+-- `tasks` has no soft-delete column. `ix_tasks_assignee_open` (0005) already
+-- indexes (assignee_id, due_at) for OPEN/IN_PROGRESS tasks, so no duplicate
+-- index is needed here.
 
 -- Fast unread notifications counter
 CREATE INDEX IF NOT EXISTS idx_notifications_unread_staff
