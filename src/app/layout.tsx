@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow, Playfair_Display } from "next/font/google";
 import { site } from "@/content/site";
 import { BackToTop } from "@/components/site-chrome";
+import { GlobalAssistant } from "@/components/global-assistant";
 import "./globals.css";
 
 const sans = Barlow({
@@ -13,8 +14,8 @@ const sans = Barlow({
 
 const serif = Playfair_Display({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
+  weight: ["500"],
+  style: ["italic"],
   variable: "--font-editorial",
   display: "swap",
   preload: false,
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         {children}
         <BackToTop />
+        <GlobalAssistant />
       </body>
     </html>
   );

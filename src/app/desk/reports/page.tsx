@@ -96,7 +96,8 @@ export default async function ReportsPage() {
       <div className="grid grid-2">
         <section className="card" aria-labelledby="funnel-title">
           <h2 id="funnel-title" style={{ fontSize: "1.1rem" }}>Stage funnel</h2>
-          <table className="table">
+          <div className="table-wrap">
+<table className="table">
             <thead><tr><th scope="col">Stage</th><th scope="col">Now</th><th scope="col">Share of submitted</th></tr></thead>
             <tbody>
               {STAGES.filter((stage) => stage !== "DRAFT").map((stage) => {
@@ -111,11 +112,13 @@ export default async function ReportsPage() {
               })}
             </tbody>
           </table>
+</div>
         </section>
 
         <section className="card" aria-labelledby="sources-title">
           <h2 id="sources-title" style={{ fontSize: "1.1rem" }}>Sources</h2>
-          <table className="table">
+          <div className="table-wrap">
+<table className="table">
             <thead><tr><th scope="col">Source</th><th scope="col">Briefs</th><th scope="col">Qualified</th><th scope="col">Rate</th></tr></thead>
             <tbody>
               {[...sources.entries()].sort((a, b) => b[1].total - a[1].total).map(([source, row]) => (
@@ -129,6 +132,7 @@ export default async function ReportsPage() {
               {sources.size === 0 ? <tr><td colSpan={4} className="small muted">No briefs yet.</td></tr> : null}
             </tbody>
           </table>
+</div>
         </section>
 
         <section className="card" aria-labelledby="quality-title">
@@ -160,7 +164,8 @@ export default async function ReportsPage() {
 
         <section className="card" aria-labelledby="workload-title">
           <h2 id="workload-title" style={{ fontSize: "1.1rem" }}>Owner workload</h2>
-          <table className="table">
+          <div className="table-wrap">
+<table className="table">
             <thead><tr><th scope="col">Owner</th><th scope="col">Open briefs</th><th scope="col">Open value</th></tr></thead>
             <tbody>
               {[...owners.values()].sort((a, b) => b.open - a.open).map((row) => (
@@ -172,6 +177,7 @@ export default async function ReportsPage() {
               ))}
             </tbody>
           </table>
+</div>
         </section>
 
         <section className="card" aria-labelledby="sla-title">

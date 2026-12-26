@@ -17,7 +17,7 @@ export default function MaterialsPage() {
     >
       <figure className="content-editorial-photo">
         <Image
-          src="/images/hero-atelier.jpg"
+          src="/images/hero-atelier.webp"
           alt="Folded textile samples arranged on a worktable"
           width={928}
           height={1152}

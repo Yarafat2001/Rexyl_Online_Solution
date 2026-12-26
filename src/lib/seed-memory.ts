@@ -649,6 +649,42 @@ export function seedMemory(): MemorySeed {
       approvedOn: "2026-12-01",
       locale: "en",
     },
+    {
+      id: randomUUID(),
+      slug: "dpp-readiness",
+      title: "Digital Product Passports and Rexyl readiness",
+      category: "insights",
+      body:
+        "Rexyl's Digital Product Passport readiness work is a six-area framework covering material, manufacturing, traceability, sustainability, circularity and product care. It is Rexyl's own framework for organizing batch-level product information, not an official EU-mandated data schema. Regulation (EU) 2024/1781 (ESPR) is in force, but textile-specific Digital Product Passport requirements depend on a delegated act that has not yet been adopted, so no textile-specific DPP deadline is fixed yet. Rexyl's current module can support batch records, product identifiers and a public batch view at /01/{GTIN}/10/{Lot} once an authorized staff member publishes it; missing fields are shown as unknown. This is general information, not legal advice, and not a declaration of conformity.",
+      version: 1,
+      status: "APPROVED",
+      approvedOn: "2026-12-18",
+      locale: "en",
+    },
+    {
+      id: randomUUID(),
+      slug: "brief-and-next-steps",
+      title: "Starting a sourcing brief and what follows",
+      category: "process",
+      body:
+        "Start a sourcing brief on this website; it takes about four minutes. You receive an immediate reference number and a named Rexyl contact replies in writing. The six stages are Introduce, Define, Qualify, Sample and cost, Commit and Follow through. For pricing, MOQ, lead times, capacity or factory capability, the brief is the route to a written answer because those depend on the confirmed requirement and the manufacturing partner.",
+      version: 1,
+      status: "APPROVED",
+      approvedOn: "2026-12-18",
+      locale: "en",
+    },
+    {
+      id: randomUUID(),
+      slug: "why-rexyl",
+      title: "Why buyers work with Rexyl",
+      category: "company",
+      body:
+        "Rexyl gives every brief one named coordinator, keeps requirements, revisions, questions and written decisions traceable under the buyer's reference number, and separates verified sourcing facts from estimates. Rexyl does not publish MOQs, pricing or lead times as website guesses. Manufacturing partners produce the goods; Rexyl coordinates sourcing, sampling, costing and production follow-up without owning the partner factories or sharing their names without authorisation.",
+      version: 1,
+      status: "APPROVED",
+      approvedOn: "2026-12-18",
+      locale: "en",
+    },
   ];
 
   for (const category of categoryDetails) {

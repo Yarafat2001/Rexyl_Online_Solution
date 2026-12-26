@@ -1,9 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { answerQuestion } from "@/lib/assistant";
 import { MemoryRepository } from "@/lib/repo-memory";
+import { assistantQuerySchema } from "@/domain/brief";
+import { site } from "@/content/site";
 import { checkOutput, isReleasable } from "../../spec/domain/assistant";
 
 describe("grounded assistant", () => {
+  it("accepts the public widget session sources and rejects unknown sources", () => {
+    for (const source of ["global_widget", "floating_movable_widget", "category_page"]) {
+      const parsed = assistantQuerySchema.safeParse({ question: "What do you source?", source });
+      expect(parsed.success).toBe(true);
+    }
+    expect(assistantQuerySchema.safeParse({ question: "What do you source?", source: "unknown_widget" }).success).toBe(false);
+  });
+
+  it("answers every public suggested prompt without falling back", async () => {
+    const repo = new MemoryRepository();
+    for (const question of site.assistant.suggestions) {
+      const reply = await answerQuestion({ repo, question, source: "global_widget" });
+      expect(reply.fallback, question).toBe(false);
+      expect(reply.citations.length, question).toBeGreaterThan(0);
+    }
+  });
+
   it("answers from approved knowledge with a citation", async () => {
     const repo = new MemoryRepository();
     const reply = await answerQuestion({
@@ -145,6 +164,48 @@ describe("grounded assistant", () => {
 
     expect(reply.fallback).toBe(false);
     expect(reply.citations[0]?.title).toMatch(/What happens after you submit a brief/i);
+  });
+
+  it("answers Digital Product Passport questions from the approved, qualified briefing", async () => {
+    const repo = new MemoryRepository();
+    const reply = await answerQuestion({
+      repo,
+      question: "What should apparel buyers know about Digital Product Passports?",
+      source: "global_widget",
+    });
+
+    expect(reply.fallback).toBe(false);
+    expect(reply.citations[0]?.title).toMatch(/Digital Product Passports/i);
+    expect(reply.answer).toMatch(/delegated act|six-area/i);
+    expect(reply.answer).toMatch(/not legal advice|not a declaration of conformity/i);
+    expect(reply.answer).not.toMatch(/\bcertified\b|\bcertification\b/i);
+  });
+
+  it("uses recent context for genuine follow-ups and not for new questions", async () => {
+    const repo = new MemoryRepository();
+    const first = await answerQuestion({
+      repo,
+      question: "What should apparel buyers know about Digital Product Passports?",
+      source: "global_widget",
+    });
+
+    const followUp = await answerQuestion({
+      repo,
+      question: "What about traceability?",
+      sessionId: first.sessionId,
+      source: "global_widget",
+    });
+    expect(followUp.fallback).toBe(false);
+    expect(followUp.citations[0]?.title).toMatch(/Digital Product Passports/i);
+
+    const distinct = await answerQuestion({
+      repo,
+      question: "What categories do you source?",
+      sessionId: first.sessionId,
+      source: "global_widget",
+    });
+    expect(distinct.fallback).toBe(false);
+    expect(distinct.citations[0]?.title).toMatch(/Categories Rexyl sources/i);
   });
 
 });
