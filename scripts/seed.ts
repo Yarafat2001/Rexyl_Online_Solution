@@ -22,6 +22,7 @@ import type { TransitionExtras } from "../src/lib/repo";
 import type { StaffUser } from "../src/lib/types";
 import { ensureSeedStaffAccount } from "../src/lib/seed-staff";
 
+async function main(): Promise<void> {
 for (const file of [".env.local", ".env"]) {
   try {
     loadEnvFile(path.resolve(process.cwd(), file));
@@ -424,3 +425,9 @@ try {
 
 log("complete. Sign in with coordinator@rexyl.net using the configured SEED_STAFF_PASSWORD; existing accounts keep their current passwords.");
 process.exit(0);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
