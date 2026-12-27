@@ -27,7 +27,7 @@ export const config = {
   dppResolverDomain: str("NEXT_PUBLIC_DPP_RESOLVER_DOMAIN"),
   nodeEnv: str("NODE_ENV", "development"),
   databaseUrl: str("DATABASE_URL"),
-  /** When no database is configured the app runs on the in-memory adapter. */
+  /** When no database is configured the app uses the local durable store (.rexyl-data). */
   get hasDatabase(): boolean {
     return this.databaseUrl.length > 0;
   },
@@ -70,6 +70,6 @@ export function assertProductionConfig(): void {
     throw new Error("SESSION_SECRET must be set to at least 32 random bytes in production.");
   }
   if (!config.hasDatabase) {
-    throw new Error("DATABASE_URL is required in production; the in-memory adapter is not durable.");
+    throw new Error("DATABASE_URL is required in production; the local disk adapter is not durable on cloud instances.");
   }
 }

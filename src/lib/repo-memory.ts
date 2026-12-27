@@ -101,12 +101,13 @@ const READ_ONLY_METHODS = new Set([
   "findStaffByEmail",
   "getStaffCredentials",
   "getStaffPasswordHash",
+  "passwordHashFor",
   "getStaff",
   "listStaff",
   "listAllStaff",
   "getSession",
   "listStaffInvitations",
-  "getStaffInvitationByTokenHash",
+  "getInvitationByTokenHash",
   "getBootstrapState",
   "getCustomerUser",
   "getCustomerByEmail",
@@ -133,10 +134,13 @@ const READ_ONLY_METHODS = new Set([
   "listAllKbSources",
   "searchKnowledge",
   "assistantSessionExists",
+  "assistantMessages",
+  "assistantFallbackRate",
   "listNotifications",
   "listQuotations",
   "getQuotation",
   "listQuotationRevisions",
+  "getQuotationRevision",
   "listOrders",
   "getOrder",
   "listInvoices",
@@ -158,6 +162,12 @@ const READ_ONLY_METHODS = new Set([
 type SerializedMemoryState = Omit<MemoryState, "idempotency"> & {
   idempotency?: Array<[string, IdempotencyRecord]>;
 };
+
+function isValidSerializedMemoryState(value: unknown): value is SerializedMemoryState {
+  if (!value || typeof value !== "object") return false;
+  const state = value as { staff?: unknown; briefs?: unknown };
+  return Array.isArray(state.staff) && Array.isArray(state.briefs);
+}
 
 type StoredStaff = StaffUser & { passwordHash: string; lastLoginAt: string | null };
 type StoredBrief = Brief & { deletedAt: string | null };
@@ -265,7 +275,15 @@ export class MemoryRepository implements Repository {
     const restored = this.persistEnabled ? this.loadFromDisk() : null;
     this.state = restored ?? this.buildSeed(options.seed !== false);
     if (this.persistEnabled && !restored) {
-      this.persistToDisk();
+      try {
+        this.persistToDisk();
+      } catch (error) {
+        // Do not fail server boot; subsequent mutations will surface write errors.
+        console.error(
+          "[repo-memory] Could not persist initial state:",
+          error instanceof Error ? error.message : error,
+        );
+      }
     }
 
     if (this.persistEnabled) {
@@ -292,8 +310,8 @@ export class MemoryRepository implements Repository {
   }
 
   private loadFromDisk(): MemoryState | null {
-    const raw = readLocalJson<SerializedMemoryState>(DESK_STATE_FILE);
-    if (!raw || !Array.isArray(raw.staff) || !Array.isArray(raw.briefs)) return null;
+    const raw = readLocalJson<SerializedMemoryState>(DESK_STATE_FILE, isValidSerializedMemoryState);
+    if (!raw) return null;
     const base = this.buildSeed(false);
     return {
       ...base,
@@ -308,7 +326,7 @@ export class MemoryRepository implements Repository {
       ...this.state,
       idempotency: Array.from(this.state.idempotency.entries()),
     };
-    writeLocalJsonAtomic(DESK_STATE_FILE, payload);
+    writeLocalJsonAtomic(DESK_STATE_FILE, payload, isValidSerializedMemoryState);
   }
 
   private buildSeed(seedData = true): MemoryState {

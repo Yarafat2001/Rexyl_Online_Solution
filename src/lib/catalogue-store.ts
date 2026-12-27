@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { StaffUser, AuditLogEntry } from "@/lib/types";
 import { getRepo } from "@/lib/repo-index";
 import { isLocalDiskStoreEnabled, readLocalJson, writeLocalJsonAtomic } from "@/lib/local-store";
+import {
+  isPostgresCatalogueSyncConfigured,
+  loadCatalogueSnapshotFromPg,
+  saveCatalogueSnapshotToPg,
+} from "@/lib/catalogue-pg-sync";
 
 const CATALOGUE_STATE_FILE = "catalogue-state.json";
 import {
@@ -54,6 +59,19 @@ type CatalogueState = {
   requests: CatalogueCategoryRequest[];
 };
 
+function isValidCatalogueState(value: unknown): value is CatalogueState {
+  if (!value || typeof value !== "object") return false;
+  const state = value as Partial<CatalogueState>;
+  return (
+    Array.isArray(state.categories) &&
+    state.categories.length > 0 &&
+    Array.isArray(state.brands) &&
+    Array.isArray(state.filters) &&
+    Array.isArray(state.products) &&
+    Array.isArray(state.requests)
+  );
+}
+
 const now = () => new Date().toISOString();
 const clone = <T,>(v: T): T => structuredClone(v);
 
@@ -68,27 +86,111 @@ function createSeedState(): CatalogueState {
   };
 }
 
+export type CataloguePersistenceInfo = {
+  mode: "postgres" | "local-disk" | "memory";
+  lastError: string | null;
+  hydratedFromPostgres: boolean;
+};
+
 export class CatalogueStore {
   private state: CatalogueState;
   private _version = 1;
   private writeQueue: Promise<void> = Promise.resolve();
   private cachedReport: { version: number; value: CatalogueReport } | null = null;
+  private readonly readyPromise: Promise<void>;
+  private lastPersistError: string | null = null;
+  private hydratedFromPostgres = false;
+  /** Set only when DATABASE_URL is configured but dev-only repo fallback is active. */
+  private pgSyncDisabledForFallback = false;
 
   constructor() {
-    const restored = isLocalDiskStoreEnabled() ? readLocalJson<CatalogueState>(CATALOGUE_STATE_FILE) : null;
-    if (
-      restored &&
-      Array.isArray(restored.categories) &&
-      restored.categories.length > 0 &&
-      Array.isArray(restored.products)
-    ) {
-      this.state = restored;
-    } else {
-      this.state = createSeedState();
-      if (isLocalDiskStoreEnabled()) {
-        writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state);
+    const restored = isLocalDiskStoreEnabled()
+      ? readLocalJson<CatalogueState>(CATALOGUE_STATE_FILE, isValidCatalogueState)
+      : null;
+    const seeded = restored === null;
+    this.state = restored ?? createSeedState();
+    this.readyPromise = this.hydrateDurableState(seeded);
+  }
+
+  /**
+   * Hydrates the catalogue before any write is accepted (and at server start via
+   * instrumentation). With DATABASE_URL the PostgreSQL snapshot is authoritative;
+   * on first run the restored local file or seed becomes the first snapshot.
+   * Without DATABASE_URL the atomic local JSON file is the durable store.
+   */
+  private async hydrateDurableState(seeded: boolean): Promise<void> {
+    if (!isPostgresCatalogueSyncConfigured()) {
+      if (seeded && isLocalDiskStoreEnabled()) {
+        try {
+          writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
+        } catch (error) {
+          this.lastPersistError = error instanceof Error ? error.message : String(error);
+          console.warn("[catalogue-store] Could not persist initial catalogue:", this.lastPersistError);
+        }
       }
+      return;
     }
+
+    try {
+      const repo = await getRepo();
+      if (repo.kind !== "postgres") {
+        // Development fallback: DATABASE_URL was set but unreachable, so the
+        // repository is using the local store. Treat catalogue the same way.
+        this.pgSyncDisabledForFallback = true;
+        if (seeded && isLocalDiskStoreEnabled()) {
+          writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
+        }
+        return;
+      }
+
+      const snapshot = await loadCatalogueSnapshotFromPg<CatalogueState>();
+      if (snapshot && isValidCatalogueState(snapshot.payload)) {
+        this.state = snapshot.payload;
+        this.hydratedFromPostgres = true;
+        // Bump version so caches built before hydration are invalidated.
+        this._version = Math.max(this._version + 1, snapshot.version + 1);
+        this.cachedReport = null;
+        this.refreshLocalCache();
+        this.lastPersistError = null;
+        return;
+      }
+
+      // First run against PostgreSQL: seed the durable snapshot from local/seed state.
+      await saveCatalogueSnapshotToPg(this.state, this._version);
+      this.lastPersistError = null;
+      if (seeded) {
+        try {
+          if (isLocalDiskStoreEnabled()) {
+            writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
+          }
+        } catch (error) {
+          console.warn(
+            "[catalogue-store] Could not persist local catalogue seed:",
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
+    } catch (error) {
+      this.lastPersistError = error instanceof Error ? error.message : String(error);
+      console.warn("[catalogue-store] PostgreSQL catalogue hydration failed:", this.lastPersistError);
+    }
+  }
+
+  /** Resolves once durable hydration has settled. Never rejects. */
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
+
+  get persistenceInfo(): CataloguePersistenceInfo {
+    return {
+      mode: isPostgresCatalogueSyncConfigured() && !this.pgSyncDisabledForFallback
+        ? "postgres"
+        : isLocalDiskStoreEnabled()
+          ? "local-disk"
+          : "memory",
+      lastError: this.lastPersistError,
+      hydratedFromPostgres: this.hydratedFromPostgres,
+    };
   }
 
   /** Monotonic state version for O(1) snapshot & report cache invalidation. */
@@ -96,9 +198,37 @@ export class CatalogueStore {
     return this._version;
   }
 
+  private refreshLocalCache(): void {
+    if (!isLocalDiskStoreEnabled()) return;
+    try {
+      writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
+    } catch (error) {
+      console.warn(
+        "[catalogue-store] Could not update local catalogue cache:",
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
+  private async persistState(): Promise<void> {
+    const usesPostgres = isPostgresCatalogueSyncConfigured() && !this.pgSyncDisabledForFallback;
+    if (usesPostgres) {
+      // PostgreSQL is the durable source of truth in this mode; the local file
+      // is only a best-effort cache for diagnostics/fast restarts.
+      await saveCatalogueSnapshotToPg(this.state, this._version);
+      this.refreshLocalCache();
+      return;
+    }
+    if (isLocalDiskStoreEnabled()) {
+      writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
+    }
+  }
+
   /**
-   * Serializes concurrent write mutations and guarantees atomic rollback if
-   * any validation or persistence error occurs mid-transaction.
+   * Serializes every catalogue mutation, persists the resulting state to the
+   * durable store, and rolls the in-memory state back if validation or
+   * persistence fails. Re-entrant flows (e.g. request approval creating a
+   * category) call the private *Unlocked helpers so they share one transaction.
    */
   private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
     let release!: () => void;
@@ -107,17 +237,24 @@ export class CatalogueStore {
       release = resolve;
     });
     await prev;
-    const snapshotBefore = clone(this.state);
     try {
-      const result = await fn();
-      this._version += 1;
-      if (isLocalDiskStoreEnabled()) {
-        writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state);
+      await this.readyPromise;
+      const snapshotBefore = clone(this.state);
+      const versionBefore = this._version;
+      try {
+        const result = await fn();
+        this._version += 1;
+        await this.persistState();
+        this.lastPersistError = null;
+        return result;
+      } catch (error) {
+        this.state = snapshotBefore;
+        this._version = versionBefore;
+        if (!(error instanceof CatalogueError)) {
+          this.lastPersistError = error instanceof Error ? error.message : String(error);
+        }
+        throw error;
       }
-      return result;
-    } catch (error) {
-      this.state = snapshotBefore;
-      throw error;
     } finally {
       release();
     }
@@ -273,6 +410,24 @@ export class CatalogueStore {
       sourceUrl?: string | null;
     },
   ): Promise<CatalogueCategory> {
+    return this.withWriteLock(() => this.createCategoryUnlocked(actor, input));
+  }
+
+  private async createCategoryUnlocked(
+    actor: StaffUser,
+    input: {
+      name: string;
+      parentId?: string | null;
+      slug?: string;
+      description?: string | null;
+      sortOrder?: number;
+      isVisible?: boolean;
+      imageUrl?: string | null;
+      imageAlt?: string | null;
+      bannerUrl?: string | null;
+      sourceUrl?: string | null;
+    },
+  ): Promise<CatalogueCategory> {
     const parentId = input.parentId || null;
     let depth: 1 | 2 | 3 = 1;
     let parentPrefix = "cat";
@@ -336,6 +491,25 @@ export class CatalogueStore {
   }
 
   async updateCategory(
+    actor: StaffUser,
+    id: string,
+    patch: {
+      name?: string;
+      parentId?: string | null;
+      slug?: string;
+      description?: string | null;
+      sortOrder?: number;
+      isVisible?: boolean;
+      imageUrl?: string | null;
+      imageAlt?: string | null;
+      bannerUrl?: string | null;
+      sourceUrl?: string | null;
+    },
+  ): Promise<CatalogueCategory> {
+    return this.withWriteLock(() => this.updateCategoryUnlocked(actor, id, patch));
+  }
+
+  private async updateCategoryUnlocked(
     actor: StaffUser,
     id: string,
     patch: {
@@ -467,6 +641,7 @@ export class CatalogueStore {
       reason?: string;
     },
   ): Promise<{ deletedId: string; mode: "soft" | "permanent"; reassignedProducts: number; reassignedChildren: number }> {
+    return this.withWriteLock(async () => {
     const category = this.state.categories.find((c) => c.id === id && !c.deletedAt);
     if (!category) throw new CatalogueError(404, "CATEGORY_NOT_FOUND", "Category not found.");
 
@@ -474,8 +649,8 @@ export class CatalogueStore {
     const activeCats = this.state.categories.filter((c) => !c.deletedAt);
     const descendants = descendantIds(id, activeCats);
 
-    // 1. Protect products
-    let reassignedProducts = 0;
+    // Pre-validate every product/child reassignment before mutating or writing
+    // audit rows, so a rejected deletion never leaves partial side effects.
     if (impact.directProductCount > 0) {
       const targetId = options.reassignProductsToCategoryId;
       if (!targetId) {
@@ -489,9 +664,36 @@ export class CatalogueStore {
       if (targetId === id || descendants.has(targetId)) {
         throw new CatalogueError(422, "INVALID_REASSIGN_TARGET", "Cannot reassign products to the category being deleted or one of its children.");
       }
-      const target = activeCats.find((c) => c.id === targetId);
-      if (!target) throw new CatalogueError(404, "REASSIGN_TARGET_NOT_FOUND", "Target category for product reassignment was not found.");
+      if (!activeCats.some((c) => c.id === targetId)) {
+        throw new CatalogueError(404, "REASSIGN_TARGET_NOT_FOUND", "Target category for product reassignment was not found.");
+      }
+    }
 
+    let nextParentId: string | null = null;
+    const childMoves: Array<{ child: CatalogueCategory; nextDepth: 1 | 2 | 3 }> = [];
+    if (impact.directChildCount > 0) {
+      if (options.reassignChildrenToCategoryId === undefined) {
+        throw new CatalogueError(
+          409,
+          "CATEGORY_HAS_CHILDREN",
+          `Cannot delete "${category.name}" while it has ${impact.directChildCount} child categor${impact.directChildCount === 1 ? "y" : "ies"}. Reassign child categories before deletion.`,
+          { impact },
+        );
+      }
+      nextParentId = options.reassignChildrenToCategoryId || null;
+      for (const child of activeCats.filter((c) => c.parentId === id)) {
+        const moveCheck = validateHierarchyMove(child.id, nextParentId, this.state.categories);
+        if (!moveCheck.ok) {
+          throw new CatalogueError(422, "INVALID_CHILD_REASSIGNMENT", `Could not move child "${child.name}": ${moveCheck.message}`);
+        }
+        childMoves.push({ child, nextDepth: moveCheck.nextDepth });
+      }
+    }
+
+    // 1. Reassign products
+    let reassignedProducts = 0;
+    if (impact.directProductCount > 0) {
+      const target = activeCats.find((c) => c.id === options.reassignProductsToCategoryId)!;
       const affected = this.state.products.filter((p) => !p.deletedAt && p.categoryId === id);
       for (const product of affected) {
         const previousCategoryId = product.categoryId;
@@ -510,50 +712,34 @@ export class CatalogueStore {
       }
     }
 
-    // 2. Protect child categories
+    // 2. Reassign child categories
     let reassignedChildren = 0;
-    if (impact.directChildCount > 0) {
-      if (options.reassignChildrenToCategoryId === undefined) {
-        throw new CatalogueError(
-          409,
-          "CATEGORY_HAS_CHILDREN",
-          `Cannot delete "${category.name}" while it has ${impact.directChildCount} child categor${impact.directChildCount === 1 ? "y" : "ies"}. Reassign child categories before deletion.`,
-          { impact },
-        );
-      }
-      const nextParentId = options.reassignChildrenToCategoryId || null;
-      const directChildren = activeCats.filter((c) => c.parentId === id);
-      for (const child of directChildren) {
-        const moveCheck = validateHierarchyMove(child.id, nextParentId, this.state.categories);
-        if (!moveCheck.ok) {
-          throw new CatalogueError(422, "INVALID_CHILD_REASSIGNMENT", `Could not move child "${child.name}": ${moveCheck.message}`);
-        }
-        const prevParent = child.parentId;
-        const delta = moveCheck.nextDepth - child.depth;
-        child.parentId = nextParentId;
-        child.depth = moveCheck.nextDepth;
-        child.nodeType = nodeTypeForDepth(moveCheck.nextDepth);
-        child.updatedAt = now();
-        if (delta !== 0) {
-          const childDesc = descendantIds(child.id, this.state.categories);
-          for (const d of this.state.categories) {
-            if (childDesc.has(d.id)) {
-              d.depth = (d.depth + delta) as 1 | 2 | 3;
-              d.nodeType = nodeTypeForDepth(d.depth);
-              d.updatedAt = now();
-            }
+    for (const { child, nextDepth } of childMoves) {
+      const prevParent = child.parentId;
+      const delta = nextDepth - child.depth;
+      child.parentId = nextParentId;
+      child.depth = nextDepth;
+      child.nodeType = nodeTypeForDepth(nextDepth);
+      child.updatedAt = now();
+      if (delta !== 0) {
+        const childDesc = descendantIds(child.id, this.state.categories);
+        for (const d of this.state.categories) {
+          if (childDesc.has(d.id)) {
+            d.depth = (d.depth + delta) as 1 | 2 | 3;
+            d.nodeType = nodeTypeForDepth(d.depth);
+            d.updatedAt = now();
           }
         }
-        reassignedChildren += 1;
-        await this.audit(
-          actor,
-          "catalogue.category.hierarchy_changed",
-          "CATALOGUE_CATEGORY",
-          child.id,
-          { parentId: prevParent },
-          { parentId: nextParentId, reason: options.reason ?? `Reparented before deleting ${category.name}` },
-        );
       }
+      reassignedChildren += 1;
+      await this.audit(
+        actor,
+        "catalogue.category.hierarchy_changed",
+        "CATALOGUE_CATEGORY",
+        child.id,
+        { parentId: prevParent },
+        { parentId: nextParentId, reason: options.reason ?? `Reparented before deleting ${category.name}` },
+      );
     }
 
     // Detach filters linked directly to the deleted category -> promote or mark inactive
@@ -590,6 +776,7 @@ export class CatalogueStore {
     });
 
     return { deletedId: id, mode, reassignedProducts, reassignedChildren };
+    });
   }
 
   /* ---------------------------------------------------------------- brands */
@@ -598,6 +785,7 @@ export class CatalogueStore {
     actor: StaffUser,
     input: { name: string; slug?: string; logoUrl?: string | null; website?: string | null; description?: string | null; isActive?: boolean },
   ): Promise<CatalogueBrand> {
+    return this.withWriteLock(async () => {
     const slug = slugify(input.slug || input.name);
     if (this.state.brands.some((b) => !b.deletedAt && b.slug === slug)) {
       throw new CatalogueError(409, "DUPLICATE_BRAND", `A brand with slug "${slug}" already exists.`);
@@ -622,6 +810,7 @@ export class CatalogueStore {
       isActive: brand.isActive,
     });
     return clone(brand);
+    });
   }
 
   async updateBrand(
@@ -629,6 +818,7 @@ export class CatalogueStore {
     id: string,
     patch: { name?: string; slug?: string; logoUrl?: string | null; website?: string | null; description?: string | null; isActive?: boolean },
   ): Promise<CatalogueBrand> {
+    return this.withWriteLock(async () => {
     const brand = this.state.brands.find((b) => b.id === id && !b.deletedAt);
     if (!brand) throw new CatalogueError(404, "BRAND_NOT_FOUND", "Brand not found.");
     const before = { name: brand.name, logoUrl: brand.logoUrl, isActive: brand.isActive };
@@ -653,9 +843,11 @@ export class CatalogueStore {
       isActive: brand.isActive,
     });
     return clone(brand);
+    });
   }
 
   async deleteBrand(actor: StaffUser, id: string): Promise<void> {
+    return this.withWriteLock(async () => {
     const brand = this.state.brands.find((b) => b.id === id && !b.deletedAt);
     if (!brand) throw new CatalogueError(404, "BRAND_NOT_FOUND", "Brand not found.");
     const before = { name: brand.name, slug: brand.slug };
@@ -672,6 +864,7 @@ export class CatalogueStore {
       }
     }
     await this.audit(actor, "catalogue.brand.deleted", "CATALOGUE_BRAND", id, before, { detachedProducts });
+    });
   }
 
   /* --------------------------------------------------------------- filters */
@@ -680,6 +873,7 @@ export class CatalogueStore {
     actor: StaffUser,
     input: { code: string; label: string; categoryId?: string | null; inputType?: FilterInputType; options?: string[]; sortOrder?: number; isActive?: boolean },
   ): Promise<CatalogueFilter> {
+    return this.withWriteLock(async () => {
     const categoryId = input.categoryId || null;
     if (categoryId && !this.state.categories.some((c) => c.id === categoryId && !c.deletedAt)) {
       throw new CatalogueError(404, "CATEGORY_NOT_FOUND", "Target category for filter was not found.");
@@ -708,6 +902,7 @@ export class CatalogueStore {
       optionsCount: filter.options.length,
     });
     return clone(filter);
+    });
   }
 
   async updateFilter(
@@ -715,6 +910,7 @@ export class CatalogueStore {
     id: string,
     patch: { code?: string; label?: string; categoryId?: string | null; inputType?: FilterInputType; options?: string[]; sortOrder?: number; isActive?: boolean },
   ): Promise<CatalogueFilter> {
+    return this.withWriteLock(async () => {
     const filter = this.state.filters.find((f) => f.id === id);
     if (!filter) throw new CatalogueError(404, "FILTER_NOT_FOUND", "Filter not found.");
     const before = { label: filter.label, categoryId: filter.categoryId, options: filter.options, isActive: filter.isActive };
@@ -742,9 +938,11 @@ export class CatalogueStore {
       isActive: filter.isActive,
     });
     return clone(filter);
+    });
   }
 
   async deleteFilter(actor: StaffUser, id: string): Promise<void> {
+    return this.withWriteLock(async () => {
     const filter = this.state.filters.find((f) => f.id === id);
     if (!filter) throw new CatalogueError(404, "FILTER_NOT_FOUND", "Filter not found.");
     this.state.filters = this.state.filters.filter((f) => f.id !== id);
@@ -752,6 +950,7 @@ export class CatalogueStore {
       code: filter.code,
       label: filter.label,
       categoryId: filter.categoryId,
+    });
     });
   }
 
@@ -776,6 +975,7 @@ export class CatalogueStore {
       variants?: Array<{ id?: string; sku: string; color?: string | null; size?: string | null; stockQuantity?: number; stockStatus?: StockStatus; attributes?: Record<string, string> }>;
     },
   ): Promise<CatalogueProduct> {
+    return this.withWriteLock(async () => {
     const category = this.state.categories.find((c) => c.id === input.categoryId && !c.deletedAt);
     if (!category) throw new CatalogueError(404, "CATEGORY_NOT_FOUND", "Assigned category does not exist.");
     if (actor.role !== "MD" && !category.isVisible) {
@@ -846,6 +1046,7 @@ export class CatalogueStore {
       variantCount: product.variants.length,
     });
     return clone(product);
+    });
   }
 
   async updateProduct(
@@ -868,6 +1069,7 @@ export class CatalogueStore {
       variants?: Array<{ id?: string; sku: string; color?: string | null; size?: string | null; stockQuantity?: number; stockStatus?: StockStatus; attributes?: Record<string, string> }>;
     },
   ): Promise<CatalogueProduct> {
+    return this.withWriteLock(async () => {
     const product = this.state.products.find((p) => p.id === id && !p.deletedAt);
     if (!product) throw new CatalogueError(404, "PRODUCT_NOT_FOUND", "Product not found.");
 
@@ -966,9 +1168,11 @@ export class CatalogueStore {
       after,
     );
     return clone(product);
+    });
   }
 
   async deleteProduct(actor: StaffUser, id: string): Promise<void> {
+    return this.withWriteLock(async () => {
     const product = this.state.products.find((p) => p.id === id && !p.deletedAt);
     if (!product) throw new CatalogueError(404, "PRODUCT_NOT_FOUND", "Product not found.");
     const before = { sku: product.sku, name: product.name, categoryId: product.categoryId };
@@ -979,6 +1183,7 @@ export class CatalogueStore {
     product.updatedAt = product.deletedAt;
 
     await this.audit(actor, "catalogue.product.deleted", "CATALOGUE_PRODUCT", id, before, { deleted: true });
+    });
   }
 
   /* ----------------------------------------------------- category requests */
@@ -995,6 +1200,7 @@ export class CatalogueStore {
       businessJustification: string;
     },
   ): Promise<CatalogueCategoryRequest> {
+    return this.withWriteLock(async () => {
     if (input.requestType === "CATEGORY_IMAGE_CHANGE") {
       if (!input.targetCategoryId) {
         throw new CatalogueError(422, "TARGET_REQUIRED", "Select the category whose image you want to update.");
@@ -1040,9 +1246,11 @@ export class CatalogueStore {
       targetCategoryId: request.targetCategoryId,
     });
     return clone(request);
+    });
   }
 
   async cancelCategoryRequest(actor: StaffUser, id: string): Promise<CatalogueCategoryRequest> {
+    return this.withWriteLock(async () => {
     const req = this.state.requests.find((r) => r.id === id);
     if (!req) throw new CatalogueError(404, "REQUEST_NOT_FOUND", "Category request not found.");
     if (req.status !== "PENDING") {
@@ -1055,6 +1263,7 @@ export class CatalogueStore {
     req.reviewedAt = now();
     await this.audit(actor, "catalogue.request.cancelled", "CATALOGUE_REQUEST", req.id, { status: "PENDING" }, { status: "CANCELLED" });
     return clone(req);
+    });
   }
 
   async reviewCategoryRequest(
@@ -1062,6 +1271,7 @@ export class CatalogueStore {
     id: string,
     input: { decision: "APPROVED" | "REJECTED"; reviewComment: string },
   ): Promise<{ request: CatalogueCategoryRequest; createdCategory: CatalogueCategory | null }> {
+    return this.withWriteLock(async () => {
     const req = this.state.requests.find((r) => r.id === id);
     if (!req) throw new CatalogueError(404, "REQUEST_NOT_FOUND", "Category request not found.");
     if (req.status !== "PENDING") {
@@ -1072,12 +1282,12 @@ export class CatalogueStore {
 
     if (input.decision === "APPROVED") {
       if (req.requestType === "CATEGORY_IMAGE_CHANGE" && req.targetCategoryId) {
-        await this.updateCategory(actor, req.targetCategoryId, {
+        await this.updateCategoryUnlocked(actor, req.targetCategoryId, {
           imageUrl: req.suggestedImageUrl,
           imageAlt: req.description || `${req.requestedName} representative image`,
         });
       } else {
-        createdCategory = await this.createCategory(actor, {
+        createdCategory = await this.createCategoryUnlocked(actor, {
           name: req.requestedName,
           parentId: req.parentCategoryId,
           description: req.description,
@@ -1110,6 +1320,7 @@ export class CatalogueStore {
     );
 
     return { request: clone(req), createdCategory };
+    });
   }
 
   /**
@@ -1218,6 +1429,13 @@ export function getCatalogueStore(): CatalogueStore {
     g.__rexylCatalogueStore = new CatalogueStore();
   }
   return g.__rexylCatalogueStore;
+}
+
+/** Async accessor that waits for PostgreSQL/local durable hydration to settle. */
+export async function getCatalogueStoreReady(): Promise<CatalogueStore> {
+  const store = getCatalogueStore();
+  await store.whenReady();
+  return store;
 }
 
 /** Test helper to reset the catalogue store to its clean seeded state. */

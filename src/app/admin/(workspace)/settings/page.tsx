@@ -14,6 +14,8 @@ import {
 } from "@/domain/permissions";
 import { KB_CATEGORIES } from "@/lib/types";
 import { Badge, Callout } from "@/components/ui";
+import { AdminEmailTestForm } from "@/components/admin-email-test-form";
+import { getCatalogueStoreReady } from "@/lib/catalogue-store";
 import { PendingButton } from "@/components/pending-button";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { noticeFrom } from "@/lib/notices";
@@ -30,6 +32,13 @@ export default async function SettingsPage({
   const params = await searchParams;
   const notice = noticeFrom(params);
   const repo = await getRepo();
+  const cataloguePersistence = (await getCatalogueStoreReady()).persistenceInfo;
+  const catalogueModeLabel =
+    cataloguePersistence.mode === "postgres"
+      ? "PostgreSQL snapshot"
+      : cataloguePersistence.mode === "local-disk"
+        ? "Local durable JSON"
+        : "In-memory (test mode)";
 
   const canManageUsers = can(staff.role, "user.manage");
   const canInvite = canInviteStaff(staff.role);
@@ -59,6 +68,9 @@ export default async function SettingsPage({
         </div>
         <div className="row">
           <a href="/api/health" className="btn btn-sm" target="_blank" rel="noopener noreferrer">API health</a>
+          {staff.role === "MD" && can(staff.role, "export.run") ? (
+            <a href="/api/admin/backup" className="btn btn-sm" download>Download backup (JSON)</a>
+          ) : null}
           {canReadAudit ? <a href="#audit-section" className="btn btn-sm">Audit log</a> : null}
         </div>
       </div>
@@ -74,7 +86,13 @@ export default async function SettingsPage({
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Storage adapter</span>
               <Badge tone={repo.kind === "postgres" ? "ok" : "info"}>
-                {repo.kind === "postgres" ? "PostgreSQL (Production)" : "Local Durable Store (.rexyl-data)"}
+                {repo.kind === "postgres" ? "PostgreSQL (Production)" : "Local Durable Store (REXYL_DATA_DIR / .rexyl-data)"}
+              </Badge>
+            </li>
+            <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+              <span className="small">Catalogue persistence</span>
+              <Badge tone={cataloguePersistence.mode === "postgres" ? "ok" : cataloguePersistence.mode === "local-disk" ? "info" : "warn"}>
+                {catalogueModeLabel}
               </Badge>
             </li>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
@@ -118,10 +136,29 @@ export default async function SettingsPage({
           </ul>
           {repo.kind === "memory" ? (
             <div style={{ marginTop: 12 }}>
-              <Callout tone="info" title="Local file-backed persistence active (.rexyl-data/)">
-                Submitted briefs, companies, registered buyers, approvals and catalogue edits are saved atomically to <code>.rexyl-data/</code> so they survive local restarts. For multi-user cloud production, configure <code>DATABASE_URL</code> (PostgreSQL) and run <code>npm run db:migrate</code>.
+              <Callout tone="info" title="Local durable persistence active (.rexyl-data/)">
+                Submitted briefs, companies, registered buyers, approvals and catalogue edits are written atomically to <code>.rexyl-data/</code> (override with <code>REXYL_DATA_DIR</code>) with a rolling <code>.bak</code> backup, so they survive local restarts and reboots. For multi-user cloud production, configure <code>DATABASE_URL</code> (PostgreSQL) and run <code>npm run db:migrate</code>.
               </Callout>
             </div>
+          ) : (
+            <div style={{ marginTop: 12 }}>
+              <Callout tone="info" title="PostgreSQL persistence active">
+                Desk records use relational tables and catalogue edits are saved to the durable <code>catalogue_state_snapshots</code> table (migration 0022), so both survive redeploys and container restarts.
+              </Callout>
+            </div>
+          )}
+          {cataloguePersistence.lastError ? (
+            <div style={{ marginTop: 10 }}>
+              <Callout tone="warn" title="Catalogue persistence warning">
+                {cataloguePersistence.lastError}
+              </Callout>
+            </div>
+          ) : null}
+          {staff.role === "MD" ? (
+            <AdminEmailTestForm
+              defaultEmail={staff.email}
+              providerConfigured={Boolean(config.email.provider && config.email.apiKey)}
+            />
           ) : null}
         </section>
 

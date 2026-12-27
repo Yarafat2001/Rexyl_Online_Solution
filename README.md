@@ -17,9 +17,11 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>. With no `DATABASE_URL`, the app uses the **in-memory adapter**: a complete,
-seeded demo desk that lives for the life of the server process. It is the fastest way to exercise the
-product and the adapter the automated tests use.
+Open <http://localhost:3000>. With no `DATABASE_URL`, the app uses the **local durable store**: the
+memory repository and catalogue store persist to atomic JSON files in `.rexyl-data/` (override the
+folder with `REXYL_DATA_DIR`), so briefs, companies, buyers, approvals, messages and catalogue edits
+survive server restarts and PC reboots. Unit tests run the same repositories with disk persistence
+disabled (`VITEST=true`).
 
 **Demo staff** (all use the same password):
 
@@ -37,7 +39,20 @@ Useful pages:
 - `/admin` — dedicated admin console (redirects to `/admin/login` when signed out; legacy `/desk/*` and `/login` redirect here)
 - `/how-we-communicate`, `/capabilities`, `/materials`, `/about`, `/privacy`, `/terms`
 
-The in-memory seed is demo data. Restarting the server resets it.
+### Local durable store (`.rexyl-data/`)
+
+- `desk-state.json` holds staff, sessions, companies, contacts, briefs, buyers, approvals, messages,
+  audit logs and the rest of the desk repository state.
+- `catalogue-state.json` holds categories, brands, filters, products and category requests.
+- Every mutation writes a unique temp file, `fsync`s it and renames it into place. The previous valid
+  file is kept as `<file>.bak`; if the primary file is corrupt or fails schema validation it is
+  recovered from `.bak` automatically. Unreadable files are preserved as `<file>.corrupt-<timestamp>`
+  instead of deleting the last good backup.
+- Transient Windows OneDrive/antivirus rename locks (`EPERM`/`EBUSY`/`EACCES`) are retried, then fall
+  back to a direct durable write. Failed writes throw instead of silently reporting success.
+- `REXYL_DATA_DIR=/absolute/path` moves the folder; `REXYL_DISABLE_DISK_STORE=1` forces RAM-only mode.
+- This mode is single-process and local-machine only. Use PostgreSQL (`DATABASE_URL`) for cloud or
+  multi-user production.
 
 ---
 
@@ -94,9 +109,9 @@ npm run worker              # long-running loop
 npm run worker -- --once    # drain the current queue and exit
 ```
 
-The worker requires `DATABASE_URL`. The in-memory adapter is per-process, so a separate process cannot
-see the web process's outbox; in demo mode the submit route and the reply action drain their own outbox
-with Next's `after()`. Delivery is at-least-once; message rows are reused by subject on retry, and
+The worker requires `DATABASE_URL`. The local durable store is per-process, so a separate worker
+cannot see the web process's outbox; in local no-database mode the submit route and the reply action
+drain their own outbox with Next's `after()`. Delivery is at-least-once; message rows are reused by subject on retry, and
 notification inserts are deduplicated.
 
 Without `EMAIL_PROVIDER`, email is logged instead of sent. Configure `EMAIL_PROVIDER`, `EMAIL_API_KEY`
@@ -154,7 +169,7 @@ src/
   domain/              stages, permissions, Zod schemas, commercial projection
   lib/                 repository contract + memory/Postgres adapters, auth, outbox,
                        assistant, email, SLA arithmetic, config
-db/migrations/         authoritative physical schema (0001–0010)
+db/migrations/         authoritative physical schema (0001-0022)
 db/tests/smoke.sql     schema assertions
 spec/                  reference state machine, assistant policy, OpenAPI, CRM contracts
 worker/main.ts         outbox worker
@@ -211,8 +226,11 @@ These are deliberate, documented limits rather than unfinished work:
 4. **Buyer token format.** The OpenAPI path uses `/briefs/{id}`; the implementation puts the signed token
    in that position. The token is opaque and verifies to the brief id server-side.
 5. **MFA is schema-ready, not enabled.** TOTP enrolment and recovery codes are the next auth step.
-6. **The in-memory adapter is not durable and is not multi-process.** It exists for development, demos
-   and tests. Production always uses PostgreSQL.
+6. **The local durable store is single-process, not multi-instance.** `.rexyl-data/` JSON files
+   survive local restarts and reboots for development, demos and single-user use; unit tests use the
+   same repositories with disk writes disabled. Production and any multi-user/cloud deployment must
+   use PostgreSQL (`DATABASE_URL`), where desk records live in relational tables and the catalogue
+   snapshot is stored in `catalogue_state_snapshots` (migration 0022).
 
 ---
 
@@ -222,7 +240,9 @@ See [`.env.example`](.env.example). The important ones:
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string. Omit for the in-memory demo. |
+| `DATABASE_URL` | PostgreSQL connection string. Omit to use the local durable store (`.rexyl-data/`). |
+| `REXYL_DATA_DIR` | Optional folder for local durable JSON state. Defaults to `.rexyl-data/` in the project directory. |
+| `REXYL_DISABLE_DISK_STORE` | Set to `1` to force RAM-only mode (unit tests disable disk writes automatically). |
 | `SESSION_SECRET` | Signs sessions and buyer links. Required in production. |
 | `APP_URL` | Public origin used in emails and absolute links. |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | Optional model provider; empty means grounded search. |
@@ -254,6 +274,11 @@ characters and set `RESET_SEED_STAFF_PASSWORDS=true` in Render, then deploy once
 four seeded staff passwords and revokes their active sessions. Remove `RESET_SEED_STAFF_PASSWORDS`
 after the reset deployment; the flag is intentionally off by default and resets passwords on every
 seed run while enabled.
+
+With `DATABASE_URL` set, desk data is stored in PostgreSQL and the catalogue is saved to the durable
+`catalogue_state_snapshots` table created by migration `0022`; Render's build runs `db:migrate`
+before starting the new release, so both survive redeploys. The Super Admin (MD/CEO) can download a
+full JSON backup at `/api/admin/backup` (button on `/admin/settings`).
 
 The Blueprint copies the app's `public/images` and Next.js build assets into the standalone runtime.
 It intentionally does not publish the reference PDF or HTML files under `public/assets/aistudio`.
