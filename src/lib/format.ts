@@ -96,9 +96,26 @@ export function initials(name: string): string {
     .join("");
 }
 
+export function categoriesDisplay(requirements: Requirements): string[] {
+  if (requirements.categories && requirements.categories.length > 0) {
+    return requirements.categories;
+  }
+  if (requirements.category) {
+    return [categoryLabel(requirements.category)];
+  }
+  return [];
+}
+
 export function requirementSummary(requirements: Requirements): string {
+  const cats = categoriesDisplay(requirements);
+  const catText =
+    cats.length === 0
+      ? "Not specified"
+      : cats.length <= 2
+        ? cats.join(", ")
+        : `${cats.slice(0, 2).join(", ")} +${cats.length - 2} more`;
   const bits = [
-    categoryLabel(requirements.category),
+    catText,
     quantityLabel(requirements.quantityBand),
     requirements.destinationCountry,
     timelineLabel(requirements.timeline),

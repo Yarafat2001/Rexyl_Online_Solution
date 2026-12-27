@@ -68,6 +68,7 @@ const countryCode = z
 
 export const requirementsSchema = z.object({
   category: z.enum(CATEGORIES).optional(),
+  categories: z.array(z.string().trim().min(1).max(120)).max(40).optional(),
   buyerType: z.enum(BUYER_TYPES).optional(),
   quantityBand: z.enum(QUANTITY_BANDS).optional(),
   destinationCountry: countryCode.optional(),
@@ -358,7 +359,7 @@ export type CompletenessInput = {
 export function scoreBrief(input: CompletenessInput): number {
   const r = input.requirements;
   let score = 0;
-  if (r.category) score += WEIGHTS.category;
+  if (r.category || (r.categories && r.categories.length > 0)) score += WEIGHTS.category;
   if (r.quantityBand) score += WEIGHTS.quantityBand;
   if (r.destinationCountry) score += WEIGHTS.destinationCountry;
   if (r.timeline) score += WEIGHTS.timeline;
@@ -377,7 +378,7 @@ export function scoreBrief(input: CompletenessInput): number {
 export function missingItems(input: CompletenessInput): string[] {
   const r = input.requirements;
   const missing: string[] = [];
-  if (!r.category) missing.push("Product category");
+  if (!r.category && (!r.categories || r.categories.length === 0)) missing.push("Product category");
   if (!r.quantityBand) missing.push("Quantity band");
   if (!r.destinationCountry) missing.push("Destination country");
   if (!r.timeline) missing.push("Timeline");

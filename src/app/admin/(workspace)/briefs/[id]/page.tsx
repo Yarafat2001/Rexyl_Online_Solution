@@ -23,7 +23,7 @@ import {
 } from "@/domain/brief";
 import { Badge, Callout, InactiveModuleBanner, Progress, PriorityBadge, SlaBadge, StageBadge } from "@/components/ui";
 import { PendingButton } from "@/components/pending-button";
-import { buyerTypeLabel, formatDate, formatDateTime, formatMoney, relativeTime, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
+import { buyerTypeLabel, categoriesDisplay, formatDate, formatDateTime, formatMoney, relativeTime, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
 import { hoursRemaining, slaState } from "@/lib/sla";
 import { noticeFrom } from "@/lib/notices";
 import {
@@ -257,8 +257,19 @@ export default async function BriefDetailPage({
               <h2 id="requirement-title" style={{ fontSize: "1.08rem", marginBottom: 0 }}>Requirement</h2>
               <span className="small muted num">Version {brief.version}</span>
             </div>
-            <dl className="small" style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: "8px 12px", margin: "14px 0" }}>
-              <dt className="muted">Category</dt><dd style={{ margin: 0 }}>{categoryLabel(brief.requirements.category)}</dd>
+            <dl className="small" style={{ display: "grid", gridTemplateColumns: "160px minmax(0, 1fr)", gap: "8px 12px", margin: "14px 0" }}>
+              <dt className="muted">Categories</dt>
+              <dd style={{ margin: 0 }}>
+                {categoriesDisplay(brief.requirements).length > 0 ? (
+                  <div className="row" style={{ gap: 6 }}>
+                    {categoriesDisplay(brief.requirements).map((cat) => (
+                      <Badge key={cat} tone="info">{cat}</Badge>
+                    ))}
+                  </div>
+                ) : (
+                  categoryLabel(brief.requirements.category)
+                )}
+              </dd>
               <dt className="muted">Buyer type</dt><dd style={{ margin: 0 }}>{buyerTypeLabel(brief.requirements.buyerType)}</dd>
               <dt className="muted">Quantity band</dt><dd style={{ margin: 0 }}>{quantityLabel(brief.requirements.quantityBand)}</dd>
               <dt className="muted">Destination</dt><dd style={{ margin: 0 }}>{brief.requirements.destinationCountry ?? "Not specified"}</dd>

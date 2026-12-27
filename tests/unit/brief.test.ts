@@ -85,6 +85,24 @@ describe("brief completeness", () => {
     const parsed = requirementsSchema.parse({ category: "WOVEN", buyerType: "FASHION_RETAILER" });
     expect(parsed.buyerType).toBe("FASHION_RETAILER");
   });
+
+  it("accepts multiple selected categories and credits category completeness", () => {
+    const parsed = requirementsSchema.parse({
+      categories: ["Knits & Jersey", "Workwear & Hi-Vis", "Denim & Utility"],
+    });
+    expect(parsed.categories).toHaveLength(3);
+    const score = scoreBrief({
+      requirements: parsed,
+      company: { name: "ABC Group", countryCode: "GB" },
+      contact: { fullName: "Yeasin Arafat", email: "buyer@abc.example" },
+    });
+    expect(score).toBe(52);
+    expect(missingItems({
+      requirements: parsed,
+      company: { name: "ABC Group", countryCode: "GB" },
+      contact: { fullName: "Yeasin Arafat", email: "buyer@abc.example" },
+    })).not.toContain("Product category");
+  });
 });
 
 describe("transition payload", () => {
