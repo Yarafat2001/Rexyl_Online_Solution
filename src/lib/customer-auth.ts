@@ -2,7 +2,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { config } from "@/lib/config";
-import { randomToken, sha256 } from "@/lib/crypto";
+import { randomToken, sha256, verifyPassword } from "@/lib/crypto";
 import type { CustomerSessionAuth, Repository } from "@/lib/repo";
 import type { CustomerUser } from "@/lib/types";
 import { getRepo, onRepoReset } from "@/lib/repo-index";
@@ -57,11 +57,16 @@ function isLoopbackHost(host: string): boolean {
  * are accepted; any other host falls back to the configured APP_URL.
  */
 function loopbackRequestOrigin(hdrs: Headers): string | null {
-  if (config.isProduction || (process.env.APP_URL ?? "").trim()) return null;
+  if ((process.env.APP_URL ?? "").trim()) return null;
   const host = (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0]?.trim().toLowerCase();
   if (!host || !isLoopbackHost(host)) return null;
   const forwardedProto = (hdrs.get("x-forwarded-proto") ?? "").split(",")[0]?.trim().toLowerCase();
   return `${forwardedProto === "https" ? "https" : "http"}://${host}`;
+}
+
+export function isLoopbackRequest(request: Request): boolean {
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
+  return Boolean(host) && isLoopbackHost(host);
 }
 
 async function magicLinkOrigin(): Promise<string> {
@@ -282,6 +287,62 @@ export async function verifyCustomerMagicLink(input: {
 
 export function belongsToCompany(auth: CustomerSessionAuth, companyId: string): boolean {
   return auth.memberships.some((membership) => membership.isActive && membership.companyId === companyId);
+}
+
+/**
+ * Password sign-in for approved buyers who have configured a personal password
+ * on their profile page. Strictly separate from staff authentication and still
+ * enforces APPROVED status and active company membership.
+ */
+export async function loginCustomerWithPassword(input: {
+  email: string;
+  password: string;
+  ipHash?: string;
+  userAgent?: string;
+}): Promise<
+  | { ok: true; customer: CustomerUser; sessionToken: string }
+  | { ok: false; code: "INVALID_CREDENTIALS" | "NO_PASSWORD_SET" | "PENDING_APPROVAL" | "REJECTED" }
+> {
+  const email = input.email.trim().toLowerCase();
+  const repo = await getRepo();
+  const credentials = await repo.getCustomerCredentials(email);
+  if (!credentials || !credentials.customer.isActive) {
+    await verifyPassword(input.password, "scrypt$16384$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAA==");
+    return { ok: false, code: "INVALID_CREDENTIALS" };
+  }
+  if (credentials.customer.status === "PENDING_APPROVAL") return { ok: false, code: "PENDING_APPROVAL" };
+  if (credentials.customer.status === "REJECTED") return { ok: false, code: "REJECTED" };
+  if (!credentials.passwordHash) {
+    await verifyPassword(input.password, "scrypt$16384$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAA==");
+    return { ok: false, code: "NO_PASSWORD_SET" };
+  }
+  const valid = await verifyPassword(input.password, credentials.passwordHash);
+  if (!valid) return { ok: false, code: "INVALID_CREDENTIALS" };
+
+  const memberships = await repo.listCustomerMemberships(credentials.customer.id);
+  if (memberships.length === 0) return { ok: false, code: "INVALID_CREDENTIALS" };
+
+  const sessionToken = randomToken(32);
+  const expiresAt = new Date(Date.now() + CUSTOMER_SESSION_TTL_MS).toISOString();
+  await Promise.all([
+    repo.createCustomerSession({
+      tokenHash: sha256(sessionToken),
+      customerUserId: credentials.customer.id,
+      expiresAt,
+      ipHash: input.ipHash,
+      userAgent: input.userAgent,
+    }),
+    repo.audit({
+      actorType: "buyer",
+      actorId: credentials.customer.id,
+      action: "customer.login_password",
+      entityType: "CUSTOMER",
+      entityId: credentials.customer.id,
+      after: { method: "password" },
+      ipHash: input.ipHash,
+    }),
+  ]);
+  return { ok: true, customer: credentials.customer, sessionToken };
 }
 
 export function companyIdsFor(auth: CustomerSessionAuth): string[] {

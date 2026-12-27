@@ -96,7 +96,14 @@ export default async function BriefsPage({
                 return (
                   <tr key={brief.id}>
                     <td>
-                      <Link href={`/admin/briefs/${brief.id}`} style={{ fontWeight: 600 }}>{brief.companyName ?? "Unknown company"}</Link>
+                      <Link href={`/admin/briefs/${brief.id}`} prefetch={true} style={{ fontWeight: 600 }}>
+                        {brief.companyName ?? "Unknown company"}
+                      </Link>
+                      {brief.companyId ? (
+                        <Link href={`/admin/companies/${brief.companyId}`} prefetch={true} className="adm-company-inline-link">
+                          Company →
+                        </Link>
+                      ) : null}
                       <div className="small muted num">{brief.reference} · {brief.contactName ?? "No contact"}</div>
                     </td>
                     <td className="small">

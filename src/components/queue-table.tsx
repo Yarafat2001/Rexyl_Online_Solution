@@ -9,6 +9,7 @@ import type { Stage } from "@/domain/stages";
 
 export type QueueTableRow = {
   id: string;
+  companyId: string | null;
   companyName: string | null;
   reference: string;
   contactName: string | null;
@@ -129,9 +130,14 @@ export function QueueTable({ rows }: { rows: QueueTableRow[] }) {
               {filtered.map((brief) => (
                 <tr key={brief.id}>
                   <td>
-                    <Link href={`/admin/briefs/${brief.id}`} style={{ fontWeight: 600 }}>
+                    <Link href={`/admin/briefs/${brief.id}`} prefetch={true} style={{ fontWeight: 600 }}>
                       {brief.companyName ?? "Unknown company"}
                     </Link>
+                    {brief.companyId ? (
+                      <Link href={`/admin/companies/${brief.companyId}`} prefetch={true} className="adm-company-inline-link">
+                        Company →
+                      </Link>
+                    ) : null}
                     <div className="small muted num">
                       {brief.reference} · {brief.contactName ?? "No contact"}
                     </div>

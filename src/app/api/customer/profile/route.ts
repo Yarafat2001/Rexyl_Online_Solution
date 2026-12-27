@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { customerApiContext } from "@/lib/customer-api";
+import { invalidateCustomerSessionCache } from "@/lib/customer-auth";
 import { fail, ok, sameOrigin } from "@/lib/http";
 
 const profileSchema = z.object({
@@ -29,6 +30,7 @@ export async function PATCH(request: Request): Promise<Response> {
     fullName: parsed.data.name,
     phone: parsed.data.phone ?? null,
   });
+  invalidateCustomerSessionCache({ customerUserId: customer.id });
   return ok({
     customer: {
       id: customer.id,

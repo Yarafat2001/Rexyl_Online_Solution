@@ -75,6 +75,7 @@ export default async function QueuePage({
         <QueueTable
           rows={filtered.map((brief) => ({
             id: brief.id,
+            companyId: brief.companyId,
             companyName: brief.companyName,
             reference: brief.reference,
             contactName: brief.contactName,

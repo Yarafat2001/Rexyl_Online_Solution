@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getRepo, resetRepo } from "@/lib/repo-index";
 import { invalidateStaffSessionCache } from "@/lib/auth";
-import { invalidateCustomerSessionCache } from "@/lib/customer-auth";
+import { invalidateCustomerSessionCache, loginCustomerWithPassword } from "@/lib/customer-auth";
 import { getCachedOverdueCount, invalidateOverdueCache } from "@/lib/admin-cache";
-import { sha256 } from "@/lib/crypto";
+import { hashPassword, sha256 } from "@/lib/crypto";
 
 describe("Performance caches & immediate invalidation safety", () => {
   afterEach(() => {
@@ -49,5 +49,37 @@ describe("Performance caches & immediate invalidation safety", () => {
     expect(() => invalidateStaffSessionCache({ tokenHash: sha256("sample"), staffUserId: "u-1" })).not.toThrow();
     expect(() => invalidateCustomerSessionCache()).not.toThrow();
     expect(() => invalidateCustomerSessionCache({ tokenHash: sha256("sample"), customerUserId: "c-1" })).not.toThrow();
+  });
+
+  it("supports buyer password setup and return sign-in only for approved accounts", async () => {
+    const repo = await getRepo();
+    const company = await repo.createCompany({ name: "Nordic Knit Co", countryCode: "SE", website: "nordicknit.example" });
+    const { customer } = await repo.ensureCustomerForInquiry({
+      email: "buyer-pw@nordicknit.example",
+      fullName: "Eva Lind",
+      companyId: company.id,
+      status: "PENDING_APPROVAL",
+    });
+    expect(customer.hasPassword).toBe(false);
+
+    const hash = await hashPassword("BuyerPass2026");
+    await repo.setCustomerPasswordHash(customer.id, hash);
+
+    // Pending account cannot log in with password yet
+    const blocked = await loginCustomerWithPassword({ email: customer.email, password: "BuyerPass2026" });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.code).toBe("PENDING_APPROVAL");
+
+    // Once approved, wrong password fails and right password succeeds
+    await repo.setCustomerStatus({ customerUserId: customer.id, status: "APPROVED" });
+    const bad = await loginCustomerWithPassword({ email: customer.email, password: "WrongPassword99" });
+    expect(bad.ok).toBe(false);
+
+    const good = await loginCustomerWithPassword({ email: customer.email, password: "BuyerPass2026" });
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.customer.hasPassword).toBe(true);
+      expect(good.sessionToken.length).toBeGreaterThan(20);
+    }
   });
 });

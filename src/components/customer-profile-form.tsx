@@ -85,3 +85,120 @@ export function CustomerProfileForm({
     </form>
   );
 }
+
+export function CustomerPasswordForm({ hasPassword }: { hasPassword: boolean }) {
+  const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [feedback, setFeedback] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFeedback("");
+    if (newPassword !== confirmPassword) {
+      setStatus("error");
+      setFeedback("New password and confirmation do not match.");
+      return;
+    }
+    setStatus("saving");
+    try {
+      const response = await fetch("/api/customer/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...(hasPassword ? { currentPassword } : {}),
+          newPassword,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        setStatus("error");
+        setFeedback(data?.error?.message ?? "Could not update password.");
+        return;
+      }
+      setStatus("saved");
+      setFeedback(data?.message ?? "Password saved.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      router.refresh();
+    } catch {
+      setStatus("error");
+      setFeedback("Could not reach the server. Please try again.");
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="stack" style={{ gap: 12 }}>
+      {hasPassword ? (
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="label" htmlFor="cp-current-pw">Current password</label>
+          <input
+            id="cp-current-pw"
+            type="password"
+            className="input"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => {
+              setCurrentPassword(event.target.value);
+              setStatus("idle");
+            }}
+            required
+          />
+        </div>
+      ) : null}
+      <div className="grid grid-2" style={{ gap: 12 }}>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="label" htmlFor="cp-new-pw">{hasPassword ? "New password" : "Create password"}</label>
+          <input
+            id="cp-new-pw"
+            type="password"
+            className="input"
+            autoComplete="new-password"
+            placeholder="Min 8 chars (letter + number)"
+            value={newPassword}
+            onChange={(event) => {
+              setNewPassword(event.target.value);
+              setStatus("idle");
+            }}
+            minLength={8}
+            required
+          />
+        </div>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="label" htmlFor="cp-confirm-pw">Confirm password</label>
+          <input
+            id="cp-confirm-pw"
+            type="password"
+            className="input"
+            autoComplete="new-password"
+            placeholder="Re-enter password"
+            value={confirmPassword}
+            onChange={(event) => {
+              setConfirmPassword(event.target.value);
+              setStatus("idle");
+            }}
+            minLength={8}
+            required
+          />
+        </div>
+      </div>
+      <div className="row" style={{ alignItems: "center" }}>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={status === "saving"} aria-busy={status === "saving"}>
+          {status === "saving" ? "Saving…" : hasPassword ? "Update password" : "Set portal password"}
+        </button>
+        {status === "saved" ? (
+          <p className="small" role="status" style={{ margin: 0, color: "var(--ok)", fontWeight: 600 }}>{feedback}</p>
+        ) : null}
+        {status === "error" ? (
+          <p className="small" role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{feedback}</p>
+        ) : null}
+      </div>
+    </form>
+  );
+}

@@ -342,6 +342,8 @@ export interface Repository {
   ensureCustomerForInquiry(input: { email: string; fullName: string; phone?: string; roleTitle?: string; companyId: string; status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" }): Promise<{ customer: CustomerUser; membership: CustomerMembership; created: boolean }>;
   getCustomerUser(id: string): Promise<CustomerUser | null>;
   getCustomerByEmail(email: string): Promise<CustomerUser | null>;
+  getCustomerCredentials(email: string): Promise<{ customer: CustomerUser; passwordHash: string | null } | null>;
+  setCustomerPasswordHash(customerUserId: string, passwordHash: string): Promise<void>;
   setCustomerStatus(input: { customerUserId: string; status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED"; approvedByStaffId?: string }): Promise<CustomerUser>;
   updateCustomerProfile(input: { customerUserId: string; fullName: string; phone: string | null }): Promise<CustomerUser>;
   listCustomerMemberships(customerUserId: string): Promise<CustomerMembership[]>;

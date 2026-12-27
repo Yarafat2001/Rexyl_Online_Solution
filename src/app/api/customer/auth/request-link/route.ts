@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { config } from "@/lib/config";
-import { requestCustomerLoginLink } from "@/lib/customer-auth";
+import { customerMagicLinkFor, isLoopbackRequest, requestCustomerLoginLink } from "@/lib/customer-auth";
 import { sha256 } from "@/lib/crypto";
 import { fail, ipHash, ok, sameOrigin } from "@/lib/http";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
@@ -47,27 +47,49 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
     }
-    await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
-    const drain = async () => {
-      try {
-        await processOutbox(repo, { limit: 5, workerId: "request-inline" });
-      } catch (error) {
-        console.error(JSON.stringify({
-          level: "error",
-          msg: "outbox.inline_drain_failed",
-          error: error instanceof Error ? error.message : String(error),
-        }));
+    let localPreviewUrl: string | undefined;
+    const isLocalNoEmail = !config.email.provider && isLoopbackRequest(request);
+    if (isLocalNoEmail) {
+      const customer = await repo.getCustomerByEmail(email);
+      const memberships = customer ? await repo.listCustomerMemberships(customer.id) : [];
+      if (
+        customer &&
+        customer.isActive &&
+        (process.env.NEXT_PUBLIC_EXPERIMENT !== "1" || customer.status === "APPROVED") &&
+        memberships.length > 0
+      ) {
+        const isFirstVerification = !customer.emailVerifiedAt;
+        const link = await customerMagicLinkFor(repo, customer, {
+          purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
+          ipHash: ip,
+          nextPath: next ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
+        });
+        localPreviewUrl = link.url;
       }
-    };
-    if (!config.email.provider || repo.kind === "memory") {
-      await drain();
     } else {
-      after(drain);
+      await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
+      const drain = async () => {
+        try {
+          await processOutbox(repo, { limit: 5, workerId: "request-inline" });
+        } catch (error) {
+          console.error(JSON.stringify({
+            level: "error",
+            msg: "outbox.inline_drain_failed",
+            error: error instanceof Error ? error.message : String(error),
+          }));
+        }
+      };
+      if (!config.email.provider || repo.kind === "memory") {
+        await drain();
+      } else {
+        after(drain);
+      }
     }
     return ok(
       {
         requested: true,
         message: "If a customer account exists for that email, a single-use sign-in link has been sent.",
+        ...(localPreviewUrl ? { localPreviewUrl } : {}),
       },
       { headers: rateLimitHeaders(emailLimit) },
     );

@@ -302,6 +302,7 @@ export type CustomerUser = {
   fullName: string;
   phone: string | null;
   status: CustomerStatus;
+  hasPassword?: boolean;
   isActive: boolean;
   emailVerifiedAt: string | null;
   createdAt: string;

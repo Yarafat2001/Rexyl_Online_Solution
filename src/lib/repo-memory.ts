@@ -548,8 +548,8 @@ export class MemoryRepository implements Repository {
   /* ------------------------------------------------------ customer identity */
 
   private publicCustomer(customer: StoredCustomerUser): CustomerUser {
-    const { passwordHash: _passwordHash, ...rest } = customer;
-    return clone(rest);
+    const { passwordHash, ...rest } = customer;
+    return clone({ ...rest, hasPassword: Boolean(passwordHash) });
   }
 
   async ensureCustomerForInquiry(input: { email: string; fullName: string; phone?: string; roleTitle?: string; companyId: string; status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" }): Promise<{ customer: CustomerUser; membership: CustomerMembership; created: boolean }> {
@@ -607,6 +607,18 @@ export class MemoryRepository implements Repository {
   async getCustomerByEmail(email: string): Promise<CustomerUser | null> {
     const found = this.state.customers.find((customer) => customer.email.toLowerCase() === email.trim().toLowerCase());
     return found ? this.publicCustomer(found) : null;
+  }
+
+  async getCustomerCredentials(email: string): Promise<{ customer: CustomerUser; passwordHash: string | null } | null> {
+    const found = this.state.customers.find((customer) => customer.email.toLowerCase() === email.trim().toLowerCase());
+    if (!found) return null;
+    return { customer: this.publicCustomer(found), passwordHash: found.passwordHash };
+  }
+
+  async setCustomerPasswordHash(customerUserId: string, passwordHash: string): Promise<void> {
+    const customer = this.state.customers.find((item) => item.id === customerUserId);
+    if (!customer) throw new Error("Customer user not found.");
+    customer.passwordHash = passwordHash;
   }
 
   async setCustomerStatus(input: { customerUserId: string; status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED"; approvedByStaffId?: string }): Promise<CustomerUser> {

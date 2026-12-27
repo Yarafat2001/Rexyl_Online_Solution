@@ -256,6 +256,7 @@ function mapCustomer(row: Row): CustomerUser {
     fullName: row.full_name,
     phone: row.phone ?? null,
     status: (row.status as CustomerStatus) ?? "APPROVED",
+    hasPassword: Boolean(row.password_hash),
     isActive: Boolean(row.is_active),
     emailVerifiedAt: iso(row.email_verified_at),
     createdAt: isoRequired(row.created_at),
@@ -1058,6 +1059,28 @@ export class PostgresRepository implements Repository {
       select * from customer_users where email = ${email.trim().toLowerCase()} limit 1
     `;
     return rows[0] ? mapCustomer(rows[0]) : null;
+  }
+
+  async getCustomerCredentials(email: string): Promise<{ customer: CustomerUser; passwordHash: string | null } | null> {
+    const rows = await this.sql`
+      select * from customer_users where email = ${email.trim().toLowerCase()} limit 1
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      customer: mapCustomer(row),
+      passwordHash: typeof row.password_hash === "string" ? row.password_hash : null,
+    };
+  }
+
+  async setCustomerPasswordHash(customerUserId: string, passwordHash: string): Promise<void> {
+    const rows = await this.sql`
+      update customer_users
+      set password_hash = ${passwordHash}, updated_at = now()
+      where id = ${customerUserId}
+      returning id
+    `;
+    if (!rows[0]) throw new Error("Customer user not found.");
   }
 
   async setCustomerStatus(input: { customerUserId: string; status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED"; approvedByStaffId?: string }): Promise<CustomerUser> {

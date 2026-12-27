@@ -136,16 +136,42 @@ export default async function BriefDetailPage({
   return (
     <>
       <div className="desk-head">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <p className="small muted num" style={{ marginBottom: 4 }}>
-            <Link href="/admin/briefs">Briefs</Link> / {brief.reference}
+            <Link href="/admin/briefs" prefetch={true}>Briefs</Link> / {brief.reference}
+            {brief.companyId ? (
+              <>
+                {" · "}
+                <Link href={`/admin/companies/${brief.companyId}`} prefetch={true}>
+                  Company profile
+                </Link>
+              </>
+            ) : null}
           </p>
-          <h1 style={{ marginBottom: 4 }}>{brief.companyName ?? "Unknown company"}</h1>
+          <h1 style={{ marginBottom: 4 }}>
+            {brief.companyId ? (
+              <Link
+                href={`/admin/companies/${brief.companyId}`}
+                prefetch={true}
+                style={{ color: "inherit", textDecoration: "none" }}
+                title="Open company profile"
+              >
+                {brief.companyName ?? "Unknown company"}
+              </Link>
+            ) : (
+              brief.companyName ?? "Unknown company"
+            )}
+          </h1>
           <p className="muted" style={{ margin: 0 }}>
             {brief.contactName ?? "No contact"} · {brief.contactEmail ?? "No email"} · created {formatDate(brief.createdAt)}
           </p>
         </div>
         <div className="row">
+          {brief.companyId ? (
+            <Link href={`/admin/companies/${brief.companyId}`} prefetch={true} className="btn btn-sm">
+              Company profile →
+            </Link>
+          ) : null}
           <StageBadge stage={brief.stage} />
           <SlaBadge state={risk} hours={hoursRemaining(brief.slaDueAt)} />
           <PriorityBadge priority={brief.priority} />
@@ -617,9 +643,16 @@ export default async function BriefDetailPage({
             <h2 id="account-title" style={{ fontSize: "1.05rem" }}>Account</h2>
             {company ? (
               <>
-                <p className="small" style={{ marginBottom: 2 }}><Link href={`/admin/companies/${company.id}`} style={{ fontWeight: 600 }}>{company.name}</Link></p>
-                <p className="hint" style={{ marginBottom: 6 }}>{company.countryCode} · {company.contactCount} contacts · {company.briefCount} briefs</p>
-                {mayValue ? <p className="small num" style={{ marginBottom: 0 }}>Open pipeline {formatMoney(company.openPipelineValue)}</p> : null}
+                <p className="small" style={{ marginBottom: 2 }}>
+                  <Link href={`/admin/companies/${company.id}`} prefetch={true} style={{ fontWeight: 700 }}>
+                    {company.name}
+                  </Link>
+                </p>
+                <p className="hint" style={{ marginBottom: 10 }}>{company.countryCode} · {company.contactCount} contacts · {company.briefCount} briefs</p>
+                {mayValue ? <p className="small num" style={{ marginBottom: 10 }}>Open pipeline {formatMoney(company.openPipelineValue)}</p> : null}
+                <Link href={`/admin/companies/${company.id}`} prefetch={true} className="btn btn-sm">
+                  Open company profile →
+                </Link>
               </>
             ) : (
               <p className="small muted" style={{ margin: 0 }}>No company record linked.</p>
