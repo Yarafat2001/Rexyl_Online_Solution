@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   isLocalDiskStoreEnabled,
   readJsonFileWithBackup,
+  resolveRepoRoot,
   readLocalJson,
   writeJsonFileAtomicWithDir,
   writeLocalJsonAtomic,
@@ -126,5 +127,14 @@ describe("local durable JSON store", () => {
     circular.self = circular;
     expect(() => writeJsonFileAtomicWithDir(dir, "circular.json", circular)).toThrow(TypeError);
     expect(fs.existsSync(path.join(dir, "circular.json"))).toBe(false);
+  });
+
+  it("anchors the default data directory to the repo root when run from .next/standalone", () => {
+    const repoRoot = path.join(makeTempDir(), "app");
+    expect(resolveRepoRoot(path.join(repoRoot, ".next", "standalone"))).toBe(repoRoot);
+    expect(resolveRepoRoot(repoRoot)).toBe(repoRoot);
+    expect(resolveRepoRoot(path.join(repoRoot, "some-standalone-dir"))).toBe(
+      path.join(repoRoot, "some-standalone-dir"),
+    );
   });
 });

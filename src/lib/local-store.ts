@@ -6,9 +6,27 @@ const WRITE_RETRIES = 4;
 const RETRY_DELAY_MS = 40;
 const RETRYABLE_FS_CODES = new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY", "EMFILE"]);
 
+/**
+ * The standalone server (`node .next/standalone/server.js`) calls
+ * `process.chdir(__dirname)`, so `process.cwd()` becomes `<repo>/.next/standalone`.
+ * Anchor the default data directory to the repository root instead of that
+ * build artifact folder, so the standalone server and `next dev` / scripts share
+ * the same `.rexyl-data` store and rebuilds never shadow real records.
+ */
+export function resolveRepoRoot(cwd: string = process.cwd()): string {
+  const resolved = path.resolve(/* turbopackIgnore: true */ cwd);
+  if (
+    path.basename(resolved) === "standalone" &&
+    path.basename(path.dirname(resolved)) === ".next"
+  ) {
+    return path.dirname(path.dirname(resolved));
+  }
+  return resolved;
+}
+
 function resolveDataDir(): string {
   const override = (process.env.REXYL_DATA_DIR ?? "").trim();
-  return override ? path.resolve(override) : path.join(process.cwd(), DATA_DIR_NAME);
+  return override ? path.resolve(override) : path.join(resolveRepoRoot(), DATA_DIR_NAME);
 }
 
 /**

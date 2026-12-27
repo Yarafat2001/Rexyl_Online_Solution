@@ -10,6 +10,10 @@ const nextConfig = {
   compress: true,
   output: "standalone",
   outputFileTracingRoot: rootDir,
+  outputFileTracingExcludes: {
+    "/*": ["./.rexyl-data/**/*"],
+    "/**": ["./.rexyl-data/**/*"],
+  },
   images: { unoptimized: true },
   serverExternalPackages: ["postgres"],
   env: {
