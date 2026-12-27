@@ -983,7 +983,7 @@ export class MemoryRepository implements Repository {
     });
   }
 
-  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean }): Promise<Brief> {
+  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean; appUrl?: string }): Promise<Brief> {
     const brief = this.requireBrief(id);
     if (brief.stage !== "DRAFT") throw new Error("This brief has already been submitted.");
     const consent = this.state.consents.find((c) => c.briefId === id && c.type === "PRIVACY" && c.granted);
@@ -1046,6 +1046,7 @@ export class MemoryRepository implements Repository {
         token: ctx.token,
         portalUrl: ctx.portalUrl,
         portalPending: ctx.portalPending === true,
+        appUrl: ctx.appUrl,
       },
       dedupeKey: `ack:${brief.id}`,
     });

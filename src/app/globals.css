@@ -1245,11 +1245,20 @@ dl dt, dl dd { min-width: 0; overflow-wrap: anywhere; }
 .callout-danger { border-top-color: var(--danger); background: var(--danger-soft); }
 
 /* ------------------------------------------------------------------- inputs */
-.field { display: grid; gap: 5px; margin-bottom: 16px; }
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
 .label { font-size: 0.84rem; font-weight: 700; color: var(--ink); }
 .hint { font-size: 0.8rem; color: var(--muted); }
 .input, .select, .textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -1257,6 +1266,13 @@ dl dt, dl dd { min-width: 0; overflow-wrap: anywhere; }
   color: var(--ink);
   font: inherit;
   font-size: 0.94rem;
+}
+.input[type="datetime-local"],
+.input[type="date"],
+.input[type="time"] {
+  min-width: 0;
+  max-width: 100%;
+  appearance: auto;
 }
 .textarea { min-height: 100px; resize: vertical; }
 .input:focus, .select:focus, .textarea:focus {
@@ -13111,6 +13127,77 @@ body.ask-window-moving {
 @media (max-width: 580px) {
   .cp-kpi-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------ Dynamic Global Responsive & Zero-Overlap Hardening */
+/* Never allow side-by-side form grids inside narrow sidebars (prevents datetime-local / select collisions) */
+aside .grid-2,
+aside .grid-3,
+aside .grid-4,
+.desk-grid > aside .grid-2,
+.desk-grid > aside .grid-3 {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* Any 2-col or 3-col form grid containing native date/datetime controls adapts automatically to available width */
+.grid-2:has(input[type="datetime-local"]),
+.grid-2:has(input[type="date"]),
+.grid-3:has(input[type="datetime-local"]),
+.grid-3:has(input[type="date"]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+/* Ensure long unbroken URLs, JWT links, emails, and notes never stretch cards across columns */
+.card p,
+.card dd,
+.card li,
+.card code {
+  overflow-wrap: anywhere;
+}
+
+/* When Admin sidebar is expanded (232px), stack 2-col desk-grid earlier so forms never compress or collide */
+@media (max-width: 1220px) {
+  .adm-shell:not(.is-collapsed) .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-shell:not(.is-collapsed) .grid-3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  }
+}
+
+/* Universal tablet/compact-laptop breakpoint for both Public, Buyer Portal, and Admin */
+@media (max-width: 1024px) {
+  .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .grid-2,
+  .grid-3,
+  .grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 580px) {
+  .card dl {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 4px !important;
+  }
+  .card dl dd {
+    margin-bottom: 8px !important;
   }
 }
 

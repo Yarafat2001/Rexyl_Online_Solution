@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { submitSchema } from "@/domain/brief";
 import { buyerBriefPayload, resolveBriefToken } from "@/lib/brief-access";
-import { customerMagicLinkFor } from "@/lib/customer-auth";
+import { customerMagicLinkFor, isLoopbackRequest } from "@/lib/customer-auth";
 import { enrollCustomerForBrief } from "@/lib/customer-enrollment";
 import { signBriefToken } from "@/lib/auth";
 import { fail, ipHash, ok, sameOrigin } from "@/lib/http";
@@ -75,12 +75,16 @@ export async function POST(
         portalUrl = link.url;
       }
     }
+    const requestOrigin = !(process.env.APP_URL ?? "").trim() && isLoopbackRequest(request)
+      ? new URL(request.url).origin
+      : undefined;
     const submitted = await repo.submitBrief(brief.id, {
       ipHash: ip,
       userAgent: request.headers.get("user-agent") ?? undefined,
       token: emailToken,
       portalUrl,
       portalPending,
+      appUrl: requestOrigin,
     });
     // With the in-memory adapter a separate worker cannot see this process's
     // outbox, so the acknowledgment is drained after the response. With

@@ -1427,7 +1427,7 @@ export class PostgresRepository implements Repository {
     `;
   }
 
-  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean }): Promise<Brief> {
+  async submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean; appUrl?: string }): Promise<Brief> {
     return this.sql.begin(async (tx: Tx) => {
       const current = await tx`select * from briefs where id = ${id} and deleted_at is null for update`;
       const brief = current[0];
@@ -1488,7 +1488,7 @@ export class PostgresRepository implements Repository {
       await tx`
         insert into outbox (event_type, aggregate_type, aggregate_id, payload, dedupe_key)
         values ('email.brief_acknowledgment', 'BRIEF', ${id},
-                ${tx.json({ briefId: id, to: contact?.email ?? null, reference: brief.reference, token: ctx.token ?? null, portalUrl: ctx.portalUrl ?? null, portalPending: ctx.portalPending === true })},
+                ${tx.json({ briefId: id, to: contact?.email ?? null, reference: brief.reference, token: ctx.token ?? null, portalUrl: ctx.portalUrl ?? null, portalPending: ctx.portalPending === true, appUrl: ctx.appUrl ?? null })},
                 ${`ack:${id}`})
         on conflict (dedupe_key) do nothing
       `;

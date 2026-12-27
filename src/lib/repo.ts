@@ -364,7 +364,7 @@ export interface Repository {
   updateBriefRequirements(input: { id: string; actorId: string; requirements: Requirements; changeReason: string }): Promise<Brief>;
   listBriefVersions(briefId: string): Promise<BriefVersion[]>;
   recordConsent(input: { briefId: string; type: "PRIVACY" | "MARKETING" | "DATA_TRANSFER"; textVersion: string; granted: boolean; ipHash?: string; userAgent?: string }): Promise<void>;
-  submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean }): Promise<Brief>;
+  submitBrief(id: string, ctx: { ipHash?: string; userAgent?: string; token?: string; portalUrl?: string; portalPending?: boolean; appUrl?: string }): Promise<Brief>;
   listBriefs(filter: BriefFilter): Promise<Paginated<Brief>>;
   deskQueue(limit?: number): Promise<DeskQueueRow[]>;
   transitionBrief(input: { id: string; to: Stage; actorType: ActorType; actorId?: string; reason: string; extras?: TransitionExtras }): Promise<Brief>;

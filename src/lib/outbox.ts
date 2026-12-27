@@ -56,7 +56,7 @@ async function handleEvent(repo: Repository, event: OutboxEvent): Promise<boolea
       const template = acknowledgmentEmail({
         reference: brief.reference,
         buyerName: brief.contactName?.split(" ")[0] ?? "there",
-        appUrl: config.appUrl,
+        appUrl: payloadString(payload, "appUrl") ?? config.appUrl,
         token: payloadString(payload, "token"),
         portalUrl: payloadString(payload, "portalUrl"),
         portalPending: payload.portalPending === true,
