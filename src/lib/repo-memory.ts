@@ -92,6 +92,72 @@ import { PIPELINE_META, STAGE_TO_COMMERCIAL, type CommercialStage } from "@/doma
 import type { StaffRole } from "@/domain/permissions";
 import { addBusinessHours, hoursRemaining, slaState } from "@/lib/sla";
 import { seedMemory } from "@/lib/seed-memory";
+import { isLocalDiskStoreEnabled, readLocalJson, writeLocalJsonAtomic } from "@/lib/local-store";
+
+const DESK_STATE_FILE = "desk-state.json";
+const READ_ONLY_METHODS = new Set([
+  "init",
+  "persistToDisk",
+  "findStaffByEmail",
+  "getStaffCredentials",
+  "getStaffPasswordHash",
+  "getStaff",
+  "listStaff",
+  "listAllStaff",
+  "getSession",
+  "listStaffInvitations",
+  "getStaffInvitationByTokenHash",
+  "getBootstrapState",
+  "getCustomerUser",
+  "getCustomerByEmail",
+  "getCustomerCredentials",
+  "listCustomerMemberships",
+  "listCompanyCustomerUsers",
+  "getCustomerSession",
+  "getBrief",
+  "getBriefByReference",
+  "listBriefVersions",
+  "listBriefs",
+  "deskQueue",
+  "listStageEvents",
+  "listMessages",
+  "pipeline",
+  "dashboard",
+  "listCompanies",
+  "getCompany",
+  "listContacts",
+  "listActivities",
+  "listTasks",
+  "countOverdueTasks",
+  "listApprovedSources",
+  "listAllKbSources",
+  "searchKnowledge",
+  "assistantSessionExists",
+  "listNotifications",
+  "listQuotations",
+  "getQuotation",
+  "listQuotationRevisions",
+  "listOrders",
+  "getOrder",
+  "listInvoices",
+  "getInvoice",
+  "listPayments",
+  "listDocuments",
+  "getDocument",
+  "listDppParties",
+  "listDppFacilities",
+  "listDppProducts",
+  "listDppPassports",
+  "getDppPassport",
+  "getPublishedDppPassport",
+  "getIdempotency",
+  "listAuditLogs",
+  "getAnalyticsSummary",
+]);
+
+type SerializedMemoryState = Omit<MemoryState, "idempotency"> & {
+  idempotency?: Array<[string, IdempotencyRecord]>;
+};
 
 type StoredStaff = StaffUser & { passwordHash: string; lastLoginAt: string | null };
 type StoredBrief = Brief & { deletedAt: string | null };
@@ -192,9 +258,57 @@ function emptyPipelineDefinitions(): PipelineRow[] {
 export class MemoryRepository implements Repository {
   readonly kind = "memory" as const;
   private state: MemoryState;
+  private persistEnabled: boolean;
 
-  constructor(options: { seed?: boolean } = {}) {
-    this.state = this.buildSeed(options.seed !== false);
+  constructor(options: { seed?: boolean; persist?: boolean } = {}) {
+    this.persistEnabled = options.persist !== false && options.seed !== false && isLocalDiskStoreEnabled();
+    const restored = this.persistEnabled ? this.loadFromDisk() : null;
+    this.state = restored ?? this.buildSeed(options.seed !== false);
+    if (this.persistEnabled && !restored) {
+      this.persistToDisk();
+    }
+
+    if (this.persistEnabled) {
+      return new Proxy(this, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (typeof value !== "function" || typeof prop !== "string" || READ_ONLY_METHODS.has(prop)) {
+            return value;
+          }
+          return function (this: unknown, ...args: unknown[]) {
+            const result = value.apply(target, args);
+            if (result && typeof (result as Promise<unknown>).then === "function") {
+              return (result as Promise<unknown>).then((resolved) => {
+                target.persistToDisk();
+                return resolved;
+              });
+            }
+            target.persistToDisk();
+            return result;
+          };
+        },
+      });
+    }
+  }
+
+  private loadFromDisk(): MemoryState | null {
+    const raw = readLocalJson<SerializedMemoryState>(DESK_STATE_FILE);
+    if (!raw || !Array.isArray(raw.staff) || !Array.isArray(raw.briefs)) return null;
+    const base = this.buildSeed(false);
+    return {
+      ...base,
+      ...raw,
+      idempotency: new Map(Array.isArray(raw.idempotency) ? raw.idempotency : []),
+    };
+  }
+
+  persistToDisk(): void {
+    if (!this.persistEnabled) return;
+    const payload: SerializedMemoryState = {
+      ...this.state,
+      idempotency: Array.from(this.state.idempotency.entries()),
+    };
+    writeLocalJsonAtomic(DESK_STATE_FILE, payload);
   }
 
   private buildSeed(seedData = true): MemoryState {

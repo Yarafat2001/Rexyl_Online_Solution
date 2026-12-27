@@ -4,7 +4,7 @@ import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { StatusActions } from "@/components/status-actions";
 import { Badge, Callout } from "@/components/ui";
 import { buyerView, resolveBriefToken } from "@/lib/brief-access";
-import { formatDate, formatDateTime, buyerTypeLabel, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
+import { formatDate, formatDateTime, buyerTypeLabel, categoriesDisplay, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
 import { site } from "@/content/site";
 import type { Stage } from "@/domain/stages";
 
@@ -195,8 +195,19 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
 
               <div className="card">
                 <h2 style={{ fontSize: "1.05rem" }}>Your requirement</h2>
-                <dl className="small" style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "6px 10px", margin: 0 }}>
-                  <dt className="muted">Category</dt><dd style={{ margin: 0 }}>{categoryLabel(brief.requirements.category)}</dd>
+                <dl className="small" style={{ display: "grid", gridTemplateColumns: "110px minmax(0, 1fr)", gap: "8px 10px", margin: 0 }}>
+                  <dt className="muted">Categories</dt>
+                  <dd style={{ margin: 0 }}>
+                    {categoriesDisplay(brief.requirements).length > 0 ? (
+                      <div className="row" style={{ gap: 6 }}>
+                        {categoriesDisplay(brief.requirements).map((cat) => (
+                          <Badge key={cat} tone="info">{cat}</Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      categoryLabel(brief.requirements.category)
+                    )}
+                  </dd>
                   {brief.requirements.buyerType ? (
                     <><dt className="muted">Buyer type</dt><dd style={{ margin: 0 }}>{buyerTypeLabel(brief.requirements.buyerType)}</dd></>
                   ) : null}
@@ -218,7 +229,7 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
                 <h2 style={{ fontSize: "1.05rem" }}>Brief history</h2>
                 <ul className="timeline" style={{ gap: 10 }}>
                   {events.slice(-6).map((event) => (
-                    <li key={event.id}>
+                    <li key={event.id} style={{ display: "grid", gap: 2 }}>
                       <time dateTime={event.createdAt}>{formatDateTime(event.createdAt)}</time>
                       <span className="small">
                         {LABELS[event.toStage] ?? event.toStage}

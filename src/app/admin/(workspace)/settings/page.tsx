@@ -73,8 +73,8 @@ export default async function SettingsPage({
           <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Storage adapter</span>
-              <Badge tone={repo.kind === "postgres" ? "ok" : "warn"}>
-                {repo.kind === "postgres" ? "PostgreSQL (Production)" : "Memory (Demo)"}
+              <Badge tone={repo.kind === "postgres" ? "ok" : "info"}>
+                {repo.kind === "postgres" ? "PostgreSQL (Production)" : "Local Durable Store (.rexyl-data)"}
               </Badge>
             </li>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
@@ -97,7 +97,11 @@ export default async function SettingsPage({
             </li>
             <li className="between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="small">Email delivery</span>
-              <Badge tone={config.email.provider ? "ok" : "warn"}>{config.email.provider || "Console log (dev)"}</Badge>
+              <Badge tone={config.email.provider && config.email.apiKey ? "ok" : "warn"}>
+                {config.email.provider && config.email.apiKey
+                  ? `${config.email.provider.toUpperCase()} (${config.email.from})`
+                  : "Console log (set EMAIL_PROVIDER + EMAIL_API_KEY)"}
+              </Badge>
             </li>
             <li className="between" style={{ borderBottom: bootstrap ? "1px solid var(--line)" : undefined, paddingBottom: 8 }}>
               <span className="small">MFA enforcement</span>
@@ -114,8 +118,8 @@ export default async function SettingsPage({
           </ul>
           {repo.kind === "memory" ? (
             <div style={{ marginTop: 12 }}>
-              <Callout tone="warn" title="Ephemeral memory adapter active">
-                Records live in memory and reseed on restart. Configure <code>DATABASE_URL</code> and run <code>npm run db:migrate</code> for PostgreSQL persistence.
+              <Callout tone="info" title="Local file-backed persistence active (.rexyl-data/)">
+                Submitted briefs, companies, registered buyers, approvals and catalogue edits are saved atomically to <code>.rexyl-data/</code> so they survive local restarts. For multi-user cloud production, configure <code>DATABASE_URL</code> (PostgreSQL) and run <code>npm run db:migrate</code>.
               </Callout>
             </div>
           ) : null}

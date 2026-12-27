@@ -69,6 +69,14 @@ export function isLoopbackRequest(request: Request): boolean {
   return Boolean(host) && isLoopbackHost(host);
 }
 
+export function loopbackOriginFromRequest(request: Request): string | undefined {
+  if ((process.env.APP_URL ?? "").trim()) return undefined;
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
+  if (!host || !isLoopbackHost(host)) return undefined;
+  const proto = (request.headers.get("x-forwarded-proto") ?? "").split(",")[0]?.trim().toLowerCase();
+  return `${proto === "https" ? "https" : "http"}://${host}`;
+}
+
 async function magicLinkOrigin(): Promise<string> {
   try {
     const hdrs = await headers();

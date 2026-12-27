@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { StaffUser, AuditLogEntry } from "@/lib/types";
 import { getRepo } from "@/lib/repo-index";
+import { isLocalDiskStoreEnabled, readLocalJson, writeLocalJsonAtomic } from "@/lib/local-store";
+
+const CATALOGUE_STATE_FILE = "catalogue-state.json";
 import {
   buildCategoryPath,
   computeCatalogueReport,
@@ -72,7 +75,20 @@ export class CatalogueStore {
   private cachedReport: { version: number; value: CatalogueReport } | null = null;
 
   constructor() {
-    this.state = createSeedState();
+    const restored = isLocalDiskStoreEnabled() ? readLocalJson<CatalogueState>(CATALOGUE_STATE_FILE) : null;
+    if (
+      restored &&
+      Array.isArray(restored.categories) &&
+      restored.categories.length > 0 &&
+      Array.isArray(restored.products)
+    ) {
+      this.state = restored;
+    } else {
+      this.state = createSeedState();
+      if (isLocalDiskStoreEnabled()) {
+        writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state);
+      }
+    }
   }
 
   /** Monotonic state version for O(1) snapshot & report cache invalidation. */
@@ -95,6 +111,9 @@ export class CatalogueStore {
     try {
       const result = await fn();
       this._version += 1;
+      if (isLocalDiskStoreEnabled()) {
+        writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state);
+      }
       return result;
     } catch (error) {
       this.state = snapshotBefore;

@@ -14,3 +14,4 @@ test-results/
 .impeccable/
 *.tsbuildinfo
 public/uploads/
+.rexyl-data/
