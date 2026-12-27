@@ -394,6 +394,9 @@ function MultiCategoryDropdown({
   );
 }
 
+const DRAFT_TOKEN_KEY = "rexyl_draft_token";
+const DRAFT_AUTOSAVE_KEY = "rexyl_brief_autosave_v1";
+
 export function BriefWizard({
   catalogueDivisions,
   initialCategory,
@@ -428,10 +431,41 @@ export function BriefWizard({
   const [state, setState] = useState<"idle" | "loading" | "saving" | "saved" | "submitting" | "submitted" | "error">(initialToken ? "loading" : "idle");
   const [message, setMessage] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
+  const [hydratedLocal, setHydratedLocal] = useState(false);
+  const [origin, setOrigin] = useState("");
 
-  /* Resume a draft from ?draft= or from the browser. */
+  /* 1. Immediately restore in-progress local draft (fields + step) on reload, then sync server draft if available. */
   useEffect(() => {
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem("rexyl_draft_token") : null;
+    if (typeof window === "undefined") return;
+    setOrigin(window.location.origin);
+
+    // Restore local autosaved form + step first (unless user came with explicit prefill params like ?notes= from PDP)
+    const hasPrefillParams = Boolean(initialCategory || initialNotes || initialFabric || initialBuyerType);
+    let restoredLocalForToken = false;
+    if (!hasPrefillParams) {
+      try {
+        const raw = window.localStorage.getItem(DRAFT_AUTOSAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { step?: number; token?: string | null; form?: Partial<FormState> } | null;
+          const matchesToken = !initialToken || !parsed?.token || parsed.token === initialToken;
+          if (parsed?.form && matchesToken) {
+            restoredLocalForToken = true;
+            setForm((current) => ({
+              ...current,
+              ...parsed.form,
+              // Never auto-check required legal consent across sessions
+              privacy: false,
+            }));
+            if (typeof parsed.step === "number" && parsed.step >= 1 && parsed.step <= 4) {
+              setStep(parsed.step);
+            }
+          }
+        }
+      } catch {}
+    }
+    setHydratedLocal(true);
+
+    const stored = window.localStorage.getItem(DRAFT_TOKEN_KEY);
     const candidate = initialToken ?? stored;
     if (!candidate) return;
     if (!initialToken) setToken(candidate);
@@ -441,16 +475,72 @@ export function BriefWizard({
         const response = await fetch(`/api/briefs/${encodeURIComponent(candidate)}`);
         if (!response.ok) throw new Error("Draft not found");
         const data = (await response.json()) as { brief: Brief };
-        applyBrief(data.brief);
+        // Only overwrite form from server if we didn't just restore newer local autosaved edits for this same draft
+        if (!restoredLocalForToken) {
+          applyBrief(data.brief);
+        } else {
+          setBrief(data.brief);
+        }
         setToken(candidate);
         setState("idle");
       } catch {
-        if (typeof window !== "undefined") window.localStorage.removeItem("rexyl_draft_token");
+        // If server draft expired (e.g. local memory server restart), drop only the stale token — preserve local inputs!
+        window.localStorage.removeItem(DRAFT_TOKEN_KEY);
+        setToken(null);
         setState("idle");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialToken]);
+
+  /* 2. Auto-persist in-progress form state + step to localStorage so reload never loses user input. */
+  useEffect(() => {
+    if (!hydratedLocal || state === "submitted" || typeof window === "undefined") return;
+    const hasAnyInput = Boolean(
+      form.fullName.trim() ||
+      form.email.trim() ||
+      form.companyName.trim() ||
+      form.notes.trim() ||
+      form.selectedCategories.length > 0 ||
+      form.quantityBand ||
+      form.timeline,
+    );
+    const timer = window.setTimeout(() => {
+      try {
+        if (!hasAnyInput) {
+          window.localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+          return;
+        }
+        window.localStorage.setItem(
+          DRAFT_AUTOSAVE_KEY,
+          JSON.stringify({
+            step,
+            token,
+            form: { ...form, privacy: false },
+            savedAt: Date.now(),
+          }),
+        );
+      } catch {}
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [form, step, token, hydratedLocal, state]);
+
+  function clearDraft() {
+    setForm({ ...INITIAL });
+    setStep(1);
+    setToken(null);
+    setBrief(null);
+    setErrors({});
+    setState("idle");
+    setMessage("");
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+      window.localStorage.removeItem(DRAFT_TOKEN_KEY);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("draft");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }
 
   function applyBrief(value: Brief) {
     setBrief(value);
@@ -548,7 +638,7 @@ export function BriefWizard({
       setBrief(data.brief);
       trackEvent("inquiry_form_start", { category: reqSnapshot.category || undefined });
       if (typeof window !== "undefined") {
-        window.localStorage.setItem("rexyl_draft_token", data.token);
+        window.localStorage.setItem(DRAFT_TOKEN_KEY, data.token);
         const url = new URL(window.location.href);
         url.searchParams.set("draft", data.token);
         window.history.replaceState({}, "", url.toString());
@@ -614,11 +704,22 @@ export function BriefWizard({
         if (!created) return;
       } else {
         const saved = await patchDraft(token);
-        if (!saved) return;
+        if (!saved) {
+          const recreated = await createDraft();
+          if (!recreated) return;
+        }
       }
-    } else if (step < 4 && token) {
-      const saved = await patchDraft(token);
-      if (!saved) return;
+    } else if (step < 4) {
+      if (token) {
+        const saved = await patchDraft(token);
+        if (!saved) {
+          const recreated = await createDraft();
+          if (!recreated) return;
+        }
+      } else if (Object.keys(validateStep(1, form)).length === 0) {
+        const recreated = await createDraft();
+        if (!recreated) return;
+      }
     }
     setStep((current) => Math.min(4, current + 1));
     setState("idle");
@@ -648,13 +749,24 @@ export function BriefWizard({
     const found = validateStep(4, form);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    if (!token) return;
-    const saved = await patchDraft(token);
-    if (!saved) return;
+
+    // Ensure a live server draft exists even if local memory server restarted mid-form
+    let activeToken = token;
+    if (!activeToken) {
+      activeToken = await createDraft();
+      if (!activeToken) return;
+    } else {
+      const saved = await patchDraft(activeToken);
+      if (!saved) {
+        activeToken = await createDraft();
+        if (!activeToken) return;
+      }
+    }
+
     setState("submitting");
     setMessage("");
     try {
-      const response = await fetch(`/api/briefs/${encodeURIComponent(token)}/submit`, {
+      const response = await fetch(`/api/briefs/${encodeURIComponent(activeToken)}/submit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ confirm: true, privacyConsent: true, marketingConsent: form.marketing }),
@@ -670,7 +782,8 @@ export function BriefWizard({
       setState("submitted");
       trackEvent("inquiry_form_submit", { category: reqSnapshot.category || undefined });
       if (typeof window !== "undefined") {
-        window.localStorage.removeItem("rexyl_draft_token");
+        window.localStorage.removeItem(DRAFT_TOKEN_KEY);
+        window.localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
         const url = new URL(window.location.href);
         url.searchParams.delete("draft");
         window.history.replaceState({}, "", url.toString());
@@ -713,8 +826,7 @@ export function BriefWizard({
     );
   }
 
-  const resumeUrl =
-    typeof window !== "undefined" && token ? `${window.location.origin}/brief?draft=${token}` : token ? `/brief?draft=${token}` : "";
+  const resumeUrl = token ? (origin ? `${origin}/brief?draft=${token}` : `/brief?draft=${token}`) : "";
 
   return (
     <div className="grid brief-wizard-layout" dir="ltr">
@@ -970,6 +1082,11 @@ export function BriefWizard({
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void saveForLater()} disabled={state === "saving" || state === "submitting"}>
                 {state === "saving" ? "Saving…" : "Save and finish later"}
               </button>
+              {form.fullName || form.email || form.notes || form.selectedCategories.length > 0 ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={clearDraft} disabled={state === "saving" || state === "submitting"}>
+                  Start fresh
+                </button>
+              ) : null}
             </div>
             <button type="submit" className="btn btn-primary" disabled={state === "saving" || state === "submitting"}>
               {step === 4 ? (state === "submitting" ? "Submitting…" : "Submit sourcing brief") : state === "saving" ? "Saving…" : "Continue →"}
