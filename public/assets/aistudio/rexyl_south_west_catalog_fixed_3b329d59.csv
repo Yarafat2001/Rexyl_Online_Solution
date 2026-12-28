@@ -1,0 +1,310 @@
+parent_group,category,sku,product_name,color,sizes,local_image_url,source_product_url,source_image_url,downloaded
+knit,Trousers,1002366,Thea Maternity Leggings w,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002366/see-in-3d.png,https://www.bastadgruppen.com/en/garments/trousers/leggings-/thea-maternity-leggings/,https://www.bastadgruppen.com/globalassets/media/products/1002366001_f.png?v=20260112031116000,True
+knit,Trousers,1002366,Thea Maternity Leggings w,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002366/black.png,https://www.bastadgruppen.com/en/garments/trousers/leggings-/thea-maternity-leggings/,https://www.bastadgruppen.com/globalassets/media/products/1002365001_f.png?v=20260112031110000,True
+knit,Trousers,1002375,Lowe Trousers,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002375/see-in-3d.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375308_f.png?v=20261110031120000,True
+knit,Trousers,1002375,Lowe Trousers,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002375/black-001.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375001_f.png?v=20260313031432000,True
+knit,Trousers,1002375,Lowe Trousers,"Sand
+259","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002375/sand-259.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375259_f.png?v=20260313031436000,True
+knit,Trousers,1002787,Elliot Chefs Trousers,"Black/white
+903","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002787/black-white-903.png,https://www.bastadgruppen.com/en/garments/trousers/chefs-trousers/elliot-chefs-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002787903_f.png?v=20260811095243000,True
+knit,Trousers,1002787,Elliot Chefs Trousers,White,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/trousers/1002787/white.png,https://www.bastadgruppen.com/en/garments/trousers/chefs-trousers/elliot-chefs-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1001774001_f.png?v=20260131085913000,True
+knit,Sweatshirt,1002154,Gavin Zip Hood,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002154/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154001_f.png?v=20260916031115000,True
+knit,Sweatshirt,1002154,Gavin Zip Hood,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002154/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154260_f.png?v=20260916031125000,True
+knit,Sweatshirt,1002154,Gavin Zip Hood,"Olive
+305","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002154/olive-305.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154305_f.png?v=20260916031136000,True
+knit,Sweatshirt,1002155,Geila Zip Hood w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002155/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155001_f.png?v=20260916031112000,False
+knit,Sweatshirt,1002155,Geila Zip Hood w,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002155/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155260_f.png?v=20260916031119000,True
+knit,Sweatshirt,1002155,Geila Zip Hood w,"Olive
+305","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002155/olive-305.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155305_f.png?v=20260916031130000,False
+knit,Sweatshirt,1002156,Griffin Sweat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002156/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156001_f.png?v=20260915031032000,True
+knit,Sweatshirt,1002156,Griffin Sweat,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002156/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156260_f.png?v=20260915031037000,True
+knit,Sweatshirt,1002156,Griffin Sweat,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/sweatshirt/1002156/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156403_f.png?v=20260915031041000,True
+knit,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002878/black-001.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878001_f.png?v=20261214141211000,True
+knit,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002878/graphite-025.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878025_f.png?v=20261214141215000,True
+knit,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002878/navy-403.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878403_f.png?v=20261214141219000,True
+knit,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002879/black-001.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879001_f.png?v=20261214141223000,True
+knit,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002879/graphite-025.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879025_f.png?v=20261214141227000,True
+knit,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002879/navy-403.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879403_f.png?v=20261214141231000,True
+knit,Fleece / Mid-Layer,1002700,264 Fleece w,"Fluorescent yellow
+712","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/fleece-mid-layer/1002700/fluorescent-yellow-712.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/264-fleece-w/,https://www.bastadgruppen.com/globalassets/media/products/1002700712_f.png?v=20260730031200000,True
+knit,T-shirt,1002158,Gillis Sweat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002158/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158001_f.png?v=20260915031012000,True
+knit,T-shirt,1002158,Gillis Sweat,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002158/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158260_f.png?v=20260915031018000,True
+knit,T-shirt,1002158,Gillis Sweat,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002158/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158403_f.png?v=20260915031022000,True
+knit,T-shirt,1002824,184 Sweat Hoodie,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002824/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie/,https://www.bastadgruppen.com/globalassets/media/products/1002824001_f.png?v=20260730031130000,True
+knit,T-shirt,1002824,184 Sweat Hoodie,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002824/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie/,https://www.bastadgruppen.com/globalassets/media/products/1002824403_f.png?v=20260730031134000,True
+knit,T-shirt,1002829,184 Sweat Hoodie w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/t-shirt/1002829/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie-w/,https://www.bastadgruppen.com/globalassets/media/products/1002829001_f.png?v=20260730031138000,True
+knit,Polo shirts,1000205,Coronado Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000205/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205001_f.png?v=20230119035634000,True
+knit,Polo shirts,1000205,Coronado Polo,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000205/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205037_f.png?v=20230119035720000,True
+knit,Polo shirts,1000205,Coronado Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000205/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205101_f.png?v=20230119035850000,True
+knit,Polo shirts,1000206,Coronita Polo w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000206/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206001_f.png?v=20230119040426000,True
+knit,Polo shirts,1000206,Coronita Polo w,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000206/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206037_f.png?v=20230119040544000,True
+knit,Polo shirts,1000206,Coronita Polo w,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000206/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206101_f.png?v=20230119040612000,True
+knit,Polo shirts,1000207,Morris Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000207/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207001_f.png?v=20230119041026000,True
+knit,Polo shirts,1000207,Morris Polo,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000207/graphite-025.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207025_f.png?v=20230119041456000,True
+knit,Polo shirts,1000207,Morris Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/polo-shirts/1000207/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207101_f.png?v=20230119041526000,True
+knit,Knits,1000338,James Pullover V Neck,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000338/black-001.png,https://www.bastadgruppen.com/en/garments/knits/pullover/james/,https://www.bastadgruppen.com/globalassets/media/products/1000338001_f.png?v=20230119045459000,True
+knit,Knits,1000338,James Pullover V Neck,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000338/dark-grey-021.png,https://www.bastadgruppen.com/en/garments/knits/pullover/james/,https://www.bastadgruppen.com/globalassets/media/products/1000338021_f.png?v=20230119045525000,True
+knit,Knits,1000338,James Pullover V Neck,"Dark navy
+401","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000338/dark-navy-401.png,https://www.bastadgruppen.com/en/garments/knits/pullover/james/,https://www.bastadgruppen.com/globalassets/media/products/1000338401_f.png?v=20230119045605000,True
+knit,Knits,1000339,Fitzroy Round Neck Pullover,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000339/black-001.png,https://www.bastadgruppen.com/en/garments/knits/pullover/fitzroy/,https://www.bastadgruppen.com/globalassets/media/products/1000339001_f.png?v=20230119045622000,True
+knit,Knits,1000339,Fitzroy Round Neck Pullover,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000339/dark-grey-021.png,https://www.bastadgruppen.com/en/garments/knits/pullover/fitzroy/,https://www.bastadgruppen.com/globalassets/media/products/1000339021_f.png?v=20230119045630000,True
+knit,Knits,1000339,Fitzroy Round Neck Pullover,"Dark navy
+401","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000339/dark-navy-401.png,https://www.bastadgruppen.com/en/garments/knits/pullover/fitzroy/,https://www.bastadgruppen.com/globalassets/media/products/1000339401_f.png?v=20230119045641000,True
+knit,Knits,1000340,Coral Pullover V Neck w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000340/black-001.png,https://www.bastadgruppen.com/en/garments/knits/pullover/coral-w/,https://www.bastadgruppen.com/globalassets/media/products/1000340001_f.png?v=20230119045651000,True
+knit,Knits,1000340,Coral Pullover V Neck w,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000340/dark-grey-021.png,https://www.bastadgruppen.com/en/garments/knits/pullover/coral-w/,https://www.bastadgruppen.com/globalassets/media/products/1000340021_f.png?v=20230119045701000,True
+knit,Knits,1000340,Coral Pullover V Neck w,"Dark navy
+401","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/knits/1000340/dark-navy-401.png,https://www.bastadgruppen.com/en/garments/knits/pullover/coral-w/,https://www.bastadgruppen.com/globalassets/media/products/1000340401_f.png?v=20230119045712000,True
+knit,Underwear & Base Layers,1000399,Whistler Underwear,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/underwear-base-layers/1000399/black-001.png,https://www.bastadgruppen.com/en/garments/underwear-base-layers/set/whistler-underwear/,https://www.bastadgruppen.com/globalassets/media/products/1000399001_f.png?v=20230119050352000,True
+knit,Underwear & Base Layers,1000399,Whistler Underwear,"Grey melange
+041","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/underwear-base-layers/1000399/grey-melange-041.png,https://www.bastadgruppen.com/en/garments/underwear-base-layers/set/whistler-underwear/,https://www.bastadgruppen.com/globalassets/media/products/1000399041_f.png?v=20230119050356000,True
+knit,Underwear & Base Layers,1000400,Whitney Underwear w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/underwear-base-layers/1000400/black-001.png,https://www.bastadgruppen.com/en/garments/underwear-base-layers/set/whitney-underwear-w/,https://www.bastadgruppen.com/globalassets/media/products/1000400001_f.png?v=20230119050402000,True
+knit,Underwear & Base Layers,1000400,Whitney Underwear w,"Grey melange
+041","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/underwear-base-layers/1000400/grey-melange-041.png,https://www.bastadgruppen.com/en/garments/underwear-base-layers/set/whitney-underwear-w/,https://www.bastadgruppen.com/globalassets/media/products/1000400041_f.png?v=20230119050406000,True
+knit,Underwear & Base Layers,1000401,Basic Underwear,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/underwear-base-layers/1000401/black-001.png,https://www.bastadgruppen.com/en/garments/underwear-base-layers/set/basic-underwear/,https://www.bastadgruppen.com/globalassets/media/products/1000401001_f.png?v=20230119050410000,True
+knit,Headwear,1000403,Beanie,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000403/see-in-3d.png,https://www.bastadgruppen.com/en/garments/headwear/beanie/,https://www.bastadgruppen.com/globalassets/media/products/1000403001_f.png?v=20261207131943000,True
+knit,Headwear,1000403,Beanie,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000403/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/headwear/beanie/,https://www.bastadgruppen.com/globalassets/media/products/1000403037_f.png?v=20261207131946000,True
+knit,Headwear,1000403,Beanie,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000403/white-101.png,https://www.bastadgruppen.com/en/garments/headwear/beanie/,https://www.bastadgruppen.com/globalassets/media/products/1000403101_f.png?v=20261207131950000,True
+knit,Headwear,1000404,Beanie Low,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000404/black-001.png,https://www.bastadgruppen.com/en/garments/headwear/beanie-low/,https://www.bastadgruppen.com/globalassets/media/products/1000404001_f.png?v=20230119050418000,True
+knit,Headwear,1000404,Beanie Low,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000404/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/headwear/beanie-low/,https://www.bastadgruppen.com/globalassets/media/products/1000404037_f.png?v=20230119050423000,True
+knit,Headwear,1000404,Beanie Low,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000404/navy-403.png,https://www.bastadgruppen.com/en/garments/headwear/beanie-low/,https://www.bastadgruppen.com/globalassets/media/products/1000404403_f.png?v=20230119050430000,True
+knit,Headwear,1000405,Neckband,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000405/black-001.png,https://www.bastadgruppen.com/en/garments/headwear/neckband/,https://www.bastadgruppen.com/globalassets/media/products/1000405001_f.png?v=20230119050527000,True
+knit,Headwear,1000405,Neckband,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000405/white-101.png,https://www.bastadgruppen.com/en/garments/headwear/neckband/,https://www.bastadgruppen.com/globalassets/media/products/1000405101_f.png?v=20230119050531000,True
+knit,Headwear,1000405,Neckband,"Cobolt blue
+436","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/knit/headwear/1000405/cobolt-blue-436.png,https://www.bastadgruppen.com/en/garments/headwear/neckband/,https://www.bastadgruppen.com/globalassets/media/products/1000405436_f.png?v=20230119050538000,True
+woven,Jackets,1001774,Elton Chefs Coat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1001774/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1001774001_f.png?v=20260131085913000,True
+woven,Jackets,1001774,Elton Chefs Coat,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1001774/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1001774101_f.png?v=20250202030756000,True
+woven,Jackets,1001774,Elton Chefs Coat,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1001774/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+woven,Jackets,1002001,Elsa Chefs Coat w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002001/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002001001_f.png?v=20260131090133000,True
+woven,Jackets,1002001,Elsa Chefs Coat w,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002001/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002001101_f.png?v=20250202031114000,True
+woven,Jackets,1002001,Elsa Chefs Coat w,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002001/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+woven,Jackets,1002785,Emil Chefs Coat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002785/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002785001_f.png?v=20260811031416000,True
+woven,Jackets,1002785,Emil Chefs Coat,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002785/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002785101_f.png?v=20260811031422000,True
+woven,Jackets,1002785,Emil Chefs Coat,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/jackets/1002785/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+woven,"Shirts, Blouses",1000205,Coronado Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000205/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205001_f.png?v=20230119035634000,True
+woven,"Shirts, Blouses",1000205,Coronado Polo,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000205/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205037_f.png?v=20230119035720000,True
+woven,"Shirts, Blouses",1000205,Coronado Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000205/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205101_f.png?v=20230119035850000,True
+woven,"Shirts, Blouses",1000206,Coronita Polo w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000206/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206001_f.png?v=20230119040426000,True
+woven,"Shirts, Blouses",1000206,Coronita Polo w,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000206/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206037_f.png?v=20230119040544000,True
+woven,"Shirts, Blouses",1000206,Coronita Polo w,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000206/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206101_f.png?v=20230119040612000,True
+woven,"Shirts, Blouses",1000207,Morris Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000207/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207001_f.png?v=20230119041026000,True
+woven,"Shirts, Blouses",1000207,Morris Polo,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000207/graphite-025.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207025_f.png?v=20230119041456000,True
+woven,"Shirts, Blouses",1000207,Morris Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/shirts-blouses/1000207/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207101_f.png?v=20230119041526000,True
+woven,Vests,1002580,Flynn Reversable Vest,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1002580/black-001.png,https://www.bastadgruppen.com/en/garments/vests/padded-vest/flynn-reversable-vest/,https://www.bastadgruppen.com/globalassets/media/products/1002580001_f.png?v=20260918031032000,True
+woven,Vests,1002580,Flynn Reversable Vest,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1002580/navy-403.png,https://www.bastadgruppen.com/en/garments/vests/padded-vest/flynn-reversable-vest/,https://www.bastadgruppen.com/globalassets/media/products/1002580403_f.png?v=20260918031039000,True
+woven,Vests,1002888,Blaz Vest,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1002888/black-001.png,https://www.bastadgruppen.com/en/garments/vests/service-vest/blaz-vest/,https://www.bastadgruppen.com/globalassets/media/products/1002888001_f.png?v=20261020031124000,True
+woven,Vests,1002888,Blaz Vest,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1002888/black.png,https://www.bastadgruppen.com/en/garments/vests/service-vest/blaz-vest/,https://www.bastadgruppen.com/globalassets/media/products/1000437001_f.png?v=20251008030342000,True
+woven,Vests,1000761,Fowler Vest,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1000761/black-001.png,https://www.bastadgruppen.com/en/garments/vests/padded-vest/fowler-vest/,https://www.bastadgruppen.com/globalassets/media/products/1000761001_f.png?v=20260702030616000,True
+woven,Vests,1000761,Fowler Vest,"Green
+307","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1000761/green-307.png,https://www.bastadgruppen.com/en/garments/vests/padded-vest/fowler-vest/,https://www.bastadgruppen.com/globalassets/media/products/1000761307_f.png?v=20260901031444000,True
+woven,Vests,1000761,Fowler Vest,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/vests/1000761/navy-403.png,https://www.bastadgruppen.com/en/garments/vests/padded-vest/fowler-vest/,https://www.bastadgruppen.com/globalassets/media/products/1000761403_f.png?v=20230119051756000,True
+woven,Overalls,1000886,3370 Overall,"Royal
+406","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/overalls/1000886/royal-406.png,https://www.bastadgruppen.com/en/garments/overalls/3370-overall/,https://www.bastadgruppen.com/globalassets/media/products/1000886406_f.png?v=20230310030341000,True
+woven,Overalls,1000887,3415 Overall,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/overalls/1000887/navy-403.png,https://www.bastadgruppen.com/en/garments/overalls/3415-overall/,https://www.bastadgruppen.com/globalassets/media/products/1000887403_f.png?v=20230311030419000,True
+woven,Dress,1002373,Lovi Dress w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1002373/black-001.png,https://www.bastadgruppen.com/en/garments/dress/lovi-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1002373001_f.png?v=20260112031245000,True
+woven,Dress,1002373,Lovi Dress w,"Sand
+259","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1002373/sand-259.png,https://www.bastadgruppen.com/en/garments/dress/lovi-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1002373259_f.png?v=20260112031249000,True
+woven,Dress,1002373,Lovi Dress w,"Army green
+308","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1002373/army-green-308.png,https://www.bastadgruppen.com/en/garments/dress/lovi-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1002373308_f.png?v=20260916031106000,True
+woven,Dress,1000414,Adina Dress w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000414/black-001.png,https://www.bastadgruppen.com/en/garments/dress/adina-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000414001_f.png?v=20251011030636000,True
+woven,Dress,1000414,Adina Dress w,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000414/graphite-025.png,https://www.bastadgruppen.com/en/garments/dress/adina-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000414025_f.png?v=20251011030639000,True
+woven,Dress,1000414,Adina Dress w,"Ocean blue
+427","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000414/ocean-blue-427.png,https://www.bastadgruppen.com/en/garments/dress/adina-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000414427_f.png?v=20251011030641000,True
+woven,Dress,1000427,Cajsa Dress w,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000427/see-in-3d.png,https://www.bastadgruppen.com/en/garments/dress/cajsa-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000427619_f.png?v=20251011030628000,True
+woven,Dress,1000427,Cajsa Dress w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000427/black-001.png,https://www.bastadgruppen.com/en/garments/dress/cajsa-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000427001_f.png?v=20251011030619000,True
+woven,Dress,1000427,Cajsa Dress w,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/dress/1000427/navy-403.png,https://www.bastadgruppen.com/en/garments/dress/cajsa-dress-w/,https://www.bastadgruppen.com/globalassets/media/products/1000427403_f.png?v=20251011031233000,True
+woven,Apron,1001069,Mika Tabard,"Blue melange
+421","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001069/blue-melange-421.png,https://www.bastadgruppen.com/en/garments/apron/mika-apron-d66064ce/,https://www.bastadgruppen.com/globalassets/media/products/1001069421_f.png?v=20251011031012000,True
+woven,Apron,1001069,Mika Tabard,Emerald,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001069/emerald.png,https://www.bastadgruppen.com/en/garments/apron/mika-apron-d66064ce/,https://www.bastadgruppen.com/globalassets/media/products/1000707442_f.png?v=20251011030819000,True
+woven,Apron,1001768,Eddie Waist Apron,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001768/see-in-3d.png,https://www.bastadgruppen.com/en/garments/apron/eddie-waist-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001768001_f.png?v=20250202030731000,True
+woven,Apron,1001768,Eddie Waist Apron,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001768/navy-403.png,https://www.bastadgruppen.com/en/garments/apron/eddie-waist-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001768403_f.png?v=20250202030735000,True
+woven,Apron,1001768,Eddie Waist Apron,"Red
+607","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001768/red-607.png,https://www.bastadgruppen.com/en/garments/apron/eddie-waist-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001768607_f.png?v=20250202030738000,True
+woven,Apron,1001770,Eda Bib Apron,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001770/black-001.png,https://www.bastadgruppen.com/en/garments/apron/eda-bib-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001770001_f.png?v=20250202030740000,True
+woven,Apron,1001770,Eda Bib Apron,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001770/navy-403.png,https://www.bastadgruppen.com/en/garments/apron/eda-bib-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001770403_f.png?v=20250202030743000,True
+woven,Apron,1001770,Eda Bib Apron,"Red
+607","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/apron/1001770/red-607.png,https://www.bastadgruppen.com/en/garments/apron/eda-bib-apron/,https://www.bastadgruppen.com/globalassets/media/products/1001770607_f.png?v=20250202030745000,True
+woven,Skirts,1001823,Alison Skirt w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/skirts/1001823/black-001.png,https://www.bastadgruppen.com/en/garments/skirt/alison-skirt/,https://www.bastadgruppen.com/globalassets/media/products/1001823001_f.png?v=20241011030628000,True
+woven,Skirts,1001823,Alison Skirt w,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/skirts/1001823/navy-403.png,https://www.bastadgruppen.com/en/garments/skirt/alison-skirt/,https://www.bastadgruppen.com/globalassets/media/products/1001823403_f.png?v=20241011030634000,True
+woven,Skirts,1001823,Alison Skirt w,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/woven/skirts/1001823/black.png,https://www.bastadgruppen.com/en/garments/skirt/alison-skirt/,https://www.bastadgruppen.com/globalassets/media/products/1001696001_f.png?v=20241127030727000,True
+workwear,Jackets,1001774,Elton Chefs Coat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1001774/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1001774001_f.png?v=20260131085913000,True
+workwear,Jackets,1001774,Elton Chefs Coat,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1001774/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1001774101_f.png?v=20250202030756000,True
+workwear,Jackets,1001774,Elton Chefs Coat,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1001774/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elton-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+workwear,Jackets,1002001,Elsa Chefs Coat w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002001/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002001001_f.png?v=20260131090133000,True
+workwear,Jackets,1002001,Elsa Chefs Coat w,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002001/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002001101_f.png?v=20250202031114000,True
+workwear,Jackets,1002001,Elsa Chefs Coat w,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002001/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/elsa-chefs-coat-w/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+workwear,Jackets,1002785,Emil Chefs Coat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002785/black-001.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002785001_f.png?v=20260811031416000,True
+workwear,Jackets,1002785,Emil Chefs Coat,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002785/white-101.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002785101_f.png?v=20260811031422000,True
+workwear,Jackets,1002785,Emil Chefs Coat,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/jackets/1002785/black.png,https://www.bastadgruppen.com/en/garments/jackets/chefs-coats/emil-chefs-coat/,https://www.bastadgruppen.com/globalassets/media/products/1002042001_f.png?v=20250209030732000,True
+workwear,Trousers,1002366,Thea Maternity Leggings w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002366/black-001.png,https://www.bastadgruppen.com/en/garments/trousers/leggings-/thea-maternity-leggings/,https://www.bastadgruppen.com/globalassets/media/products/1002366001_f.png?v=20260112031116000,True
+workwear,Trousers,1002366,Thea Maternity Leggings w,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002366/black.png,https://www.bastadgruppen.com/en/garments/trousers/leggings-/thea-maternity-leggings/,https://www.bastadgruppen.com/globalassets/media/products/1002365001_f.png?v=20260112031110000,True
+workwear,Trousers,1002375,Lowe Trousers,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002375/black-001.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375001_f.png?v=20260313031432000,True
+workwear,Trousers,1002375,Lowe Trousers,"Sand
+259","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002375/sand-259.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375259_f.png?v=20260313031436000,True
+workwear,Trousers,1002375,Lowe Trousers,"Army green
+308","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002375/army-green-308.png,https://www.bastadgruppen.com/en/garments/trousers/pull-on-trousers/lowe-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002375308_f.png?v=20261110031120000,True
+workwear,Trousers,1002787,Elliot Chefs Trousers,See in 3D,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002787/see-in-3d.png,https://www.bastadgruppen.com/en/garments/trousers/chefs-trousers/elliot-chefs-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1002787903_f.png?v=20260811095243000,True
+workwear,Trousers,1002787,Elliot Chefs Trousers,Black,"XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/trousers/1002787/black.png,https://www.bastadgruppen.com/en/garments/trousers/chefs-trousers/elliot-chefs-trousers/,https://www.bastadgruppen.com/globalassets/media/products/1001774001_f.png?v=20260131085913000,True
+workwear,Sweatshirt,1002154,Gavin Zip Hood,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002154/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154001_f.png?v=20260916031115000,True
+workwear,Sweatshirt,1002154,Gavin Zip Hood,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002154/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154260_f.png?v=20260916031125000,True
+workwear,Sweatshirt,1002154,Gavin Zip Hood,"Olive
+305","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002154/olive-305.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/gavin-zip-hood/,https://www.bastadgruppen.com/globalassets/media/products/1002154305_f.png?v=20260916031136000,True
+workwear,Sweatshirt,1002155,Geila Zip Hood w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002155/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155001_f.png?v=20260916031112000,True
+workwear,Sweatshirt,1002155,Geila Zip Hood w,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002155/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155260_f.png?v=20260916031119000,True
+workwear,Sweatshirt,1002155,Geila Zip Hood w,"Olive
+305","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002155/olive-305.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/geila-zip-hood-w/,https://www.bastadgruppen.com/globalassets/media/products/1002155305_f.png?v=20260916031130000,True
+workwear,Sweatshirt,1002156,Griffin Sweat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002156/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156001_f.png?v=20260915031032000,True
+workwear,Sweatshirt,1002156,Griffin Sweat,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002156/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156260_f.png?v=20260915031037000,True
+workwear,Sweatshirt,1002156,Griffin Sweat,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/sweatshirt/1002156/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/griffin-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002156403_f.png?v=20260915031041000,True
+workwear,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002878/black-001.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878001_f.png?v=20261214141211000,True
+workwear,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002878/graphite-025.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878025_f.png?v=20261214141215000,True
+workwear,Fleece / Mid-Layer,1002878,Trevon Powerfleece Fullzip,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002878/navy-403.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trevon-powerfleece-fullzip/,https://www.bastadgruppen.com/globalassets/media/products/1002878403_f.png?v=20261214141219000,True
+workwear,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002879/black-001.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879001_f.png?v=20261214141223000,True
+workwear,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002879/graphite-025.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879025_f.png?v=20261214141227000,True
+workwear,Fleece / Mid-Layer,1002879,Trace Powerfleece Fullzip w,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002879/navy-403.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/trace-powerfleece-fullzip-w/,https://www.bastadgruppen.com/globalassets/media/products/1002879403_f.png?v=20261214141231000,True
+workwear,Fleece / Mid-Layer,1002700,264 Fleece w,"Fluorescent yellow
+712","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/fleece-mid-layer/1002700/fluorescent-yellow-712.png,https://www.bastadgruppen.com/en/garments/fleece-mid-layer/full-zip2/264-fleece-w/,https://www.bastadgruppen.com/globalassets/media/products/1002700712_f.png?v=20260730031200000,True
+workwear,T-shirt,1002158,Gillis Sweat,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002158/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158001_f.png?v=20260915031012000,True
+workwear,T-shirt,1002158,Gillis Sweat,"Light sand
+260","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002158/light-sand-260.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158260_f.png?v=20260915031018000,True
+workwear,T-shirt,1002158,Gillis Sweat,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002158/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/crew/gillis-sweat/,https://www.bastadgruppen.com/globalassets/media/products/1002158403_f.png?v=20260915031022000,True
+workwear,T-shirt,1002824,184 Sweat Hoodie,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002824/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie/,https://www.bastadgruppen.com/globalassets/media/products/1002824001_f.png?v=20260730031130000,True
+workwear,T-shirt,1002824,184 Sweat Hoodie,"Navy
+403","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002824/navy-403.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie/,https://www.bastadgruppen.com/globalassets/media/products/1002824403_f.png?v=20260730031134000,True
+workwear,T-shirt,1002829,184 Sweat Hoodie w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/t-shirt/1002829/black-001.png,https://www.bastadgruppen.com/en/garments/sweatshirt/full-zip/184-sweat-hoodie-w/,https://www.bastadgruppen.com/globalassets/media/products/1002829001_f.png?v=20260730031138000,True
+workwear,Polo shirts,1000205,Coronado Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000205/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205001_f.png?v=20230119035634000,True
+workwear,Polo shirts,1000205,Coronado Polo,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000205/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205037_f.png?v=20230119035720000,True
+workwear,Polo shirts,1000205,Coronado Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000205/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronado-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000205101_f.png?v=20230119035850000,True
+workwear,Polo shirts,1000206,Coronita Polo w,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000206/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206001_f.png?v=20230119040426000,True
+workwear,Polo shirts,1000206,Coronita Polo w,"Medium greymelange
+037","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000206/medium-greymelange-037.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206037_f.png?v=20230119040544000,True
+workwear,Polo shirts,1000206,Coronita Polo w,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000206/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/coronita-polo-w/,https://www.bastadgruppen.com/globalassets/media/products/1000206101_f.png?v=20230119040612000,True
+workwear,Polo shirts,1000207,Morris Polo,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000207/black-001.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207001_f.png?v=20230119041026000,True
+workwear,Polo shirts,1000207,Morris Polo,"Graphite
+025","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000207/graphite-025.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207025_f.png?v=20230119041456000,True
+workwear,Polo shirts,1000207,Morris Polo,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/workwear/polo-shirts/1000207/white-101.png,https://www.bastadgruppen.com/en/garments/polo-shirts/short-sleeve2/morris-polo/,https://www.bastadgruppen.com/globalassets/media/products/1000207101_f.png?v=20230119041526000,True
+terry-towel,Towels,1000407,Baypoint Towel,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000407/black-001.png,https://www.bastadgruppen.com/en/accessories/towels/baypoint-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000407001_f.png?v=20230119034925000,True
+terry-towel,Towels,1000407,Baypoint Towel,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000407/dark-grey-021.png,https://www.bastadgruppen.com/en/accessories/towels/baypoint-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000407021_f.png?v=20230119034926000,True
+terry-towel,Towels,1000407,Baypoint Towel,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000407/white-101.png,https://www.bastadgruppen.com/en/accessories/towels/baypoint-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000407101_f.png?v=20230119034928000,True
+terry-towel,Towels,1000408,Westlake Towel,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000408/black-001.png,https://www.bastadgruppen.com/en/accessories/towels/westlake-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000408001_f.png?v=20230119035021000,True
+terry-towel,Towels,1000408,Westlake Towel,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000408/dark-grey-021.png,https://www.bastadgruppen.com/en/accessories/towels/westlake-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000408021_f.png?v=20230119035022000,True
+terry-towel,Towels,1000408,Westlake Towel,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000408/white-101.png,https://www.bastadgruppen.com/en/accessories/towels/westlake-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000408101_f.png?v=20230119035038000,True
+terry-towel,Towels,1000409,Palm Beach Towel,"Black
+001","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000409/black-001.png,https://www.bastadgruppen.com/en/accessories/towels/palm-beach-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000409001_f.png?v=20230119035122000,True
+terry-towel,Towels,1000409,Palm Beach Towel,"Dark grey
+021","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000409/dark-grey-021.png,https://www.bastadgruppen.com/en/accessories/towels/palm-beach-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000409021_f.png?v=20230119035140000,True
+terry-towel,Towels,1000409,Palm Beach Towel,"White
+101","XS, S, M, L, XL, 2XL, 3XL",http://localhost:3100/products/terry-towel/towels/1000409/white-101.png,https://www.bastadgruppen.com/en/accessories/towels/palm-beach-towel/,https://www.bastadgruppen.com/globalassets/media/products/1000409101_f.png?v=20230119035141000,True
