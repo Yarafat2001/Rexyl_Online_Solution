@@ -24,6 +24,7 @@ import {
 } from "@/domain/brief";
 import { Badge, Callout, InactiveModuleBanner, Progress, PriorityBadge, SlaBadge, StageBadge } from "@/components/ui";
 import { PendingButton } from "@/components/pending-button";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { buyerTypeLabel, categoriesDisplay, formatDate, formatDateTime, formatMoney, relativeTime, categoryLabel, quantityLabel, timelineLabel, fabricLabel } from "@/lib/format";
 import { hoursRemaining, slaState } from "@/lib/sla";
 import { noticeFrom } from "@/lib/notices";
@@ -247,16 +248,17 @@ export default async function BriefDetailPage({
           {localPreviewUrl ? (
             <div className="cp-local-preview" style={{ marginTop: 14 }}>
               <span className="small" style={{ fontWeight: 600, color: "var(--ink)" }}>
-                Local test mode — no email provider configured
+                Demo link ready — email is not configured on this machine
               </span>
               <p className="hint" style={{ margin: 0 }}>
-                The buyer sign-in link was generated on this machine. It is single-use and the buyer is asked to confirm
-                before the session starts. Open it in this browser to continue as {brief.contactEmail}.
+                Single-use sign-in link for {brief.contactEmail}. Open it in this browser to continue, or copy it for
+                another browser/device. The buyer will be asked to confirm before the session starts.
               </p>
-              <div>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <a href={localPreviewUrl} className="btn btn-primary btn-sm">
                   Open buyer sign-in link →
                 </a>
+                <CopyLinkButton url={localPreviewUrl} label="Copy sign-in link" />
               </div>
             </div>
           ) : null}

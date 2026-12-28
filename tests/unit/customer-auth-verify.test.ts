@@ -3,9 +3,11 @@ import { GET, POST } from "@/app/customer/auth/verify/route";
 import {
   customerMagicLinkFor,
   isLocalPreviewMode,
+  previewCustomerMagicLink,
   validateLocalPreviewUrl,
   verifyCustomerMagicLink,
 } from "@/lib/customer-auth";
+import { sha256 } from "@/lib/crypto";
 import { getRepo, resetRepo } from "@/lib/repo-index";
 
 const SEED_COMPANY_ID = "11111111-1111-4111-8111-111111111101";
@@ -76,6 +78,11 @@ describe("Magic-link verification route", () => {
     expect(html).toContain(token);
     expect(html).toContain('method="post"');
     expect(html).toContain("/customer/profile?setup=1");
+    // The confirmation page shows who is signing in without consuming the link.
+    expect(html).toContain("Buyer Verify Test");
+    expect(html).toContain("buyer-verify@acceptance.example");
+    expect(html).toContain("Nordic Buyer AB");
+    expect(html).toContain("Continue &amp; set up profile");
 
     // The token is still available after GET and is consumed by the POST form.
     const postResponse = await POST(
@@ -103,19 +110,60 @@ describe("Magic-link verification route", () => {
     expect(replay.headers.get("location")).toBe("http://localhost:3000/customer/login?error=invalid");
   });
 
-  it("escapes untrusted query values on the confirmation page and rejects empty tokens", async () => {
+  it("escapes untrusted next values on the confirmation page and explains invalid links", async () => {
     const malicious = `"><script>alert(1)</script>`;
+    const { repo, customer } = await approvedCustomer("buyer-verify-escape@acceptance.example");
+    const link = await customerMagicLinkFor(repo, customer, { purpose: "LOGIN" });
     const response = await GET(
-      new Request(`http://localhost:3000/customer/auth/verify?token=${encodeURIComponent(malicious)}&next=${encodeURIComponent(malicious)}`),
+      new Request(`http://localhost:3000/customer/auth/verify?token=${encodeURIComponent(new URL(link.url).searchParams.get("token")!)}&next=${encodeURIComponent(malicious)}`),
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).not.toContain(malicious);
+    expect(html).not.toContain(`value="${malicious}"`);
     expect(html).toContain("&lt;script&gt;");
+
+    // Unknown / used / expired tokens render a friendly expired page without echoing the token.
+    const invalid = await GET(
+      new Request(`http://localhost:3000/customer/auth/verify?token=${encodeURIComponent(malicious)}`),
+    );
+    expect(invalid.status).toBe(200);
+    const invalidHtml = await invalid.text();
+    expect(invalidHtml).toContain("no longer valid");
+    expect(invalidHtml).toContain("/customer/login?error=invalid");
+    expect(invalidHtml).not.toContain("<script>");
 
     const empty = await GET(new Request("http://localhost:3000/customer/auth/verify", { method: "GET" }));
     expect(empty.status).toBe(303);
     expect(empty.headers.get("location")).toBe("http://localhost:3000/customer/login?error=invalid");
+  });
+
+  it("peeks at token identity without consuming and rejects expired/used tokens", async () => {
+    const { repo, customer } = await approvedCustomer("buyer-verify-peek@acceptance.example");
+    const link = await customerMagicLinkFor(repo, customer, { purpose: "VERIFY_EMAIL" });
+    const token = new URL(link.url).searchParams.get("token")!;
+
+    const preview = await previewCustomerMagicLink({ token });
+    expect(preview).toMatchObject({
+      fullName: "Buyer Verify Test",
+      email: "buyer-verify-peek@acceptance.example",
+      companyName: "Nordic Buyer AB",
+      firstVerification: true,
+    });
+    // Peeking did not consume the token.
+    expect(await previewCustomerMagicLink({ token })).not.toBeNull();
+    expect(await verifyCustomerMagicLink({ token })).not.toBeNull();
+    // Used tokens are no longer previewable or redeemable.
+    expect(await previewCustomerMagicLink({ token })).toBeNull();
+
+    const expired = "expired-token-value";
+    await repo.createCustomerLoginToken({
+      customerUserId: customer.id,
+      tokenHash: sha256(expired),
+      purpose: "LOGIN",
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expect(await previewCustomerMagicLink({ token: expired })).toBeNull();
+    expect(await previewCustomerMagicLink({ token: "" })).toBeNull();
   });
 
   it("consumes activation links through the helper exactly once", async () => {

@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
             requested: false,
             ...(isLocalNoEmail ? { localMode: true } : {}),
             message: isLocalNoEmail
-              ? "Your account is pending review. In local test mode, open Admin → Briefs → this buyer's brief and click Approve Buyer Access to generate a single-use sign-in link."
+              ? "Your account is waiting for approval. In demo mode, an operator can approve it from Admin → Briefs, then generate a sign-in link here."
               : "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.",
           },
           { headers: rateLimitHeaders(emailLimit) },
@@ -53,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
             requested: false,
             ...(isLocalNoEmail ? { localMode: true } : {}),
             message: isLocalNoEmail
-              ? "This buyer account is marked rejected in the local data. Review the brief in Admin → Briefs to approve a buyer for local testing."
+              ? "This buyer account isn't active in the local data. An operator can review the brief in Admin → Briefs to approve a buyer for demo use."
               : "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance.",
           },
           { headers: rateLimitHeaders(emailLimit) },
@@ -78,14 +78,14 @@ export async function POST(request: Request): Promise<Response> {
           nextPath: next ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
         });
         localPreviewUrl = link.url;
-        localMessage = "Sign-in link generated below (no email provider configured, so it is shown here instead of emailed).";
+        localMessage = "No email was sent in demo mode. Your single-use sign-in link is ready below.";
       } else if (!customer) {
         localMessage =
-          "No buyer account exists for that email yet. Submit a brief with this email or open Admin → Briefs, approve a buyer, then request the link again.";
+          "No buyer account uses that email yet. Submit a brief, or have an operator approve the buyer from Admin → Briefs, then try again.";
       } else if (!customer.isActive) {
-        localMessage = "That buyer account is inactive in the local data. Check the buyer record or approve the brief again.";
+        localMessage = "This buyer account is inactive in the local data. An operator can check the buyer record or approve the brief again.";
       } else {
-        localMessage = "That buyer account has no active company membership yet. Approve buyer access from the brief in Admin → Briefs first.";
+        localMessage = "This buyer account has no linked company yet. An operator can approve the buyer from the brief in Admin → Briefs first.";
       }
     } else {
       await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
@@ -111,7 +111,7 @@ export async function POST(request: Request): Promise<Response> {
         {
           requested: true,
           localMode: true,
-          message: localMessage ?? "Local test mode.",
+          message: localMessage ?? "Demo mode.",
           ...(localPreviewUrl ? { localPreviewUrl } : {}),
         },
         { headers: rateLimitHeaders(emailLimit) },

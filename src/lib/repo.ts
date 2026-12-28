@@ -351,6 +351,8 @@ export interface Repository {
   addCustomerMembership(input: { customerUserId: string; companyId: string; role?: CustomerRole }): Promise<CustomerMembership>;
   createCustomerLoginToken(input: { customerUserId: string; tokenHash: string; purpose: "LOGIN" | "VERIFY_EMAIL"; expiresAt: string; ipHash?: string }): Promise<void>;
   consumeCustomerLoginToken(input: { tokenHash: string; purpose: "LOGIN" | "VERIFY_EMAIL" }): Promise<CustomerUser | null>;
+  /** Non-consuming lookup used to show who is signing in before the token is redeemed by POST. */
+  peekCustomerLoginToken(tokenHash: string): Promise<CustomerSessionAuth | null>;
   createCustomerSession(input: { tokenHash: string; customerUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void>;
   getCustomerSession(tokenHash: string): Promise<CustomerSessionAuth | null>;
   revokeCustomerSession(tokenHash: string): Promise<void>;

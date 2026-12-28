@@ -4,8 +4,10 @@ import {
   CUSTOMER_SESSION_COOKIE,
   customerSessionCookieOptions,
   isHttpsRequest,
+  previewCustomerMagicLink,
   safeCustomerNext,
   verifyCustomerMagicLink,
+  type CustomerMagicLinkPreview,
 } from "@/lib/customer-auth";
 import { ipHash } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
@@ -50,6 +52,16 @@ function securityHeaders(): Record<string, string> {
   };
 }
 
+function htmlResponse(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      ...securityHeaders(),
+    },
+  });
+}
+
 function invalidRedirect(origin: string): NextResponse {
   return NextResponse.redirect(new URL("/customer/login?error=invalid", origin), {
     status: 303,
@@ -57,15 +69,7 @@ function invalidRedirect(origin: string): NextResponse {
   });
 }
 
-/**
- * Confirmation page shown before redeeming a magic link. The token is NOT
- * consumed on GET: email security scanners and link previews routinely open
- * links before the buyer does, and consuming on GET would burn the single-use
- * link before the human clicks it. The hidden form POSTs back to this route.
- */
-function confirmationHtml(token: string, next: string): string {
-  const safeToken = escapeHtml(token);
-  const safeNext = escapeHtml(next);
+function pageShell(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -73,7 +77,7 @@ function confirmationHtml(token: string, next: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <title>Confirm sign in — Rexyl Sourcing Desk</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
@@ -108,7 +112,32 @@ function confirmationHtml(token: string, next: string): string {
     }
     h1 { margin: 0 0 8px; font-size: 1.5rem; line-height: 1.25; }
     p { margin: 0 0 18px; font-size: 0.92rem; color: #45585a; }
-    button {
+    .who {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 18px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #f8f4ec;
+      border: 1px solid #e7dbc8;
+    }
+    .avatar {
+      flex: 0 0 auto;
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      background: #a43d35;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .who strong { display: block; font-size: 0.95rem; color: #293b3d; }
+    .who span.line { display: block; font-size: 0.8rem; color: #5a6b6d; word-break: break-word; }
+    button, a.button {
+      display: block;
       width: 100%;
       border: 0;
       border-radius: 8px;
@@ -117,10 +146,12 @@ function confirmationHtml(token: string, next: string): string {
       color: #ffffff;
       font: inherit;
       font-weight: 600;
+      text-align: center;
+      text-decoration: none;
       cursor: pointer;
     }
-    button:hover { background: #81332d; }
-    button:focus-visible { outline: 3px solid #e0b4ae; outline-offset: 2px; }
+    button:hover, a.button:hover { background: #81332d; }
+    button:focus-visible, a.button:focus-visible { outline: 3px solid #e0b4ae; outline-offset: 2px; }
     .meta {
       margin: 16px 0 0;
       font-size: 0.78rem;
@@ -131,17 +162,53 @@ function confirmationHtml(token: string, next: string): string {
 <body>
   <main class="card">
     <span class="brand">Rexyl Sourcing Desk</span>
-    <h1>Confirm sign in</h1>
-    <p>Click below to verify this single-use link and open your buyer portal workspace. For your security, the link is only used when you press the button.</p>
-    <form method="post" action="/customer/auth/verify" autocomplete="off">
-      <input type="hidden" name="token" value="${safeToken}" />
-      <input type="hidden" name="next" value="${safeNext}" />
-      <button type="submit">Continue to buyer portal</button>
-    </form>
-    <p class="meta">This link is single-use and expires automatically. If it has expired, request a fresh sign-in link from the buyer portal login page.</p>
+    ${body}
   </main>
 </body>
 </html>`;
+}
+
+/**
+ * Confirmation page shown before redeeming a magic link. The token is NOT
+ * consumed on GET: email security scanners and link previews routinely open
+ * links before the buyer does, and consuming on GET would burn the single-use
+ * link before the human clicks it. The hidden form POSTs back to this route.
+ */
+function confirmationHtml(token: string, next: string, preview: CustomerMagicLinkPreview): string {
+  const safeToken = escapeHtml(token);
+  const safeNext = escapeHtml(next);
+  const initial = escapeHtml((preview.fullName.trim()[0] || preview.email[0] || "R").toUpperCase());
+  const company = preview.companyName ? ` · ${escapeHtml(preview.companyName)}` : "";
+  const body = `
+    <h1>Confirm sign in</h1>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">${initial}</span>
+      <div>
+        <strong>${escapeHtml(preview.fullName)}</strong>
+        <span class="line">${escapeHtml(preview.email)}${company}</span>
+      </div>
+    </div>
+    <p>${
+      preview.firstVerification
+        ? "This is your first sign-in. Confirm below to verify your email and finish setting up your buyer workspace."
+        : "Confirm below to open your buyer portal workspace."
+    }</p>
+    <form method="post" action="/customer/auth/verify" autocomplete="off">
+      <input type="hidden" name="token" value="${safeToken}" />
+      <input type="hidden" name="next" value="${safeNext}" />
+      <button type="submit">${preview.firstVerification ? "Continue &amp; set up profile" : "Continue to buyer portal"}</button>
+    </form>
+    <p class="meta">For your security, this single-use link is only redeemed when you press the button. If this is not you, simply close this page.</p>`;
+  return pageShell("Confirm sign in — Rexyl Sourcing Desk", body);
+}
+
+function invalidLinkHtml(): string {
+  const body = `
+    <h1>This sign-in link is no longer valid</h1>
+    <p>Sign-in links are single-use and time-limited. Request a fresh link from the buyer portal to continue.</p>
+    <a class="button" href="/customer/login?error=invalid">Request a fresh sign-in link</a>
+    <p class="meta">If you already requested a newer link, the most recent one is the only active link.</p>`;
+  return pageShell("Sign-in link expired — Rexyl Sourcing Desk", body);
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -152,13 +219,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!token || token.length > MAX_TOKEN_LENGTH || rawNext.length > 1024) {
     return invalidRedirect(origin);
   }
-  return new Response(confirmationHtml(token, rawNext), {
-    status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      ...securityHeaders(),
-    },
-  });
+  let preview: CustomerMagicLinkPreview | null = null;
+  try {
+    preview = await previewCustomerMagicLink({ token });
+  } catch {
+    preview = null;
+  }
+  if (!preview) return htmlResponse(invalidLinkHtml());
+  return htmlResponse(confirmationHtml(token, rawNext, preview));
 }
 
 export async function POST(request: Request): Promise<Response> {

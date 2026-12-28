@@ -1192,6 +1192,27 @@ export class PostgresRepository implements Repository {
     });
   }
 
+  async peekCustomerLoginToken(tokenHash: string): Promise<CustomerSessionAuth | null> {
+    const tokens = await this.sql`
+      select t.customer_user_id
+      from customer_login_tokens t
+      join customer_users cu on cu.id = t.customer_user_id and cu.is_active
+      where t.token_hash = ${tokenHash}
+        and t.used_at is null
+        and t.expires_at > now()
+      limit 1
+    `;
+    const customerUserId = tokens[0]?.customer_user_id;
+    if (!customerUserId) return null;
+    const customers = await this.sql`
+      select * from customer_users where id = ${customerUserId} and is_active limit 1
+    `;
+    if (!customers[0]) return null;
+    const memberships = await this.listCustomerMemberships(customers[0].id);
+    if (memberships.length === 0) return null;
+    return { customer: mapCustomer(customers[0]), memberships };
+  }
+
   async createCustomerSession(input: { tokenHash: string; customerUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
     await this.sql`
       insert into customer_sessions (customer_user_id, token_hash, expires_at, ip_hash, user_agent)

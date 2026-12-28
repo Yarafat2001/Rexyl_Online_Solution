@@ -848,6 +848,16 @@ export class MemoryRepository implements Repository {
     return this.publicCustomer(customer);
   }
 
+  async peekCustomerLoginToken(tokenHash: string): Promise<CustomerSessionAuth | null> {
+    const token = this.state.customerLoginTokens.find((item) => item.tokenHash === tokenHash && !item.usedAt);
+    if (!token || new Date(token.expiresAt).getTime() <= Date.now()) return null;
+    const customer = this.state.customers.find((item) => item.id === token.customerUserId && item.isActive);
+    if (!customer) return null;
+    const memberships = await this.listCustomerMemberships(customer.id);
+    if (memberships.length === 0) return null;
+    return { customer: this.publicCustomer(customer), memberships };
+  }
+
   async createCustomerSession(input: { tokenHash: string; customerUserId: string; expiresAt: string; ipHash?: string; userAgent?: string }): Promise<void> {
     this.state.customerSessions.push({
       tokenHash: input.tokenHash,

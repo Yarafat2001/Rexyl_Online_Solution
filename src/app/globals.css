@@ -13042,30 +13042,31 @@ body.ask-window-moving {
   font-size: 0.78rem;
   color: var(--muted);
 }
-.cp-auth-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  margin-bottom: 14px;
-}
-.cp-auth-tab {
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
+.cp-auth-alt {
+  margin: 2px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
   color: var(--muted);
-  font: 600 0.82rem/1.2 var(--font-sans);
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
-.cp-auth-tab.is-active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(15, 23, 20, 0.1);
+.cp-auth-switch {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--red);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cp-auth-switch:hover {
+  color: var(--red-hover);
+}
+.cp-auth-switch:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 .cp-local-preview {
   margin-top: 12px;

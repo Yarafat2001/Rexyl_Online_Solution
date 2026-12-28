@@ -348,6 +348,34 @@ export async function verifyCustomerMagicLink(input: {
   return { customer, sessionToken, firstVerification: matchedPurpose === "VERIFY_EMAIL" };
 }
 
+export type CustomerMagicLinkPreview = {
+  fullName: string;
+  email: string;
+  companyName: string | null;
+  firstVerification: boolean;
+};
+
+/**
+ * Read-only lookup for the confirmation screen: shows who the link belongs to
+ * without consuming it. Returns null for unknown, used, expired or inactive
+ * tokens, or for customers that still lack approval/membership.
+ */
+export async function previewCustomerMagicLink(input: { token: string }): Promise<CustomerMagicLinkPreview | null> {
+  if (!input.token || input.token.length > 512) return null;
+  const repo = await getRepo();
+  const auth = await repo.peekCustomerLoginToken(sha256(input.token));
+  if (!auth) return null;
+  if (process.env.NEXT_PUBLIC_EXPERIMENT === "1" && auth.customer.status !== "APPROVED") return null;
+  const membership = auth.memberships.find((item) => item.isActive);
+  if (!membership) return null;
+  return {
+    fullName: auth.customer.fullName,
+    email: auth.customer.email,
+    companyName: membership.companyName ?? null,
+    firstVerification: !auth.customer.emailVerifiedAt,
+  };
+}
+
 export function belongsToCompany(auth: CustomerSessionAuth, companyId: string): boolean {
   return auth.memberships.some((membership) => membership.isActive && membership.companyId === companyId);
 }

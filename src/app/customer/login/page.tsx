@@ -39,17 +39,26 @@ export default async function CustomerLoginPage({
         <div className="card login-panel">
           <h1 style={{ fontSize: "1.6rem", marginBottom: 6 }}>Buyer portal sign in</h1>
           <p className="small muted" style={{ marginBottom: 18 }}>
-            Enter the business email used on your approved sourcing brief. We will email you a secure, single-use link to open your workspace.
+            {localMode
+              ? "Enter the business email used on your approved sourcing brief to generate a secure, single-use sign-in link."
+              : "Enter the business email used on your approved sourcing brief. We will email you a secure, single-use link to open your workspace."}
           </p>
           {localMode ? (
             <div className="callout" role="status" style={{ marginBottom: 14 }}>
-              <strong style={{ display: "block", marginBottom: 4 }}>Local test mode</strong>
+              <strong style={{ display: "block", marginBottom: 4 }}>Demo mode</strong>
               <p className="small" style={{ margin: 0 }}>
-                No email provider is configured on this machine, so sign-in links appear right in the browser instead of
-                being emailed. Only buyers approved on a brief can sign in: open{" "}
-                <Link href="/admin/login">Admin</Link> → Briefs → choose the brief →{" "}
-                <strong>Approve Buyer Access</strong>. Or enter the approved buyer&apos;s email below to generate a link here.
+                Email delivery isn&apos;t configured on this computer, so sign-in links appear on screen instead of in
+                your inbox.
               </p>
+              <details style={{ marginTop: 8 }}>
+                <summary className="small" style={{ cursor: "pointer", fontWeight: 600, color: "var(--ink)" }}>
+                  Demo operator: how to approve a buyer
+                </summary>
+                <p className="small" style={{ margin: "6px 0 0" }}>
+                  Sign in to <Link href="/admin/login">Admin</Link> → Briefs → open the buyer&apos;s brief → click{" "}
+                  <strong>Approve Buyer Access</strong>, then open or copy the single-use link shown on that brief page.
+                </p>
+              </details>
             </div>
           ) : null}
           {notice ? (
@@ -73,7 +82,7 @@ export default async function CustomerLoginPage({
             </div>
           ) : null}
           <Suspense fallback={<p className="small muted">Loading sign-in form…</p>}>
-            <CustomerLoginForm />
+            <CustomerLoginForm localMode={localMode} />
           </Suspense>
         </div>
         <p className="small muted login-footnote">
