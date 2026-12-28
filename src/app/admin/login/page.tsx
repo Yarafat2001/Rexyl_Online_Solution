@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import { RexylLogo } from "@/components/brand-logo";
 import { currentStaff } from "@/lib/auth";
-import { config } from "@/lib/config";
-import { getRepo } from "@/lib/repo-index";
 import { site } from "@/content/site";
 import { noticeFrom } from "@/lib/notices";
-import { DEMO_BUYER, DEMO_STAFF } from "@/lib/demo-accounts";
-import { isLoopbackAppUrl, isLoopbackHostHeaders } from "@/lib/customer-auth";
 
 export const metadata: Metadata = {
   title: "Admin Sign In — Rexyl Sourcing Desk",
@@ -44,24 +39,9 @@ export default async function AdminLoginPage({
   if (staff) redirect("/admin");
   const notice = noticeFrom(await searchParams);
 
-  const repo = await getRepo();
-  const hdrs = await headers();
-  const showTestCredentials =
-    repo.kind === "memory" && isLoopbackHostHeaders(hdrs) && isLoopbackAppUrl(config.appUrl);
-  const testCredentials = showTestCredentials
-    ? {
-        staff: DEMO_STAFF.map((account) => ({ ...account })),
-        buyer: {
-          email: DEMO_BUYER.email,
-          password: DEMO_BUYER.password,
-          companyName: DEMO_BUYER.companyName,
-        },
-      }
-    : null;
-
   return (
     <main className="login-page admin-login-page" id="main">
-      <div className="login-wrap">
+      <div className="login-wrap admin-login-wrap">
         <div className="login-header">
           <Link href="/" className="brand">
             <RexylLogo variant="dark" height={36} />
@@ -72,62 +52,27 @@ export default async function AdminLoginPage({
           </div>
         </div>
 
-        <div className="login-grid admin-login-grid">
-          <div className="card login-panel login-panel-admin">
-            <div className="login-panel-head">
-              <p className="login-eyebrow">Internal workspace</p>
-              <h1 style={{ fontSize: "1.65rem", marginBottom: 6 }}>Rexyl Admin Console</h1>
-              <p className="small muted" style={{ margin: 0 }}>
-                For Rexyl Super Admin (MD/CEO) and Admin staff only.
-              </p>
-            </div>
-            {notice ? (
-              <div
-                className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"}
-                role="status"
-                style={{ marginBottom: 14 }}
-              >
-                {notice.message}
-              </div>
-            ) : null}
-            <Suspense fallback={<p className="small muted">Loading sign-in controls…</p>}>
-              <LoginForm testCredentials={testCredentials} />
-            </Suspense>
-          </div>
-
-          <aside className="card login-panel login-access" aria-labelledby="access-model-title">
-            <div className="login-access-top">
+        <div className="admin-login-card">
+          <aside className="admin-access" aria-labelledby="access-model-title">
+            <div className="admin-access-head">
               <div>
                 <p className="login-eyebrow">Access model</p>
                 <h2 id="access-model-title">Two roles. One secure desk.</h2>
               </div>
-              <span className="login-access-badge">Strict access</span>
-            </div>
-            <p className="login-access-sub">Clear boundaries keep sensitive work with the MD.</p>
-
-            <div className="login-access-visual" aria-hidden="true">
-              <span className="login-visual-grid" />
-              <span className="login-visual-ring ring-one" />
-              <span className="login-visual-ring ring-two" />
-              <span className="login-visual-beam" />
-              <div className="login-visual-core">
+              <span className="admin-shield" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 9.7 4.1-1.3 7-5.3 7-9.7V6l-7-3Z" />
                   <path d="m9 12 2 2 4-4" />
                 </svg>
-                <strong>Rexyl Desk</strong>
-                <span>Role checked at sign-in</span>
-              </div>
-              <span className="login-visual-pill pill-md">MD</span>
-              <span className="login-visual-pill pill-admin">Admin</span>
+              </span>
             </div>
+            <p className="admin-access-sub">Clear boundaries keep sensitive work with the MD.</p>
 
             <div className="login-role-grid">
-              {ACCESS_ROLES.map((role, index) => (
+              {ACCESS_ROLES.map((role) => (
                 <article
                   key={role.code}
                   className={`login-role-card${role.primary ? " is-primary" : ""}`}
-                  style={{ animationDelay: `${160 + index * 140}ms` }}
                 >
                   <div className="login-role-head">
                     <span className="login-role-icon" aria-hidden="true">
@@ -161,13 +106,31 @@ export default async function AdminLoginPage({
               ))}
             </div>
 
-            <p className="login-access-note">
-              <span className="login-access-note-dot" aria-hidden="true" />
-              <span>
-                Buyers sign in separately at the <Link href="/customer/login">Buyer Portal</Link>.
-              </span>
+            <p className="admin-access-note">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 9.7 4.1-1.3 7-5.3 7-9.7V6l-7-3Z" />
+              </svg>
+              <span>Role checked at every sign-in.</span>
             </p>
           </aside>
+
+          <section className="admin-auth" aria-labelledby="admin-login-title">
+            <p className="login-eyebrow">Internal workspace</p>
+            <h1 id="admin-login-title">Rexyl Admin Console</h1>
+            <p className="admin-auth-lead">For Rexyl Super Admin (MD/CEO) and Admin staff only.</p>
+            {notice ? (
+              <div
+                className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"}
+                role="status"
+                style={{ marginBottom: 14 }}
+              >
+                {notice.message}
+              </div>
+            ) : null}
+            <Suspense fallback={<p className="small muted">Loading sign-in controls…</p>}>
+              <LoginForm />
+            </Suspense>
+          </section>
         </div>
 
         <p className="small muted login-footnote">

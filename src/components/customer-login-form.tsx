@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { PasswordInput } from "@/components/password-input";
 
 type LoginMode = "link" | "password";
 
@@ -174,17 +175,13 @@ export function CustomerLoginForm() {
         {mode === "password" ? (
           <div className="field" style={{ marginBottom: 0 }}>
             <label className="label" htmlFor="customer-password">Password</label>
-            <input
+            <PasswordInput
               id="customer-password"
               name="password"
-              type="password"
-              className="input"
-              autoComplete="current-password"
-              placeholder="Enter your portal password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={setPassword}
+              placeholder="Enter your portal password"
               minLength={8}
-              required
             />
           </div>
         ) : null}

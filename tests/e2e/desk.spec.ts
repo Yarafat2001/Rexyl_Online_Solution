@@ -133,28 +133,36 @@ test("a buyer can complete the four-step brief wizard", async ({ page }) => {
   await expect(page.locator(".timeline")).toContainText("Submitted");
 });
 
-test("admin sign-in explains both roles and lists plain-language test accounts", async ({ page }) => {
+test("admin sign-in shows a simple access panel and password visibility toggle", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/login");
   await expect(page.getByRole("heading", { name: "Two roles. One secure desk." })).toBeVisible();
   await expect(page.locator(".login-role-card")).toHaveCount(2);
-  await expect(page.locator(".login-access")).toContainText("Super Admin");
-  await expect(page.locator(".login-access")).toContainText("Desk operations");
-  await expect(page.locator("main")).not.toContainText(/Demo Quick Fill|Demo mode/i);
+  await expect(page.locator(".admin-access")).toContainText("Super Admin");
+  await expect(page.locator(".admin-access")).toContainText("Desk operations");
 
-  const testCard = page.locator(".login-test-card");
-  if (await testCard.count()) {
-    await expect(testCard).toContainText("Test accounts");
-    await expect(testCard).toContainText("md@rexyl.net");
-    await expect(testCard).toContainText("admin@rexyl.net");
-    await expect(testCard).toContainText("ngicain20@gmail.com");
-    await expect(testCard).toContainText("BuyerDemo!2026");
-    await expect(testCard).toContainText("ABC Company");
-    await expect(testCard.getByRole("link", { name: /Open Buyer Portal/ })).toHaveAttribute(
-      "href",
-      "/customer/login?mode=password",
-    );
-  }
+  // Test credentials and buyer help links are not exposed in the UI.
+  const main = page.locator("main");
+  await expect(main).not.toContainText(/Demo Quick Fill|Demo mode/i);
+  await expect(main).not.toContainText(/Test accounts|Local testing/i);
+  await expect(main).not.toContainText("ChangeMe!2026");
+  await expect(main).not.toContainText("BuyerDemo!2026");
+  await expect(main).not.toContainText("ngicain20@gmail.com");
+  await expect(main).not.toContainText("New buyer?");
+  await expect(main).not.toContainText("Already approved?");
+
+  // The simple access panel sits on the left; the sign-in form is on the right.
+  const accessX = (await page.locator(".admin-access").boundingBox())?.x ?? 0;
+  const authX = (await page.locator(".admin-auth").boundingBox())?.x ?? 0;
+  expect(accessX).toBeLessThan(authX);
+
+  // Password visibility toggle.
+  const password = page.locator("#password");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
 
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -165,16 +173,10 @@ test("admin sign-in explains both roles and lists plain-language test accounts",
   }
 });
 
-test("local test account shortcut (memory) or staff credentials (Postgres) signs into the Admin console", async ({ page }) => {
+test("staff credentials sign into the Admin console", async ({ page }) => {
   await page.goto("/admin/login");
-  const shortcut = page.getByRole("button", { name: "Use Admin test account" });
-  if (await shortcut.count()) {
-    // The test account card is shown only with the local memory adapter on loopback.
-    await shortcut.click();
-  } else {
-    await page.fill("#email", "admin@rexyl.net");
-    await page.fill("#password", "ChangeMe!2026");
-  }
+  await page.fill("#email", "admin@rexyl.net");
+  await page.fill("#password", "ChangeMe!2026");
   await expect(page.locator("#email")).toHaveValue("admin@rexyl.net");
   await expect(page.locator("#password")).toHaveValue("ChangeMe!2026");
   await page.getByRole("button", { name: /sign in to admin/i }).click();
@@ -213,6 +215,11 @@ test("buyer sign-in is clean and the ABC test buyer can open the portal with a p
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/customer/login?mode=password");
   await expect(page.getByRole("button", { name: "Password", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#customer-password")).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.locator("#customer-password")).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(page.locator("#customer-password")).toHaveAttribute("type", "password");
   await page.fill("#customer-email", "ngicain20@gmail.com");
   await page.fill("#customer-password", "BuyerDemo!2026");
   await page.getByRole("button", { name: "Sign in to portal" }).click();
