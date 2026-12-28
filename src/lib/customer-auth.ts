@@ -56,6 +56,18 @@ function loopbackHostFromHeaders(hdrs: HeaderReader): string {
   return (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
 }
 
+export function isLoopbackHostHeaders(hdrs: HeaderReader): boolean {
+  return isLoopbackHost(loopbackHostFromHeaders(hdrs));
+}
+
+export function isLoopbackAppUrl(value: string = config.appUrl): boolean {
+  try {
+    return isLoopbackUrlHostname(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Local developer convenience: only when NO email provider is configured and
  * the request arrives on a strict loopback host do we reveal a sign-in link in
@@ -64,7 +76,7 @@ function loopbackHostFromHeaders(hdrs: HeaderReader): string {
  */
 export function isLocalPreviewMode(hdrs: HeaderReader): boolean {
   if (config.email.provider) return false;
-  return isLoopbackHost(loopbackHostFromHeaders(hdrs));
+  return isLoopbackHostHeaders(hdrs);
 }
 
 function isLoopbackUrlHostname(hostname: string): boolean {

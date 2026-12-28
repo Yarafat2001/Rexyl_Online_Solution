@@ -7,6 +7,8 @@ import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { getRepo } from "@/lib/repo-index";
 import { processOutbox } from "@/lib/outbox";
 
+const GENERIC_SENT_MESSAGE = "If a customer account exists for that email, a single-use sign-in link has been sent.";
+
 /**
  * Request a passwordless customer sign-in link. The response is intentionally
  * identical for known and unknown emails (anti-enumeration).
@@ -39,10 +41,7 @@ export async function POST(request: Request): Promise<Response> {
         return ok(
           {
             requested: false,
-            ...(isLocalNoEmail ? { localMode: true } : {}),
-            message: isLocalNoEmail
-              ? "Your account is waiting for approval. In demo mode, an operator can approve it from Admin → Briefs, then generate a sign-in link here."
-              : "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.",
+            message: "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.",
           },
           { headers: rateLimitHeaders(emailLimit) },
         );
@@ -51,17 +50,13 @@ export async function POST(request: Request): Promise<Response> {
         return ok(
           {
             requested: false,
-            ...(isLocalNoEmail ? { localMode: true } : {}),
-            message: isLocalNoEmail
-              ? "This buyer account isn't active in the local data. An operator can review the brief in Admin → Briefs to approve a buyer for demo use."
-              : "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance.",
+            message: "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance.",
           },
           { headers: rateLimitHeaders(emailLimit) },
         );
       }
     }
-    let localPreviewUrl: string | undefined;
-    let localMessage: string | undefined;
+
     if (isLocalNoEmail) {
       const customer = await repo.getCustomerByEmail(email);
       const memberships = customer ? await repo.listCustomerMemberships(customer.id) : [];
@@ -70,57 +65,63 @@ export async function POST(request: Request): Promise<Response> {
         customer.isActive &&
         (process.env.NEXT_PUBLIC_EXPERIMENT !== "1" || customer.status === "APPROVED") &&
         memberships.length > 0;
-      if (eligible) {
-        const isFirstVerification = !customer.emailVerifiedAt;
-        const link = await customerMagicLinkFor(repo, customer, {
-          purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
-          ipHash: ip,
-          nextPath: next ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
-        });
-        localPreviewUrl = link.url;
-        localMessage = "No email was sent in demo mode. Your single-use sign-in link is ready below.";
-      } else if (!customer) {
-        localMessage =
-          "No buyer account uses that email yet. Submit a brief, or have an operator approve the buyer from Admin → Briefs, then try again.";
-      } else if (!customer.isActive) {
-        localMessage = "This buyer account is inactive in the local data. An operator can check the buyer record or approve the brief again.";
-      } else {
-        localMessage = "This buyer account has no linked company yet. An operator can approve the buyer from the brief in Admin → Briefs first.";
+      if (!customer) {
+        return ok(
+          {
+            requested: false,
+            message: "No buyer portal account matches that email. Check the address or start a sourcing brief.",
+          },
+          { headers: rateLimitHeaders(emailLimit) },
+        );
       }
-    } else {
-      await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
-      const drain = async () => {
-        try {
-          await processOutbox(repo, { limit: 5, workerId: "request-inline" });
-        } catch (error) {
-          console.error(JSON.stringify({
-            level: "error",
-            msg: "outbox.inline_drain_failed",
-            error: error instanceof Error ? error.message : String(error),
-          }));
-        }
-      };
-      if (!config.email.provider || repo.kind === "memory") {
-        await drain();
-      } else {
-        after(drain);
+      if (!eligible) {
+        return ok(
+          {
+            requested: false,
+            message: !customer.isActive
+              ? "This buyer account is not active. Please contact sourcing@rexyl.net for assistance."
+              : "This buyer account is not linked to a company yet. Please contact sourcing@rexyl.net for assistance.",
+          },
+          { headers: rateLimitHeaders(emailLimit) },
+        );
       }
-    }
-    if (isLocalNoEmail) {
+      const isFirstVerification = !customer.emailVerifiedAt;
+      const link = await customerMagicLinkFor(repo, customer, {
+        purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
+        ipHash: ip,
+        nextPath: next ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
+      });
       return ok(
         {
           requested: true,
-          localMode: true,
-          message: localMessage ?? "Demo mode.",
-          ...(localPreviewUrl ? { localPreviewUrl } : {}),
+          message: "Your secure, single-use sign-in link is ready below.",
+          localPreviewUrl: link.url,
         },
         { headers: rateLimitHeaders(emailLimit) },
       );
     }
+
+    await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
+    const drain = async () => {
+      try {
+        await processOutbox(repo, { limit: 5, workerId: "request-inline" });
+      } catch (error) {
+        console.error(JSON.stringify({
+          level: "error",
+          msg: "outbox.inline_drain_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
+    };
+    if (!config.email.provider || repo.kind === "memory") {
+      await drain();
+    } else {
+      after(drain);
+    }
     return ok(
       {
         requested: true,
-        message: "If a customer account exists for that email, a single-use sign-in link has been sent.",
+        message: GENERIC_SENT_MESSAGE,
       },
       { headers: rateLimitHeaders(emailLimit) },
     );
@@ -129,7 +130,7 @@ export async function POST(request: Request): Promise<Response> {
     return ok(
       {
         requested: true,
-        message: "If a customer account exists for that email, a single-use sign-in link has been sent.",
+        message: GENERIC_SENT_MESSAGE,
       },
       { headers: rateLimitHeaders(emailLimit) },
     );

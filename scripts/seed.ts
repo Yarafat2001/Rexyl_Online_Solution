@@ -21,6 +21,7 @@ import type { Requirements } from "../src/domain/brief";
 import type { TransitionExtras } from "../src/lib/repo";
 import type { StaffUser } from "../src/lib/types";
 import { ensureSeedStaffAccount } from "../src/lib/seed-staff";
+import { DEMO_BUYER } from "../src/lib/demo-accounts";
 
 async function main(): Promise<void> {
 for (const file of [".env.local", ".env"]) {
@@ -95,6 +96,7 @@ const companySeeds: CompanySeed[] = [
   { name: "Gulf Apparel LLC", countryCode: "AE", website: "gulf-apparel.example", industry: "Distributor", ownerId: admin.id },
   { name: "Kiyomi Trading", countryCode: "JP", website: "kiyomi-trading.example", industry: "Trading house", ownerId: admin.id },
   { name: "Atlas Workwear", countryCode: "GB", website: "atlas-workwear.example", industry: "Workwear brand", ownerId: admin.id },
+  { name: DEMO_BUYER.companyName, countryCode: DEMO_BUYER.countryCode, website: DEMO_BUYER.domain, industry: DEMO_BUYER.industry, ownerId: admin.id },
 ];
 
 const companies = new Map<string, { id: string; name: string; countryCode: string; website: string }>();
@@ -132,6 +134,13 @@ const contactSeeds: ContactSeed[] = [
   { companyName: "Gulf Apparel LLC", fullName: "Omar Haddad", email: "omar@gulf-apparel.example", phone: "+971 4 555 0122", roleTitle: "Category Manager" },
   { companyName: "Kiyomi Trading", fullName: "Yuki Tanaka", email: "yuki@kiyomi-trading.example", phone: "+81 3 5555 0188", roleTitle: "Merchandiser" },
   { companyName: "Atlas Workwear", fullName: "Ben Carter", email: "ben@atlas-workwear.example", phone: "+44 20 5555 0177", roleTitle: "Operations Lead" },
+  {
+    companyName: DEMO_BUYER.companyName,
+    fullName: DEMO_BUYER.fullName,
+    email: DEMO_BUYER.email,
+    phone: DEMO_BUYER.phone,
+    roleTitle: DEMO_BUYER.roleTitle,
+  },
 ];
 
 for (const seed of contactSeeds) {
@@ -145,6 +154,33 @@ for (const seed of contactSeeds) {
   });
 }
 log(`${contactSeeds.length} contacts`);
+
+/* ------------------------------------------------------------- buyer account */
+
+const demoBuyerCompany = company(DEMO_BUYER.companyName);
+const demoBuyerEnrollment = await repo.ensureCustomerForInquiry({
+  email: DEMO_BUYER.email,
+  fullName: DEMO_BUYER.fullName,
+  phone: DEMO_BUYER.phone,
+  roleTitle: DEMO_BUYER.roleTitle,
+  companyId: demoBuyerCompany.id,
+  status: "APPROVED",
+});
+await repo.setCustomerStatus({
+  customerUserId: demoBuyerEnrollment.customer.id,
+  status: "APPROVED",
+  approvedByStaffId: md.id,
+});
+await repo.addCustomerMembership({
+  customerUserId: demoBuyerEnrollment.customer.id,
+  companyId: demoBuyerCompany.id,
+  role: "COMPANY_ADMIN",
+});
+await repo.setCustomerPasswordHash(
+  demoBuyerEnrollment.customer.id,
+  await hashPassword(DEMO_BUYER.password),
+);
+log(`buyer ${DEMO_BUYER.email} (${DEMO_BUYER.companyName})`);
 
 /* -------------------------------------------------------------------- briefs */
 
@@ -420,7 +456,9 @@ try {
   await sql.end({ timeout: 5 });
 }
 
-log("complete. Sign in with admin@rexyl.net using the configured SEED_STAFF_PASSWORD; existing accounts keep their current passwords.");
+log(
+  `complete. Staff: sign in with admin@rexyl.net using the configured SEED_STAFF_PASSWORD. Buyer portal test: ${DEMO_BUYER.email} / ${DEMO_BUYER.password} (${DEMO_BUYER.companyName}).`,
+);
 process.exit(0);
 }
 

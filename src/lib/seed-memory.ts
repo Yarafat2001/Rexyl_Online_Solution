@@ -6,6 +6,8 @@ import type {
   BriefMessage,
   Company,
   Contact,
+  CustomerMembership,
+  CustomerUser,
   KbSource,
   StaffUser,
   Task,
@@ -15,6 +17,7 @@ import type { Stage } from "@/domain/stages";
 import { STAGE_TO_COMMERCIAL } from "@/domain/commercial";
 import type { StaffRole } from "@/domain/permissions";
 import { categoryDetails } from "@/content/categories";
+import { DEMO_BUYER } from "@/lib/demo-accounts";
 
 /**
  * Demo dataset for the in-memory adapter.
@@ -50,6 +53,7 @@ const CO = {
   gulf: "11111111-1111-4111-8111-111111111104",
   kiyomi: "11111111-1111-4111-8111-111111111105",
   atlas: "11111111-1111-4111-8111-111111111106",
+  abc: "11111111-1111-4111-8111-111111111107",
 };
 
 const STAFF = {
@@ -64,10 +68,75 @@ const CT = {
   omar: "33333333-3333-4333-8333-333333333304",
   yuki: "33333333-3333-4333-8333-333333333305",
   ben: "33333333-3333-4333-8333-333333333306",
+  abc: "33333333-3333-4333-8333-333333333307",
 };
+
+const DEMO_ACCOUNT = {
+  customerId: "55555555-5555-4555-8555-555555555501",
+  membershipId: "66666666-6666-4666-8666-666666666601",
+};
+
+export type SeedCustomer = CustomerUser & { passwordHash: string };
+
+export type SeedDemoBuyer = {
+  company: Company;
+  contact: Contact;
+  customer: SeedCustomer;
+  membership: CustomerMembership;
+};
+
+/** The approved ABC Company buyer used for local and deployed testing. */
+export function seedDemoBuyerRecords(): SeedDemoBuyer {
+  const companyRecord = company(
+    CO.abc,
+    DEMO_BUYER.companyName,
+    DEMO_BUYER.countryCode,
+    DEMO_BUYER.domain,
+    DEMO_BUYER.industry,
+    STAFF.admin,
+    "Referral",
+  );
+  const contactRecord = contact(
+    CT.abc,
+    CO.abc,
+    DEMO_BUYER.fullName,
+    DEMO_BUYER.email,
+    DEMO_BUYER.phone,
+    DEMO_BUYER.roleTitle,
+    true,
+  );
+  const customer: SeedCustomer = {
+    id: DEMO_ACCOUNT.customerId,
+    email: DEMO_BUYER.email,
+    fullName: DEMO_BUYER.fullName,
+    phone: DEMO_BUYER.phone,
+    status: "APPROVED",
+    isActive: true,
+    emailVerifiedAt: daysAgo(14),
+    createdAt: daysAgo(30),
+    passwordHash: hash(DEMO_BUYER.password),
+  };
+  const membership: CustomerMembership = {
+    id: DEMO_ACCOUNT.membershipId,
+    customerUserId: DEMO_ACCOUNT.customerId,
+    companyId: CO.abc,
+    companyName: DEMO_BUYER.companyName,
+    role: "COMPANY_ADMIN",
+    isActive: true,
+    createdAt: daysAgo(30),
+  };
+  return {
+    company: companyRecord,
+    contact: contactRecord,
+    customer,
+    membership,
+  };
+}
 
 export type MemorySeed = {
   staff: Array<StaffUser & { passwordHash: string }>;
+  customers: SeedCustomer[];
+  customerMemberships: CustomerMembership[];
   companies: Company[];
   contacts: Contact[];
   briefs: Brief[];
@@ -167,6 +236,7 @@ function brief(seed: BriefSeed): Brief {
 }
 
 export function seedMemory(): MemorySeed {
+  const demoBuyer = seedDemoBuyerRecords();
   const companies: Company[] = [
     company(CO.nordic, "Nordic Buyer AB", "SE", "nordic-buyer.example", "Apparel retail", STAFF.admin, "LinkedIn"),
     company(CO.hudson, "Hudson & Co", "US", "hudson-co.example", "Department store", STAFF.admin, "Referral"),
@@ -174,6 +244,7 @@ export function seedMemory(): MemorySeed {
     company(CO.gulf, "Gulf Apparel LLC", "AE", "gulf-apparel.example", "Distributor", STAFF.admin, "Event"),
     company(CO.kiyomi, "Kiyomi Trading", "JP", "kiyomi-trading.example", "Trading house", STAFF.admin, "Referral"),
     company(CO.atlas, "Atlas Workwear", "GB", "atlas-workwear.example", "Workwear brand", STAFF.admin, "Outbound"),
+    demoBuyer.company,
   ];
 
   const contacts: Contact[] = [
@@ -183,6 +254,7 @@ export function seedMemory(): MemorySeed {
     contact(CT.omar, CO.gulf, "Omar Haddad", "omar@gulf-apparel.example", "+971 4 555 0122", "Category Manager", true),
     contact(CT.yuki, CO.kiyomi, "Yuki Tanaka", "yuki@kiyomi-trading.example", "+81 3 5555 0188", "Merchandiser", true),
     contact(CT.ben, CO.atlas, "Ben Carter", "ben@atlas-workwear.example", "+44 20 5555 0177", "Operations Lead", true),
+    demoBuyer.contact,
   ];
 
   const briefs: Brief[] = [
@@ -746,6 +818,8 @@ export function seedMemory(): MemorySeed {
       staff(STAFF.md, "md@rexyl.net", "Khairul Alam", "MD", "ChangeMe!2026"),
       staff(STAFF.admin, "admin@rexyl.net", "Desk Admin", "ADMIN", "ChangeMe!2026"),
     ],
+    customers: [demoBuyer.customer],
+    customerMemberships: [demoBuyer.membership],
     companies,
     contacts,
     briefs,

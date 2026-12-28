@@ -91,7 +91,7 @@ import {
 import { PIPELINE_META, STAGE_TO_COMMERCIAL, type CommercialStage } from "@/domain/commercial";
 import type { StaffRole } from "@/domain/permissions";
 import { addBusinessHours, hoursRemaining, slaState } from "@/lib/sla";
-import { seedMemory } from "@/lib/seed-memory";
+import { seedDemoBuyerRecords, seedMemory } from "@/lib/seed-memory";
 import { isLocalDiskStoreEnabled, readLocalJson, writeLocalJsonAtomic } from "@/lib/local-store";
 
 const DESK_STATE_FILE = "desk-state.json";
@@ -271,10 +271,12 @@ export class MemoryRepository implements Repository {
   private persistEnabled: boolean;
 
   constructor(options: { seed?: boolean; persist?: boolean } = {}) {
-    this.persistEnabled = options.persist !== false && options.seed !== false && isLocalDiskStoreEnabled();
+    const seedData = options.seed !== false;
+    this.persistEnabled = options.persist !== false && seedData && isLocalDiskStoreEnabled();
     const restored = this.persistEnabled ? this.loadFromDisk() : null;
-    this.state = restored ?? this.buildSeed(options.seed !== false);
-    if (this.persistEnabled && !restored) {
+    this.state = restored ?? this.buildSeed(seedData);
+    const buyerChanged = seedData ? this.ensureSeedBuyer() : false;
+    if (this.persistEnabled && (!restored || buyerChanged)) {
       try {
         this.persistToDisk();
       } catch (error) {
@@ -342,8 +344,8 @@ export class MemoryRepository implements Repository {
         hasActiveSuperAdmin: false,
         enabled: true,
       },
-      customers: [],
-      customerMemberships: [],
+      customers: seed ? seed.customers.map((customer) => ({ ...customer })) : [],
+      customerMemberships: seed ? seed.customerMemberships.map((membership) => ({ ...membership })) : [],
       customerLoginTokens: [],
       customerSessions: [],
       quotations: [],
@@ -387,6 +389,79 @@ export class MemoryRepository implements Repository {
 
   async init(): Promise<void> {
     /* already seeded in the constructor */
+  }
+
+  /**
+   * Keep the ABC Company test buyer available in existing local data files
+   * after the seed is updated. Production uses PostgreSQL and ignores this.
+   */
+  private ensureSeedBuyer(): boolean {
+    let changed = false;
+    const seed = seedDemoBuyerRecords();
+
+    let companyRecord = this.state.companies.find(
+      (item) => item.id === seed.company.id || item.name.toLowerCase() === seed.company.name.toLowerCase(),
+    );
+    if (!companyRecord) {
+      companyRecord = { ...seed.company };
+      this.state.companies.push(companyRecord);
+      changed = true;
+    }
+
+    let contactRecord = this.state.contacts.find(
+      (item) =>
+        item.id === seed.contact.id ||
+        item.email.toLowerCase() === seed.contact.email.toLowerCase(),
+    );
+    if (!contactRecord) {
+      contactRecord = { ...seed.contact, companyId: companyRecord.id };
+      this.state.contacts.push(contactRecord);
+      changed = true;
+    } else if (contactRecord.companyId !== companyRecord.id) {
+      contactRecord.companyId = companyRecord.id;
+      changed = true;
+    }
+
+    let customer = this.state.customers.find(
+      (item) => item.email.toLowerCase() === seed.customer.email.toLowerCase(),
+    );
+    if (!customer) {
+      customer = { ...seed.customer };
+      this.state.customers.push(customer);
+      changed = true;
+    }
+    if (
+      customer.status !== "APPROVED" ||
+      !customer.isActive ||
+      customer.passwordHash !== seed.customer.passwordHash ||
+      !customer.emailVerifiedAt
+    ) {
+      customer.status = "APPROVED";
+      customer.isActive = true;
+      customer.passwordHash = seed.customer.passwordHash;
+      customer.emailVerifiedAt = customer.emailVerifiedAt ?? seed.customer.emailVerifiedAt;
+      changed = true;
+    }
+
+    const membership = this.state.customerMemberships.find(
+      (item) => item.customerUserId === customer.id && item.companyId === companyRecord.id,
+    );
+    if (!membership) {
+      this.state.customerMemberships.push({
+        ...seed.membership,
+        customerUserId: customer.id,
+        companyId: companyRecord.id,
+        companyName: companyRecord.name,
+      });
+      changed = true;
+    } else if (!membership.isActive || membership.role !== "COMPANY_ADMIN") {
+      membership.isActive = true;
+      membership.role = "COMPANY_ADMIN";
+      membership.companyName = companyRecord.name;
+      changed = true;
+    }
+
+    return changed;
   }
 
   /* ---------------------------------------------------------------- staff */

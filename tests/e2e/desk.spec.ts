@@ -133,12 +133,44 @@ test("a buyer can complete the four-step brief wizard", async ({ page }) => {
   await expect(page.locator(".timeline")).toContainText("Submitted");
 });
 
-test("demo role quick-fill (memory) or staff credentials (Postgres) signs into the Admin console", async ({ page }) => {
+test("admin sign-in explains both roles and lists plain-language test accounts", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/login");
-  const quickFill = page.getByRole("button", { name: /admin: admin/i });
-  if (await quickFill.count()) {
-    // The quick-fill panel is shown only with the in-memory demo adapter.
-    await quickFill.click();
+  await expect(page.getByRole("heading", { name: "Two roles. One secure desk." })).toBeVisible();
+  await expect(page.locator(".login-role-card")).toHaveCount(2);
+  await expect(page.locator(".login-access")).toContainText("Super Admin");
+  await expect(page.locator(".login-access")).toContainText("Desk operations");
+  await expect(page.locator("main")).not.toContainText(/Demo Quick Fill|Demo mode/i);
+
+  const testCard = page.locator(".login-test-card");
+  if (await testCard.count()) {
+    await expect(testCard).toContainText("Test accounts");
+    await expect(testCard).toContainText("md@rexyl.net");
+    await expect(testCard).toContainText("admin@rexyl.net");
+    await expect(testCard).toContainText("ngicain20@gmail.com");
+    await expect(testCard).toContainText("BuyerDemo!2026");
+    await expect(testCard).toContainText("ABC Company");
+    await expect(testCard.getByRole("link", { name: /Open Buyer Portal/ })).toHaveAttribute(
+      "href",
+      "/customer/login?mode=password",
+    );
+  }
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `admin login horizontal overflow at ${width}px`).toBe(0);
+  }
+});
+
+test("local test account shortcut (memory) or staff credentials (Postgres) signs into the Admin console", async ({ page }) => {
+  await page.goto("/admin/login");
+  const shortcut = page.getByRole("button", { name: "Use Admin test account" });
+  if (await shortcut.count()) {
+    // The test account card is shown only with the local memory adapter on loopback.
+    await shortcut.click();
   } else {
     await page.fill("#email", "admin@rexyl.net");
     await page.fill("#password", "ChangeMe!2026");
@@ -149,6 +181,44 @@ test("demo role quick-fill (memory) or staff credentials (Postgres) signs into t
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening),/ })).toBeVisible();
   await expect(page.locator(".desk-grid")).not.toContainText(/\d+\.\d+%/);
+});
+
+test("buyer sign-in is clean and the ABC test buyer can open the portal with a password", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/customer/login");
+  await expect(page.getByRole("heading", { name: "Buyer portal sign in" })).toBeVisible();
+  await expect(page.locator(".buyer-login-aside")).toContainText("Your sourcing workspace, in one place.");
+  await expect(page.locator("main")).not.toContainText(/Demo mode|Demo operator/i);
+  await expect(page.getByRole("button", { name: "Email sign-in link" })).toHaveAttribute("aria-pressed", "true");
+
+  // Magic link request: local preview appears as a normal single-use link, never as demo mode.
+  await page.fill("#customer-email", "ngicain20@gmail.com");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByText("Your sign-in link is ready")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Continue to buyer portal →" })).toHaveAttribute(
+    "href",
+    /\/customer\/auth\/verify\?token=/,
+  );
+  await expect(page.locator("main")).not.toContainText(/Demo mode|Demo operator/i);
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `buyer login horizontal overflow at ${width}px`).toBe(0);
+  }
+
+  // Password path for the ABC Company test buyer.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/customer/login?mode=password");
+  await expect(page.getByRole("button", { name: "Password", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.fill("#customer-email", "ngicain20@gmail.com");
+  await page.fill("#customer-password", "BuyerDemo!2026");
+  await page.getByRole("button", { name: "Sign in to portal" }).click();
+  await expect(page).toHaveURL(/\/customer\/dashboard$/);
+  await expect(page.getByRole("heading", { name: /Welcome, Alex/ })).toBeVisible();
+  await expect(page.locator(".desk-head")).toContainText("ABC Company");
 });
 
 test("the homepage uses distinct public routes and provides an accessible Ask Rexyl chat", async ({ page }) => {

@@ -4,17 +4,24 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-type DemoRole = {
-  role: "MD" | "ADMIN";
-  label: string;
+export type TestStaffCredential = {
+  role: string;
+  title: string;
   email: string;
-  brd: string;
+  password: string;
+  note: string;
 };
 
-const DEMO_ROLES: DemoRole[] = [
-  { role: "MD", label: "Super Admin (MD/CEO)", email: "md@rexyl.net", brd: "Full access: value & analytics, finance (staged), users/roles, KB approval, audit, settings" },
-  { role: "ADMIN", label: "Admin", email: "admin@rexyl.net", brd: "Operational desk, buyer approval, documents, DPP drafts. Confidential & finance restricted to Super Admin" },
-];
+export type TestBuyerCredential = {
+  email: string;
+  password: string;
+  companyName: string;
+};
+
+export type LocalTestCredentials = {
+  staff: TestStaffCredential[];
+  buyer: TestBuyerCredential;
+};
 
 function safeAdminNext(next: string | null): string {
   if (!next) return "/admin";
@@ -24,7 +31,7 @@ function safeAdminNext(next: string | null): string {
   return "/admin";
 }
 
-export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boolean }) {
+export function LoginForm({ testCredentials = null }: { testCredentials?: LocalTestCredentials | null }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeAdminNext(params.get("next"));
@@ -32,10 +39,13 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
   const [password, setPassword] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [filledEmail, setFilledEmail] = useState<string | null>(null);
 
-  function quickFill(demoEmail: string) {
-    setEmail(demoEmail);
-    setPassword("ChangeMe!2026");
+  function fillTestAccount(account: TestStaffCredential) {
+    setEmail(account.email);
+    setPassword(account.password);
+    setFilledEmail(account.email);
+    setState("idle");
     setMessage("");
   }
 
@@ -65,38 +75,6 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
 
   return (
     <form className="login-form" onSubmit={submit} noValidate>
-      {isMemoryAdapter ? (
-        <div style={{ marginBottom: 18, padding: 12, background: "var(--paper)", border: "1px solid var(--line)", borderRadius: "var(--radius-sm)" }}>
-          <div className="between" style={{ marginBottom: 6 }}>
-            <span className="small" style={{ fontWeight: 700, fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--red)" }}>
-              Demo Quick Fill
-            </span>
-            <span className="small muted num" style={{ fontSize: "0.72rem" }}>Password: ChangeMe!2026</span>
-          </div>
-          <div className="demo-role-grid">
-            {DEMO_ROLES.map((r) => (
-              <button
-                key={r.role}
-                type="button"
-                className="btn btn-sm"
-                onClick={() => quickFill(r.email)}
-                style={{
-                  padding: "7px 10px",
-                  fontSize: "0.78rem",
-                  justifyContent: "flex-start",
-                  textAlign: "left",
-                  borderColor: email === r.email ? "var(--red)" : "var(--line)",
-                  background: email === r.email ? "var(--red-soft)" : "var(--surface)",
-                  color: email === r.email ? "var(--red)" : "var(--ink)",
-                }}
-              >
-                <strong>{r.role}:</strong> {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
       <div className="field">
         <label className="label" htmlFor="email">Work email</label>
         <input
@@ -105,7 +83,10 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
           type="email"
           autoComplete="username"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setFilledEmail(null);
+          }}
           placeholder="name@rexyl.net"
           required
         />
@@ -133,14 +114,71 @@ export function LoginForm({ isMemoryAdapter = false }: { isMemoryAdapter?: boole
           "Sign in to Admin"
         )}
       </button>
-      <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
-        <p className="hint" style={{ margin: "0 0 6px" }}>
-          <strong>Prospective buyers:</strong> Submit a brief on the <Link href="/brief">public inquiry page</Link> — no admin login needed.
+
+      <div className="login-help-links">
+        <p>
+          <strong>New buyer?</strong> <Link href="/brief">Start a sourcing brief</Link>. No admin sign-in needed.
         </p>
-        <p className="hint" style={{ margin: 0 }}>
-          Approved buyers access their workspace separately through the <Link href="/customer/login">Buyer Portal</Link>.
+        <p>
+          <strong>Already approved?</strong> <Link href="/customer/login">Sign in to the Buyer Portal</Link>.
         </p>
       </div>
+
+      {testCredentials ? (
+        <section className="login-test-card" aria-labelledby="local-test-title">
+          <div className="login-test-head">
+            <div>
+              <p className="login-eyebrow">Local testing</p>
+              <h2 id="local-test-title">Test accounts</h2>
+            </div>
+          </div>
+          <p className="login-test-intro">Click a staff account to fill the form. The buyer signs in through the separate Buyer Portal.</p>
+
+          <div className="login-test-list">
+            {testCredentials.staff.map((account) => {
+              const selected = filledEmail === account.email;
+              return (
+                <button
+                  key={account.role}
+                  type="button"
+                  className={`login-test-account${selected ? " is-selected" : ""}`}
+                  onClick={() => fillTestAccount(account)}
+                  aria-label={`Use ${account.title} test account`}
+                  aria-pressed={selected}
+                >
+                  <span className="login-test-account-copy">
+                    <strong>{account.title}</strong>
+                    <span className="login-test-email">{account.email}</span>
+                  </span>
+                  <span className="login-test-use">{selected ? "Filled" : "Use"}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="login-test-password">
+            Staff password for both accounts: <code>{testCredentials.staff[0]?.password}</code>
+          </p>
+
+          <div className="login-test-buyer">
+            <div className="login-test-buyer-head">
+              <span className="login-test-buyer-title">Buyer Portal</span>
+              <span className="login-test-buyer-tag">Separate sign-in</span>
+            </div>
+            <p className="login-test-buyer-company">{testCredentials.buyer.companyName}</p>
+            <dl className="login-test-buyer-details">
+              <div>
+                <dt>Email</dt>
+                <dd><code>{testCredentials.buyer.email}</code></dd>
+              </div>
+              <div>
+                <dt>Password</dt>
+                <dd><code>{testCredentials.buyer.password}</code></dd>
+              </div>
+            </dl>
+            <Link href="/customer/login?mode=password" className="btn btn-sm">Open Buyer Portal →</Link>
+          </div>
+        </section>
+      ) : null}
     </form>
   );
 }
