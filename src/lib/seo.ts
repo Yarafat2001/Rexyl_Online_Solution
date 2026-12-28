@@ -356,12 +356,18 @@ export function howToSchema(input: {
 
 export function buildPublicSitemapEntries(input: {
   products: ReadonlyArray<{ slug: string }>;
+  categories?: ReadonlyArray<{ id: string }>;
   insightsEnabled: boolean;
   insightUpdatedAt?: string;
 }): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [
     { url: absoluteUrl("/"), changeFrequency: "weekly", priority: 1 },
     { url: absoluteUrl("/catalogue"), changeFrequency: "weekly", priority: 0.9 },
+    ...(input.categories ?? []).map((cat) => ({
+      url: absoluteUrl(`/catalogue?category=${encodeURIComponent(cat.id)}`),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
     ...input.products.map((product) => ({
       url: absoluteUrl(`/catalogue/${encodeURIComponent(product.slug)}`),
       changeFrequency: "weekly" as const,

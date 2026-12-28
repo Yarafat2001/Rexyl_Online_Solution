@@ -1,7 +1,5 @@
 import { ok } from "@/lib/http";
 import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
-import { descendantIds } from "@/domain/catalogue";
-import { getCatalogueStore } from "@/lib/catalogue-store";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -15,11 +13,26 @@ export async function GET(request: Request) {
   let products = snapshot.products;
 
   if (categoryParam) {
-    const activeCats = getCatalogueStore().listCategories({ includeHidden: false, includeDeleted: false });
-    const target = activeCats.find((c) => c.id === categoryParam || c.slug === categoryParam);
+    const target = snapshot.categories.find((c) => c.id === categoryParam || c.slug === categoryParam);
     if (target) {
-      const allowed = descendantIds(target.id, activeCats);
-      allowed.add(target.id);
+      const childrenByParent = new Map<string, string[]>();
+      for (const c of snapshot.categories) {
+        if (!c.parentId) continue;
+        const arr = childrenByParent.get(c.parentId) ?? [];
+        arr.push(c.id);
+        childrenByParent.set(c.parentId, arr);
+      }
+      const allowed = new Set<string>([target.id]);
+      const queue = [target.id];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const childId of childrenByParent.get(cur) ?? []) {
+          if (!allowed.has(childId)) {
+            allowed.add(childId);
+            queue.push(childId);
+          }
+        }
+      }
       products = products.filter((p) => allowed.has(p.categoryId));
     } else {
       products = [];

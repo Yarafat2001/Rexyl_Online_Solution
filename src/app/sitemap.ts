@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const snapshot = getPublicCatalogueSnapshot();
   return buildPublicSitemapEntries({
     products: snapshot.products,
+    categories: snapshot.categories,
     insightsEnabled: process.env.NEXT_PUBLIC_EXPERIMENT === "1",
     insightUpdatedAt: digitalProductPassport.updatedAt,
   });

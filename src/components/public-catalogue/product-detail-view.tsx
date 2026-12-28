@@ -266,6 +266,17 @@ export function ProductDetailView({
     setSelectedColor(colorName);
     const match = product.variants.find((v) => (v.color ?? "").toLowerCase() === colorName.toLowerCase());
     if (match?.size) setSelectedSize(match.size);
+    const lower = colorName.toLowerCase();
+    let imgIdx = product.images.findIndex(
+      (img) =>
+        img.imageAlt.toLowerCase().endsWith(`- ${lower}`) ||
+        img.imageAlt.toLowerCase() === lower,
+    );
+    if (imgIdx === -1) {
+      const colorIdx = product.colors.findIndex((c) => c.name.toLowerCase() === lower);
+      if (colorIdx >= 0 && colorIdx < product.images.length) imgIdx = colorIdx;
+    }
+    if (imgIdx >= 0) setActiveImageIdx(imgIdx);
   }
 
   const materialSpec =

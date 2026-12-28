@@ -27,7 +27,7 @@ export {
 export function briefCategoryForProduct(product: CatalogueProduct, categoriesById: Map<string, CatalogueCategory>): CategoryCode {
   const path = buildCategoryPath(product.categoryId, categoriesById);
   const rootId = path[0]?.id ?? "";
-  if (rootId === "cat-knits") return "KNITS";
+  if (rootId === "cat-knits" || rootId === "cat-knit") return "KNITS";
   if (rootId === "cat-woven") return "WOVEN";
   if (rootId === "cat-denim") return "DENIM";
   if (rootId === "cat-sweaters") return "SWEATERS";
@@ -54,7 +54,7 @@ export function filterProductsForCapabilitySlug(
 
     switch (normalized) {
       case "knits":
-        return rootId === "cat-knits";
+        return rootId === "cat-knits" || rootId === "cat-knit";
       case "woven":
         return rootId === "cat-woven";
       case "denim":
@@ -64,7 +64,7 @@ export function filterProductsForCapabilitySlug(
       case "workwear":
         return rootId === "cat-workwear";
       case "terry-towels":
-        return product.categoryId.startsWith("cat-home-accessories-terry");
+        return rootId === "cat-terry-towel" || product.categoryId.startsWith("cat-home-accessories-terry");
       case "organic-cotton":
         return haystack.includes("organic") || certs.includes("gots");
       case "fair-trade":
@@ -152,13 +152,16 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
     .listProducts({ status: "PUBLISHED" })
     .filter((p) => p.isVisible && !p.deletedAt && activeCatById.has(p.categoryId));
 
-  // Count products per category including descendants
+  // Count products per category including descendants in O(P + C * depth)
   const catProductCounts = new Map<string, number>();
-  for (const cat of categories) {
-    const desc = descendantIds(cat.id, categories);
-    desc.add(cat.id);
-    const count = rawProducts.filter((p) => desc.has(p.categoryId)).length;
-    catProductCounts.set(cat.id, count);
+  for (const p of rawProducts) {
+    let cur: string | null = p.categoryId;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      catProductCounts.set(cur, (catProductCounts.get(cur) ?? 0) + 1);
+      cur = activeCatById.get(cur)?.parentId ?? null;
+    }
   }
 
   const colorCounts = new Map<string, number>();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { PublicCatalogueProduct } from "@/lib/catalogue-public-types";
 import { STOCK_PUBLIC_META } from "@/lib/catalogue-public-types";
@@ -13,6 +13,28 @@ export function PublicProductCard({
   compact?: boolean;
 }) {
   const [selectedColor, setSelectedColor] = useState<string>(product.colors[0]?.name ?? "");
+  const [hovered, setHovered] = useState(false);
+  const [manualLock, setManualLock] = useState(false);
+
+  // Dynamic color-variant motion: cycle through colorways smoothly unless hovered or manually selected
+  useEffect(() => {
+    if (product.colors.length <= 1 || hovered || manualLock) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    // Calm editorial pacing (~5.5s–7.5s) staggered per product so cards glide gently
+    const hash = Array.from(product.id).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const delayMs = 5500 + (hash % 5) * 500;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      setSelectedColor((prev) => {
+        const idx = product.colors.findIndex((c) => c.name === prev);
+        const nextIdx = idx === -1 ? 0 : (idx + 1) % product.colors.length;
+        return product.colors[nextIdx]?.name ?? prev;
+      });
+    }, delayMs);
+    return () => window.clearInterval(timer);
+  }, [product.id, product.colors, hovered, manualLock]);
 
   const activeVariant = useMemo(() => {
     if (!selectedColor) return product.variants[0] ?? null;
@@ -23,7 +45,20 @@ export function PublicProductCard({
     );
   }, [product.variants, selectedColor]);
 
-  const primaryImage = product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+  const primaryImage = useMemo(() => {
+    if (selectedColor) {
+      const lower = selectedColor.toLowerCase();
+      const matched = product.images.find(
+        (img) =>
+          img.imageAlt.toLowerCase().endsWith(`- ${lower}`) ||
+          img.imageAlt.toLowerCase() === lower,
+      );
+      if (matched) return matched;
+      const idx = product.colors.findIndex((c) => c.name.toLowerCase() === lower);
+      if (idx >= 0 && product.images[idx]) return product.images[idx];
+    }
+    return product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+  }, [product.images, product.colors, selectedColor]);
   const stockMeta = STOCK_PUBLIC_META[activeVariant?.stockStatus ?? product.stockStatus];
   const standard = product.attributes.classification?.[0] ?? null;
 
@@ -41,10 +76,27 @@ export function PublicProductCard({
     : `/catalogue/${product.slug}`;
 
   return (
-    <article className={`pub-card${compact ? " is-compact" : ""}`}>
+    <article
+      className={`pub-card${compact ? " is-compact" : ""}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setHovered(true)}
+      onBlurCapture={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) {
+          setHovered(false);
+        }
+      }}
+    >
       <Link href={detailHref} prefetch={true} className="pub-card-media" aria-label={`Inspect ${product.name}`}>
         {primaryImage ? (
-          <img src={primaryImage.imageUrl} alt={primaryImage.imageAlt} loading="lazy" decoding="async" />
+          <img
+            key={primaryImage.imageUrl}
+            className="pub-card-img-enter"
+            src={primaryImage.imageUrl}
+            alt={primaryImage.imageAlt}
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <div className="pub-card-placeholder" aria-hidden="true">
             <span>{product.sku}</span>
@@ -83,7 +135,10 @@ export function PublicProductCard({
                     aria-label={`Select color ${color.name}`}
                     aria-pressed={active}
                     title={color.name}
-                    onClick={() => setSelectedColor(color.name)}
+                    onClick={() => {
+                      setManualLock(true);
+                      setSelectedColor(color.name);
+                    }}
                   />
                 );
               })}

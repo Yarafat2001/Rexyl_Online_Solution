@@ -66,6 +66,40 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
     filterProductsForCapabilitySlug(category.slug, rawPublished, visibleCats).map((p) => p.id),
   );
   const matchingProducts = pubSnapshot.products.filter((p) => matchingRawIds.has(p.id));
+  const SLUG_TO_ROOT_ID: Record<string, string> = {
+    knits: "cat-knit",
+    woven: "cat-woven",
+    workwear: "cat-workwear",
+    "terry-towels": "cat-terry-towel",
+  };
+  const ROOT_ID_TO_CAP: Record<string, { slug: string; index: string }> = {
+    "cat-knit": { slug: "knits", index: "01" },
+    "cat-woven": { slug: "woven", index: "02" },
+    "cat-workwear": { slug: "workwear", index: "03" },
+    "cat-terry-towel": { slug: "terry-towels", index: "04" },
+  };
+  const liveRoot = pubSnapshot.categories.find((c) => c.id === SLUG_TO_ROOT_ID[category.slug]);
+  const heroImageUrl = liveRoot?.imageUrl ?? matchingProducts[0]?.images[0]?.imageUrl ?? category.image;
+  const heroImageAlt = liveRoot?.imageAlt ?? matchingProducts[0]?.name ?? category.imageAlt;
+
+  const liveRelated = pubSnapshot.categories
+    .filter((c) => c.depth === 1 && c.id !== liveRoot?.id)
+    .map((root, idx) => {
+      const cap = ROOT_ID_TO_CAP[root.id];
+      const subNames = pubSnapshot.categories
+        .filter((s) => s.parentId === root.id)
+        .slice(0, 4)
+        .map((s) => s.name);
+      return {
+        id: root.id,
+        index: cap?.index ?? String(idx + 1).padStart(2, "0"),
+        name: root.name,
+        examples: `${root.productCount} styles · ${subNames.join(", ")}`,
+        image: root.imageUrl ?? "/images/cat-workwear.webp",
+        imageAlt: root.imageAlt ?? root.name,
+        href: cap ? `/capabilities/${cap.slug}` : `/catalogue?category=${encodeURIComponent(root.id)}`,
+      };
+    });
 
   return (
     <div className="public-home category-page">
@@ -128,13 +162,11 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
               </div>
 
               <figure className="category-hero-visual">
-                <div className="category-hero-image">
-                  <Image
-                    src={category.image}
-                    alt={category.imageAlt}
-                    fill
-                    sizes="(max-width: 1000px) 100vw, 46vw"
-                    preload
+                <div className="category-hero-image" style={{ background: "#f8f8f6" }}>
+                  <img
+                    src={heroImageUrl}
+                    alt={heroImageAlt}
+                    style={{ width: "100%", height: "100%", objectFit: "contain", padding: "18px", display: "block" }}
                   />
                   <span className="category-hero-badge">
                     <strong>{category.index}</strong>
@@ -266,7 +298,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
           </div>
         </section>
 
-        {related.length > 0 ? (
+        {liveRelated.length > 0 ? (
           <section className="section category-related">
             <div className="container">
               <div className="home-section-heading">
@@ -279,10 +311,10 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
                 </Link>
               </div>
               <div className="category-related-grid">
-                {related.map((item) => (
-                  <Link key={item.slug} href={categoryHref(item)} className="category-related-card">
+                {liveRelated.map((item) => (
+                  <Link key={item.id} href={item.href} className="category-related-card">
                     <span className="category-related-image">
-                      <Image src={item.image} alt={item.imageAlt} fill sizes="(max-width: 680px) 100vw, 33vw" />
+                      <img src={item.image} alt={item.imageAlt} loading="lazy" />
                     </span>
                     <span className="category-related-body">
                       <span className="category-related-index">{item.index}</span>

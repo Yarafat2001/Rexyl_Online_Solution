@@ -25,7 +25,17 @@ export const metadata: Metadata = buildPageMetadata({
   },
 });
 
-const quickSearches = ["Polo", "Shirts", "Denim", "Sweaters", "Workwear", "Towels"] as const;
+const CAPABILITY_SLUG_FOR_ROOT: Record<string, { slug: string; briefCode: string }> = {
+  "cat-knit": { slug: "knits", briefCode: "KNITS" },
+  "cat-knits": { slug: "knits", briefCode: "KNITS" },
+  "cat-woven": { slug: "woven", briefCode: "WOVEN" },
+  "cat-workwear": { slug: "workwear", briefCode: "OTHER" },
+  "cat-terry-towel": { slug: "terry-towels", briefCode: "OTHER" },
+  "cat-denim": { slug: "denim", briefCode: "DENIM" },
+  "cat-sweaters": { slug: "sweaters", briefCode: "SWEATERS" },
+};
+
+const quickSearches = ["Trousers", "Jackets", "Sweatshirt", "Polo", "Workwear", "Towels"] as const;
 
 function SearchIcon() {
   return (
@@ -136,21 +146,37 @@ export default async function CapabilitiesPage({
   const rawQuery = typeof params.q === "string" ? params.q.trim() : "";
   const query = rawQuery.toLowerCase();
 
-  const cards = site.capabilities.cards.filter((category) =>
-    !query ||
-    `${category.name} ${category.examples} ${category.assessmentNotes} ${category.code}`
-      .toLowerCase()
-      .includes(query),
-  );
-  const additionalCards = site.capabilities.additionalCards.filter((category) =>
-    !query ||
-    `${category.name} ${category.examples} ${category.assessmentNotes}`
-      .toLowerCase()
-      .includes(query),
-  );
-  const totalResults = cards.length + additionalCards.length;
-  const totalRoutes = site.capabilities.cards.length + site.capabilities.additionalCards.length;
   const catalogueSnap = getPublicCatalogueSnapshot();
+  const rootGroups = catalogueSnap.categories.filter((c) => c.depth === 1);
+  const liveDivisions = rootGroups
+    .map((root) => {
+      const subcats = catalogueSnap.categories
+        .filter((c) => c.parentId === root.id)
+        .map((c) => c.name);
+      const mapped = CAPABILITY_SLUG_FOR_ROOT[root.id];
+      const detail = mapped ? getCategoryDetail(mapped.slug) : undefined;
+      return {
+        id: root.id,
+        name: root.name,
+        description: root.description ?? detail?.summary ?? "",
+        examples: subcats.join(", ") || root.name,
+        imageUrl: root.imageUrl ?? detail?.image ?? "/images/cat-workwear.webp",
+        imageAlt: root.imageAlt ?? root.name,
+        productCount: root.productCount,
+        subcategoryCount: subcats.length,
+        exploreHref: detail ? categoryHref(detail) : `/catalogue?category=${encodeURIComponent(root.id)}`,
+        catalogueHref: `/catalogue?category=${encodeURIComponent(root.id)}`,
+        briefHref: `/brief?category=${mapped?.briefCode ?? "OTHER"}`,
+      };
+    })
+    .filter(
+      (div) =>
+        !query ||
+        `${div.name} ${div.description} ${div.examples}`.toLowerCase().includes(query),
+    );
+
+  const totalResults = liveDivisions.length;
+  const totalRoutes = rootGroups.length;
 
   return (
     <>
@@ -252,100 +278,51 @@ export default async function CapabilitiesPage({
         </p>
       ) : null}
 
-      {cards.length > 0 ? (
+      {liveDivisions.length > 0 ? (
         <section className="cap-section" id="core-categories" aria-labelledby="cap-core-title">
           <header className="cap-section-head">
             <div>
-              <p className="k">Core categories</p>
-              <h2 id="cap-core-title">Four categories we source directly.</h2>
+              <p className="k">Active divisions</p>
+              <h2 id="cap-core-title">
+                {rootGroups.length === 4 ? "Four" : rootGroups.length} categories we source directly.
+              </h2>
             </div>
             <p className="cap-section-note">
-              Typical products for each category. Open one to see what we confirm before sampling.
+              Synced live with the product catalogue ({catalogueSnap.products.length} styles). Open a division to explore specs, chat with the desk, or start a brief.
             </p>
           </header>
 
           <div className="cap-core-grid">
-            {cards.map((category, index) => {
-              const detail = getCategoryDetail(category.code.toLowerCase());
-              return (
-                <article className="cap-card" key={category.code}>
-                  <div className="cap-card-media">
-                    <Image
-                      src={category.image}
-                      alt={category.imageAlt}
-                      fill
-                      loading={index === 0 ? "eager" : "lazy"}
-                      sizes="(max-width: 760px) 100vw, 46vw"
-                    />
+            {liveDivisions.map((div) => (
+              <article className="cap-card" key={div.id}>
+                <div className="cap-card-media" style={{ background: "#f8f8f6" }}>
+                  <img
+                    src={div.imageUrl}
+                    alt={div.imageAlt}
+                    loading="lazy"
+                    style={{ width: "100%", height: "100%", objectFit: "contain", padding: "14px", display: "block" }}
+                  />
+                </div>
+
+                <div className="cap-card-body">
+                  <div>
+                    <h3>{div.name}</h3>
+                    <p className="cap-card-examples">
+                      {div.productCount} {div.productCount === 1 ? "style" : "styles"} · {div.subcategoryCount} subcategories — {div.examples}
+                    </p>
                   </div>
 
-                  <div className="cap-card-body">
-                    <div>
-                      <h3>{category.name}</h3>
-                      <p className="cap-card-examples">{category.examples}</p>
-                    </div>
-
-                    <div className="cap-card-actions">
-                      {detail ? (
-                        <Link href={categoryHref(detail)} className="btn btn-primary btn-sm">
-                          Explore {category.name.toLowerCase()}
-                        </Link>
-                      ) : null}
-                      <Link
-                        href={`/brief?category=${category.code}`}
-                        className="btn btn-secondary btn-sm"
-                      >
-                        Start a brief
-                      </Link>
-                    </div>
+                  <div className="cap-card-actions">
+                    <Link href={div.exploreHref} className="btn btn-primary btn-sm">
+                      Discuss {div.name}
+                    </Link>
+                    <Link href={div.catalogueHref} className="btn btn-secondary btn-sm">
+                      Browse styles
+                    </Link>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {additionalCards.length > 0 ? (
-        <section className="cap-section" id="additional-enquiries" aria-labelledby="cap-extra-title">
-          <header className="cap-section-head">
-            <div>
-              <p className="k">Specialist routes</p>
-              <h2 id="cap-extra-title">Other products &amp; programmes.</h2>
-            </div>
-            <p className="cap-section-note">
-              Requirement not listed?{" "}
-              <Link href="/brief?category=OTHER">Start an open brief</Link> and we will confirm the route in
-              writing.
-            </p>
-          </header>
-
-          <div className="cap-extra-grid">
-            {additionalCards.map((category) => {
-              const detail = getCategoryDetail(category.id);
-              return (
-                <article className="cap-extra-card" key={category.id}>
-                  <div className="cap-extra-media">
-                    <Image
-                      src={category.image}
-                      alt={category.imageAlt}
-                      fill
-                      sizes="(max-width: 520px) 100px, 118px"
-                    />
-                  </div>
-
-                  <div className="cap-extra-body">
-                    <h3>{category.name}</h3>
-                    <p>{category.examples}</p>
-                    {detail ? (
-                      <Link href={categoryHref(detail)} className="cap-mini-link">
-                        Explore category <ArrowRightIcon />
-                      </Link>
-                    ) : null}
-                  </div>
-                </article>
-              );
-            })}
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       ) : null}

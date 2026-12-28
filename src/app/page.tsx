@@ -50,6 +50,20 @@ export default function HomePage() {
       href: `/catalogue?category=${encodeURIComponent(root.id)}`,
     }));
 
+  const CAPABILITY_ROUTE_MAP: Record<string, string> = {
+    "cat-knit": "/capabilities/knits",
+    "cat-knits": "/capabilities/knits",
+    "cat-woven": "/capabilities/woven",
+    "cat-workwear": "/capabilities/workwear",
+    "cat-terry-towel": "/capabilities/terry-towels",
+    "cat-denim": "/capabilities/denim",
+    "cat-sweaters": "/capabilities/sweaters",
+  };
+  const heroDivisions = homeDivisions.map((div) => ({
+    ...div,
+    href: CAPABILITY_ROUTE_MAP[div.id] ?? div.href,
+  }));
+
   const featuredProducts = [
     ...catalogueSnap.products.filter((p) => p.isNewArrival),
     ...catalogueSnap.products.filter((p) => !p.isNewArrival),
@@ -113,7 +127,7 @@ export default function HomePage() {
               </ul>
             </div>
 
-            <HeroGallery />
+            <HeroGallery divisions={heroDivisions} />
           </div>
         </section>
 
@@ -188,7 +202,7 @@ export default function HomePage() {
             <div className="home-section-heading">
               <div>
                 <p className="k">Product Catalogue</p>
-                <h2>Six core apparel &amp; textile divisions.</h2>
+                <h2>{homeDivisions.length === 4 ? "Four" : homeDivisions.length} core apparel &amp; textile divisions.</h2>
                 <p>Explore active categories, color variations and size runs — or send any style straight into a written brief.</p>
               </div>
               <Link href="/catalogue" className="home-text-link">

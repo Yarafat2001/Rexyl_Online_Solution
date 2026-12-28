@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type TransitionEvent as ReactTransitionEvent } from "react";
+import { useEffect, useMemo, useState, type TransitionEvent as ReactTransitionEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { homeCategories } from "@/components/home/home-data";
@@ -8,36 +8,75 @@ import { ArrowIcon } from "@/components/home/home-icons";
 
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
-const heroCategories = homeCategories;
-const heroCategoryCount = heroCategories.length;
-const heroGalleryVisible = 4;
-const heroGalleryCells = Array.from({ length: heroCategoryCount * 3 }, (_, cellIndex) => ({
-  category: getHomeCategory(cellIndex % heroCategoryCount),
-  categoryIndex: cellIndex % heroCategoryCount,
-  cellIndex,
+export type HeroGalleryDivision = {
+  id: string;
+  name: string;
+  imageUrl: string;
+  imageAlt: string;
+  subcategories: string[];
+  href: string;
+};
+
+type HeroSlideItem = {
+  id: string;
+  name: string;
+  examples: string;
+  image: string;
+  imageAlt: string;
+  href: string;
+};
+
+const fallbackHeroCategories: HeroSlideItem[] = homeCategories.map((c) => ({
+  id: c.id,
+  name: c.name,
+  examples: c.examples,
+  image: c.image,
+  imageAlt: c.imageAlt,
+  href: c.href,
 }));
+
+const heroGalleryVisible = 4;
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function normalizeGalleryPosition(position: number) {
-  return heroCategoryCount + (((position % heroCategoryCount) + heroCategoryCount) % heroCategoryCount);
+function normalizeGalleryPosition(position: number, count: number) {
+  return count + (((position % count) + count) % count);
 }
 
-function getHomeCategory(index: number) {
-  const category = heroCategories[index];
-  if (!category) throw new RangeError("Homepage category selection is out of range.");
-  return category;
-}
+export function HeroGallery({ divisions }: { divisions?: HeroGalleryDivision[] }) {
+  const heroCategories: HeroSlideItem[] = useMemo(() => {
+    if (divisions && divisions.length > 0) {
+      return divisions.map((d) => ({
+        id: d.id,
+        name: d.name,
+        examples: d.subcategories.slice(0, 5).join(", ") || d.name,
+        image: d.imageUrl,
+        imageAlt: d.imageAlt,
+        href: d.href,
+      }));
+    }
+    return fallbackHeroCategories;
+  }, [divisions]);
 
-export function HeroGallery() {
+  const heroCategoryCount = heroCategories.length;
+  const heroGalleryCells = useMemo(
+    () =>
+      Array.from({ length: heroCategoryCount * 3 }, (_, cellIndex) => ({
+        category: heroCategories[cellIndex % heroCategoryCount]!,
+        categoryIndex: cellIndex % heroCategoryCount,
+        cellIndex,
+      })),
+    [heroCategories, heroCategoryCount],
+  );
+
   const [galleryPosition, setGalleryPosition] = useState(heroCategoryCount);
   const [gallerySnapping, setGallerySnapping] = useState(false);
   const [galleryHovered, setGalleryHovered] = useState(false);
   const [galleryFocused, setGalleryFocused] = useState(false);
-  const activeHeroSlide = galleryPosition % heroCategoryCount;
-  const heroSlide = getHomeCategory(activeHeroSlide);
+  const activeHeroSlide = ((galleryPosition % heroCategoryCount) + heroCategoryCount) % heroCategoryCount;
+  const heroSlide = heroCategories[activeHeroSlide] ?? heroCategories[0]!;
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -65,7 +104,7 @@ export function HeroGallery() {
     setGalleryPosition((position) => {
       const next = position + delta;
       if (prefersReducedMotion() || next < 0 || next >= heroCategoryCount * 3) {
-        return normalizeGalleryPosition(next);
+        return normalizeGalleryPosition(next, heroCategoryCount);
       }
       return next;
     });
@@ -75,7 +114,7 @@ export function HeroGallery() {
     if (gallerySnapping) return;
     setGalleryPosition((position) => {
       if (cellIndex < position || cellIndex > position + heroGalleryVisible - 1) return position;
-      return prefersReducedMotion() ? normalizeGalleryPosition(cellIndex) : cellIndex;
+      return prefersReducedMotion() ? normalizeGalleryPosition(cellIndex, heroCategoryCount) : cellIndex;
     });
   }
 
@@ -83,7 +122,7 @@ export function HeroGallery() {
     if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
     if (galleryPosition < heroCategoryCount || galleryPosition >= heroCategoryCount * 2) {
       setGallerySnapping(true);
-      setGalleryPosition(normalizeGalleryPosition(galleryPosition));
+      setGalleryPosition(normalizeGalleryPosition(galleryPosition, heroCategoryCount));
     }
   }
 

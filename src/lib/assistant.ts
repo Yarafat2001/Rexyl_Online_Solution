@@ -1,4 +1,5 @@
 import { config } from "@/lib/config";
+import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
 import type { Repository } from "@/lib/repo";
 import { checkOutput, FALLBACK_COPY, SYSTEM_PROMPT, type FallbackReason } from "../../spec/domain/assistant";
 
@@ -49,6 +50,112 @@ function handoffFor(question: string, category?: string): AssistantReply["handof
   return { available: true, suggested };
 }
 
+type KnowledgeMatch = {
+  score: number;
+  excerpt: string;
+  source: { id: string; slug: string; title: string; body: string; approvedOn: string | null };
+};
+
+function buildLiveCatalogueMatches(query: string, categorySlug?: string): KnowledgeMatch[] {
+  let snap;
+  try {
+    snap = getPublicCatalogueSnapshot();
+  } catch {
+    return [];
+  }
+  if (!snap || snap.products.length === 0) return [];
+
+  const STOP_WORDS = new Set([
+    "the", "and", "for", "are", "you", "your", "with", "that", "this", "from", "have", "what",
+    "where", "who", "how", "when", "which", "does", "can", "will", "about", "there", "their",
+    "into", "they", "them", "some", "more", "tell", "show", "give", "find", "need", "want",
+  ]);
+  const qLower = query.toLowerCase();
+  const tokens = qLower
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
+  if (tokens.length === 0) return [];
+
+  const roots = snap.categories.filter((c) => c.depth === 1);
+  const subcats = snap.categories.filter((c) => c.depth === 2);
+  const totalVariants = snap.products.reduce((sum, p) => sum + p.variants.length, 0);
+
+  const candidates: KnowledgeMatch[] = [];
+
+  // 1. Live Catalogue Overview entry
+  const overviewTerms = ["catalog", "catalogue", "product", "products", "category", "categories", "division", "divisions", "source", "sourcing", "available", "stock", "variant", "variants", "color", "colors", "size", "sizes"];
+  const overviewHits = tokens.filter((t) => overviewTerms.includes(t)).length;
+  if (overviewHits > 0 || categorySlug) {
+    const groupSummary = roots
+      .map((r) => `${r.name} (${r.productCount} styles)`)
+      .join(", ");
+    const body = `Live Rexyl catalogue currently includes ${snap.products.length} published styles and ${totalVariants} color variants across ${roots.length} divisions (${groupSummary}) and ${subcats.length} subcategories. Browse the full interactive catalogue at /catalogue or explore capabilities at /capabilities.`;
+    candidates.push({
+      score: 0.25 + overviewHits * 0.12,
+      excerpt: body,
+      source: {
+        id: "live-catalogue-overview",
+        slug: "live-catalogue-overview",
+        title: "Live Rexyl Product Catalogue Overview",
+        body,
+        approvedOn: new Date().toISOString().slice(0, 10),
+      },
+    });
+  }
+
+  // 2. Live Root Division entries
+  for (const root of roots) {
+    const rootSubcats = subcats.filter((s) => s.parentId === root.id).map((s) => s.name);
+    const rootProducts = snap.products.filter((p) => p.rootCategoryId === root.id);
+    const hay = `${root.name} ${root.slug} ${rootSubcats.join(" ")} ${rootProducts.map((p) => p.name).join(" ")}`.toLowerCase();
+    let hits = tokens.filter((t) => hay.includes(t)).length;
+    if (categorySlug && (root.slug === categorySlug || root.id.includes(categorySlug.replace(/s$/, "")))) {
+      hits += 2;
+    }
+    if (hits > 0) {
+      const sampleNames = rootProducts.slice(0, 6).map((p) => `${p.name} (SKU ${p.sku})`).join(", ");
+      const body = `${root.name} currently has ${rootProducts.length} published styles across ${rootSubcats.length} subcategories (${rootSubcats.join(", ")}). Active styles include: ${sampleNames}. View all at /catalogue?category=${root.id}.`;
+      candidates.push({
+        score: 0.3 + hits * 0.18,
+        excerpt: body,
+        source: {
+          id: `live-cat-${root.id}`,
+          slug: `live-category-${root.slug}`,
+          title: `Live Division: ${root.name}`,
+          body,
+          approvedOn: new Date().toISOString().slice(0, 10),
+        },
+      });
+    }
+  }
+
+  // 3. Live Product entries
+  for (const prod of snap.products) {
+    const colors = prod.colors.map((c) => c.name).join(", ");
+    const sizes = prod.sizes.join(", ");
+    const catNames = prod.categoryPath.map((c) => c.name).join(" > ");
+    const hay = `${prod.name} ${prod.sku} ${catNames} ${colors}`.toLowerCase();
+    const hits = tokens.filter((t) => hay.includes(t)).length;
+    const exactSku = qLower.includes(prod.sku.toLowerCase());
+    if (hits >= 2 || exactSku || (tokens.length === 1 && hits === 1 && prod.name.toLowerCase().includes(tokens[0]!))) {
+      const body = `${prod.name} (SKU ${prod.sku}) is in ${catNames}. Available in ${prod.colors.length} colorways (${colors}) and sizes ${sizes || "standard run"}. Inspect it at /catalogue/${prod.slug} or start a sourcing brief at ${prod.briefHref}.`;
+      candidates.push({
+        score: (exactSku ? 1.5 : 0.32) + hits * 0.22,
+        excerpt: body,
+        source: {
+          id: `live-prod-${prod.id}`,
+          slug: `live-product-${prod.slug}`,
+          title: `Live Style: ${prod.name} (${prod.sku})`,
+          body,
+          approvedOn: new Date().toISOString().slice(0, 10),
+        },
+      });
+    }
+  }
+
+  return candidates.sort((a, b) => b.score - a.score).slice(0, 3);
+}
 function extractiveAnswer(matches: Array<{ source: { title: string; body: string; approvedOn: string | null }; excerpt: string }>): string {
   const top = matches[0];
   if (!top) return FALLBACK_COPY.unknown;
@@ -211,7 +318,9 @@ export async function answerQuestion(input: {
     const retrievalQuery = (isFollowUp ? [...priorUserTurns.slice(-1), question] : [question])
       .join(" ")
       .slice(0, config.assistant.maxInputChars);
-    matches = await repo.searchKnowledge(retrievalQuery, config.assistant.topK);
+    const kbMatches = await repo.searchKnowledge(retrievalQuery, config.assistant.topK);
+    const liveMatches = buildLiveCatalogueMatches(retrievalQuery, input.categorySlug);
+    matches = [...liveMatches, ...kbMatches].sort((a, b) => b.score - a.score).slice(0, config.assistant.topK);
   } catch {
     return finish(repo, sessionId, {
       answer: FALLBACK_COPY.provider,
