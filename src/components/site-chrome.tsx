@@ -690,6 +690,13 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
             </Link>
           ))}
           <Link
+            href="/customer/login"
+            className="mobile-nav-buyer"
+            onClick={() => setMobileOpen(false)}
+          >
+            Buyer sign in
+          </Link>
+          <Link
             href="/brief"
             className="mobile-nav-inquiry btn btn-primary btn-sm"
             onClick={() => setMobileOpen(false)}
@@ -699,6 +706,9 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
         </nav>
         <HeaderSearch onOpen={() => setMobileOpen(false)} />
         <div className="nav-cta">
+          <Link href="/customer/login" className="btn btn-sm header-buyer-login">
+            Buyer sign in
+          </Link>
           <Link href="/brief" className="btn btn-primary btn-sm header-inquiry" onClick={() => setMobileOpen(false)}>
             Start an inquiry
           </Link>
@@ -765,7 +775,7 @@ export function SiteFooter() {
             <div className="footer-legal">
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms &amp; Disclaimers</Link>
-              {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? <Link href="/customer/login">Buyer Portal</Link> : null}
+              <Link href="/customer/login">Buyer sign in</Link>
             </div>
           </div>
           <div className="footer-column">
@@ -786,7 +796,7 @@ function ExperimentFooter() {
   const links = [
     ...site.footer.explore,
     { label: "Insights", href: "/insights/digital-product-passport" },
-    { label: "Buyer portal", href: "/customer/login" },
+    { label: "Buyer sign in", href: "/customer/login" },
   ];
 
   return (

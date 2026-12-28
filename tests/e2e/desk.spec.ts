@@ -158,7 +158,9 @@ test("the homepage uses distinct public routes and provides an accessible Ask Re
   await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
 
   // About follows Insights in the primary navigation; staff login stays out of the header.
-  const navLinks = await page.locator(".site-header .nav > a:not(.mobile-nav-inquiry)").allTextContents();
+  const navLinks = await page
+    .locator(".site-header .nav > a:not(.mobile-nav-inquiry):not(.mobile-nav-buyer)")
+    .allTextContents();
   await expect(navLinks).toEqual(
     experimentEnabled
       ? ["Home", "Products", "How We Work", "Materials", "Insights", "About"]

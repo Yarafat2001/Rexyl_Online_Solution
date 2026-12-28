@@ -192,6 +192,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
   align-items: center;
   flex-shrink: 0;
 }
+.site-header .header-buyer-login {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  box-shadow: none;
+}
+.site-header .header-buyer-login:hover {
+  background: var(--paper);
+  border-color: var(--red);
+  color: var(--red);
+  box-shadow: none;
+  transform: none;
+}
+.site-header .mobile-nav-buyer {
+  display: none;
+}
 .header-search-trigger {
   display: none;
   width: 40px;
@@ -1692,6 +1708,8 @@ dl dt, dl dd { min-width: 0; overflow-wrap: anywhere; }
   }
   .nav.open { display: flex; }
   .nav-cta .btn-ghost { display: none; }
+  .site-header .nav-cta .header-buyer-login { display: none; }
+  .site-header .nav .mobile-nav-buyer { display: inline-flex; }
 
   /* Tablet table typography & padding */
   .table, .standard-table {
