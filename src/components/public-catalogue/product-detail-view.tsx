@@ -3,8 +3,22 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { PublicCatalogueProduct } from "@/lib/catalogue-public-types";
-import { STOCK_PUBLIC_META } from "@/lib/catalogue-public-types";
+import { findProductImageIndexForColor, STOCK_PUBLIC_META } from "@/lib/catalogue-public-types";
 import { PublicProductCard } from "@/components/public-catalogue/product-card";
+
+function splitVariantSizes(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function variantMatchesSize(variantSize: string | null | undefined, selected: string): boolean {
+  if (!selected) return true;
+  const target = selected.trim().toLowerCase();
+  return splitVariantSizes(variantSize).some((s) => s.toLowerCase() === target);
+}
 
 function ArrowIcon() {
   return (
@@ -127,11 +141,14 @@ export function ProductDetailView({
   similarProducts: PublicCatalogueProduct[];
   briefCategoryCode: string;
 }) {
-  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [activeImageIdx, setActiveImageIdx] = useState<number>(() =>
+    findProductImageIndexForColor(product, product.colors[0]?.name ?? ""),
+  );
   const [selectedColor, setSelectedColor] = useState<string>(product.colors[0]?.name ?? "");
   const [selectedSize, setSelectedSize] = useState<string>(() => {
     const firstMatch = product.variants.find((v) => !product.colors[0] || v.color === product.colors[0].name);
-    return firstMatch?.size ?? product.sizes[0] ?? "";
+    const matchSizes = splitVariantSizes(firstMatch?.size);
+    return product.sizes[0] ?? matchSizes[0] ?? "";
   });
   const [selectedFit, setSelectedFit] = useState<"Men" | "Women" | "Unisex">(
     (product.attributes.user?.[0] as "Men" | "Women" | "Unisex") ?? "Unisex",
@@ -154,7 +171,7 @@ export function ProductDetailView({
     const exact = product.variants.find(
       (v) =>
         (!selectedColor || (v.color ?? "").toLowerCase() === selectedColor.toLowerCase()) &&
-        (!selectedSize || (v.size ?? "").toLowerCase() === selectedSize.toLowerCase()),
+        (!selectedSize || variantMatchesSize(v.size, selectedSize)),
     );
     if (exact) return exact;
     const byColor = product.variants.find((v) => selectedColor && (v.color ?? "").toLowerCase() === selectedColor.toLowerCase());
@@ -172,23 +189,41 @@ export function ProductDetailView({
       const requested = decodeURIComponent(match[1]).trim().toLowerCase();
       const bySku = product.variants.find((v) => v.sku.toLowerCase() === requested);
       if (bySku) {
-        if (bySku.color) setSelectedColor(bySku.color);
-        if (bySku.size) setSelectedSize(bySku.size);
+        if (bySku.color) {
+          setSelectedColor(bySku.color);
+          setActiveImageIdx(findProductImageIndexForColor(product, bySku.color));
+        }
+        const skuSizes = splitVariantSizes(bySku.size);
+        if (skuSizes.length === 1) {
+          setSelectedSize(skuSizes[0]!);
+        } else if (skuSizes.length > 1) {
+          setSelectedSize((prev) =>
+            prev && skuSizes.some((s) => s.toLowerCase() === prev.toLowerCase()) ? prev : skuSizes[0]!,
+          );
+        }
       } else {
         const byColorCode = product.colors.find(
           (c) => c.code.toLowerCase() === requested || c.name.toLowerCase() === requested,
         );
         if (byColorCode) {
           setSelectedColor(byColorCode.name);
+          setActiveImageIdx(findProductImageIndexForColor(product, byColorCode.name));
           const firstForColor = product.variants.find(
             (v) => (v.color ?? "").toLowerCase() === byColorCode.name.toLowerCase(),
           );
-          if (firstForColor?.size) setSelectedSize(firstForColor.size);
+          const colorSizes = splitVariantSizes(firstForColor?.size);
+          if (colorSizes.length === 1) {
+            setSelectedSize(colorSizes[0]!);
+          } else if (colorSizes.length > 1) {
+            setSelectedSize((prev) =>
+              prev && colorSizes.some((s) => s.toLowerCase() === prev.toLowerCase()) ? prev : colorSizes[0]!,
+            );
+          }
         }
       }
     }
     setHashHydrated(true);
-  }, [product.colors, product.variants]);
+  }, [product]);
 
   // Sync URL hash `#code=<SKU>` cleanly like bastadgruppen.com/#code=...
   useEffect(() => {
@@ -223,8 +258,10 @@ export function ProductDetailView({
   const variantBySizeForColor = useMemo(() => {
     const map = new Map<string, PublicCatalogueProduct["variants"][number]>();
     for (const v of product.variants) {
-      if ((!selectedColor || (v.color ?? "").toLowerCase() === selectedColor.toLowerCase()) && v.size) {
-        map.set(v.size, v);
+      if (!selectedColor || (v.color ?? "").toLowerCase() === selectedColor.toLowerCase()) {
+        for (const token of splitVariantSizes(v.size)) {
+          map.set(token, v);
+        }
       }
     }
     return map;
@@ -264,8 +301,16 @@ export function ProductDetailView({
 
   function selectColor(colorName: string) {
     setSelectedColor(colorName);
+    setActiveImageIdx(findProductImageIndexForColor(product, colorName));
     const match = product.variants.find((v) => (v.color ?? "").toLowerCase() === colorName.toLowerCase());
-    if (match?.size) setSelectedSize(match.size);
+    const matchSizes = splitVariantSizes(match?.size);
+    if (matchSizes.length === 1) {
+      setSelectedSize(matchSizes[0]!);
+    } else if (matchSizes.length > 1) {
+      setSelectedSize((prev) =>
+        prev && matchSizes.some((s) => s.toLowerCase() === prev.toLowerCase()) ? prev : matchSizes[0]!,
+      );
+    }
   }
 
   const materialSpec =

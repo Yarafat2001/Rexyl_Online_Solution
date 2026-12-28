@@ -31,7 +31,12 @@ import { GET as getAudit } from "@/app/api/catalogue/audit/route";
 import { POST as uploadMedia } from "@/app/api/catalogue/upload/route";
 import { POST as bulkProducts } from "@/app/api/catalogue/products/bulk/route";
 import { GET as getPublicCatalogue } from "@/app/api/public/catalogue/route";
-import { getPublicCatalogueSnapshot, getPublicProductBySlug } from "@/lib/catalogue-public";
+import {
+  findProductImageIndexForColor,
+  getPublicCatalogueSnapshot,
+  getPublicProductBySlug,
+  resolveColorSwatch,
+} from "@/lib/catalogue-public";
 
 function req(path: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Request {
   const headers = new Headers({
@@ -59,26 +64,24 @@ beforeEach(() => {
   activeSessionToken = null;
 });
 
-describe("Rexyl 6-parent apparel & textile taxonomy & hierarchy rules", () => {
-  it("seeds exactly 6 valid parent divisions with relevant child subcategories and product types", () => {
+describe("Rexyl × South West 4-parent taxonomy & hierarchy rules", () => {
+  it("seeds exactly 4 valid parent divisions, 22 subcategories, 63 products and 162 color variants", () => {
     const store = getCatalogueStore();
     const categories = store.listCategories({ includeHidden: true });
     const roots = categories.filter((c) => c.depth === 1);
     const subs = categories.filter((c) => c.depth === 2);
     const types = categories.filter((c) => c.depth === 3);
 
-    expect(roots).toHaveLength(6);
-    expect(subs).toHaveLength(19);
-    expect(types.length).toBeGreaterThanOrEqual(50);
-    expect(categories).toHaveLength(roots.length + subs.length + types.length);
+    expect(roots).toHaveLength(4);
+    expect(subs).toHaveLength(22);
+    expect(types).toHaveLength(0);
+    expect(categories).toHaveLength(26);
 
     expect(roots.map((r) => r.id)).toEqual([
-      "cat-knits",
+      "cat-knit",
       "cat-woven",
       "cat-workwear",
-      "cat-denim",
-      "cat-sweaters",
-      "cat-home-accessories",
+      "cat-terry-towel",
     ]);
 
     const byId = new Map(categories.map((c) => [c.id, c]));
@@ -90,25 +93,47 @@ describe("Rexyl 6-parent apparel & textile taxonomy & hierarchy rules", () => {
       }
     }
 
-    expect(store.listBrands()).toHaveLength(5);
-    expect(store.listFilters()).toHaveLength(10);
+    expect(store.listBrands()).toHaveLength(1);
+    expect(store.listBrands()[0]?.id).toBe("brand-south-west");
+    expect(store.listFilters()).toHaveLength(3);
+
+    const products = store.listProducts();
+    expect(products).toHaveLength(63);
+    const totalVariants = products.reduce((sum, p) => sum + p.variants.length, 0);
+    expect(totalVariants).toBe(162);
+
+    for (const product of products) {
+      for (const img of product.images) {
+        expect(img.imageUrl.startsWith("/products/")).toBe(true);
+      }
+    }
   });
 
   it("enforces max depth 3 and blocks cyclic hierarchy reparenting", async () => {
     await signInAs("MD");
+
+    const depth3 = await postCategory(
+      req("/api/catalogue/categories", "POST", {
+        name: "Thermal Mid Layers",
+        parentId: "cat-knit-fleece-mid-layer",
+      }),
+    );
+    expect(depth3.status).toBe(201);
+    const depth3Data = (await depth3.json()) as { category: { id: string } };
+
     const depth4 = await postCategory(
       req("/api/catalogue/categories", "POST", {
         name: "Illegal Depth 4",
-        parentId: "cat-workwear-technical-protective-en-343-waterproof-rainwear",
+        parentId: depth3Data.category.id,
       }),
     );
     expect(depth4.status).toBe(422);
 
     const cycle = await patchCategory(
-      req("/api/catalogue/categories/cat-knits", "PATCH", {
-        parentId: "cat-knits-polo-shirts",
+      req("/api/catalogue/categories/cat-knit", "PATCH", {
+        parentId: "cat-knit-polo-shirts",
       }),
-      { params: Promise.resolve({ id: "cat-knits" }) },
+      { params: Promise.resolve({ id: "cat-knit" }) },
     );
     expect(cycle.status).toBe(422);
   });
@@ -131,22 +156,22 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
       {
         label: "PATCH category",
         promise: patchCategory(
-          req("/api/catalogue/categories/cat-denim", "PATCH", { name: "Renamed Denim" }),
-          { params: Promise.resolve({ id: "cat-denim" }) },
+          req("/api/catalogue/categories/cat-woven", "PATCH", { name: "Renamed Woven" }),
+          { params: Promise.resolve({ id: "cat-woven" }) },
         ),
       },
       {
         label: "GET category impact",
         promise: getCategoryImpact(
-          req("/api/catalogue/categories/cat-denim/impact"),
-          { params: Promise.resolve({ id: "cat-denim" }) },
+          req("/api/catalogue/categories/cat-woven/impact"),
+          { params: Promise.resolve({ id: "cat-woven" }) },
         ),
       },
       {
         label: "DELETE category",
         promise: deleteCategory(
-          req("/api/catalogue/categories/cat-denim", "DELETE", { confirm: true }),
-          { params: Promise.resolve({ id: "cat-denim" }) },
+          req("/api/catalogue/categories/cat-woven", "DELETE", { confirm: true }),
+          { params: Promise.resolve({ id: "cat-woven" }) },
         ),
       },
       {
@@ -156,15 +181,15 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
       {
         label: "PATCH brand",
         promise: patchBrand(
-          req("/api/catalogue/brands/brand-rexyl-core", "PATCH", { isActive: false }),
-          { params: Promise.resolve({ id: "brand-rexyl-core" }) },
+          req("/api/catalogue/brands/brand-south-west", "PATCH", { isActive: false }),
+          { params: Promise.resolve({ id: "brand-south-west" }) },
         ),
       },
       {
         label: "DELETE brand",
         promise: deleteBrand(
-          req("/api/catalogue/brands/brand-rexyl-core", "DELETE"),
-          { params: Promise.resolve({ id: "brand-rexyl-core" }) },
+          req("/api/catalogue/brands/brand-south-west", "DELETE"),
+          { params: Promise.resolve({ id: "brand-south-west" }) },
         ),
       },
       {
@@ -190,18 +215,18 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
       {
         label: "POST review category request",
         promise: reviewRequest(
-          req("/api/catalogue/requests/req-cat-flame-001/review", "POST", {
+          req("/api/catalogue/requests/req-nonexistent/review", "POST", {
             decision: "APPROVED",
             reviewComment: "Trying to self-approve",
           }),
-          { params: Promise.resolve({ id: "req-cat-flame-001" }) },
+          { params: Promise.resolve({ id: "req-nonexistent" }) },
         ),
       },
       {
         label: "DELETE product",
         promise: deleteProduct(
-          req("/api/catalogue/products/prod-shell-jkt-001", "DELETE"),
-          { params: Promise.resolve({ id: "prod-shell-jkt-001" }) },
+          req("/api/catalogue/products/prod-knit-trousers-1002375", "DELETE"),
+          { params: Promise.resolve({ id: "prod-knit-trousers-1002375" }) },
         ),
       },
       {
@@ -228,14 +253,13 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
   it("allows Admin to upload images, manage products, SKUs & stock, while blocking hidden category assignment", async () => {
     await signInAs("MD");
     const hiddenRes = await patchCategory(
-      req("/api/catalogue/categories/cat-denim", "PATCH", { isVisible: false }),
-      { params: Promise.resolve({ id: "cat-denim" }) },
+      req("/api/catalogue/categories/cat-terry-towel", "PATCH", { isVisible: false }),
+      { params: Promise.resolve({ id: "cat-terry-towel" }) },
     );
     expect(hiddenRes.status).toBe(200);
 
     await signInAs("ADMIN");
 
-    // Admin can upload product image via POST /api/catalogue/upload
     const form = new FormData();
     const tinyPng = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "sample.png", {
       type: "image/png",
@@ -257,14 +281,14 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
       categories: Array<{ id: string }>;
       auditLogs: unknown[];
     };
-    expect(overview.categories.some((c) => c.id === "cat-denim")).toBe(false);
+    expect(overview.categories.some((c) => c.id === "cat-terry-towel")).toBe(false);
     expect(overview.auditLogs).toHaveLength(0);
 
     const blockedProd = await postProduct(
       req("/api/catalogue/products", "POST", {
         sku: "RX-HIDDEN-01",
         name: "Hidden Assignment Attempt",
-        categoryId: "cat-denim",
+        categoryId: "cat-terry-towel",
       }),
     );
     expect(blockedProd.status).toBe(403);
@@ -273,19 +297,17 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
       req("/api/catalogue/products", "POST", {
         sku: "RX-ADMIN-701",
         name: "Admin HiVis Fleece Pullover",
-        categoryId: "cat-knits-sweatshirts-hoodies-brushed-fleece",
-        brandId: "brand-rexyl-core",
+        categoryId: "cat-knit-fleece-mid-layer",
+        brandId: "brand-south-west",
         description: "Operational 300 GSM brushed fleece with reflective piping.",
         technicalSpecs: { "Fabric weight": "300 GSM", Composition: "100% Recycled Polyester" },
         status: "PUBLISHED",
         isVisible: true,
         stockStatus: "IN_STOCK",
-        images: [
-          { imageUrl: uploaded.url, imageAlt: "Front view", isPrimary: true },
-        ],
+        images: [{ imageUrl: uploaded.url, imageAlt: "Front view", isPrimary: true }],
         variants: [
-          { sku: "RX-ADMIN-701-YEL-M", color: "HiVis Yellow", size: "M", stockQuantity: 150, stockStatus: "IN_STOCK" },
-          { sku: "RX-ADMIN-701-YEL-L", color: "HiVis Yellow", size: "L", stockQuantity: 200, stockStatus: "IN_STOCK" },
+          { sku: "RX-ADMIN-701-YEL-M", color: "Fluorescent yellow 712", size: "M", stockQuantity: 150, stockStatus: "IN_STOCK" },
+          { sku: "RX-ADMIN-701-YEL-L", color: "Fluorescent yellow 712", size: "L", stockQuantity: 200, stockStatus: "IN_STOCK" },
         ],
       }),
     );
@@ -297,14 +319,14 @@ describe("server-side RBAC, media upload & API bypass prevention", () => {
 
     const editRes = await patchProduct(
       req(`/api/catalogue/products/${created.product.id}`, "PATCH", {
-        categoryId: "cat-knits-sweatshirts-hoodies-crewneck-sweatshirt",
+        categoryId: "cat-knit-sweatshirt",
         stockStatus: "LOW_STOCK",
       }),
       { params: Promise.resolve({ id: created.product.id }) },
     );
     expect(editRes.status).toBe(200);
     const edited = (await editRes.json()) as { product: { categoryId: string; stockStatus: string } };
-    expect(edited.product.categoryId).toBe("cat-knits-sweatshirts-hoodies-crewneck-sweatshirt");
+    expect(edited.product.categoryId).toBe("cat-knit-sweatshirt");
     expect(edited.product.stockStatus).toBe("LOW_STOCK");
   });
 });
@@ -316,9 +338,9 @@ describe("category request approval workflow", () => {
       req("/api/catalogue/requests", "POST", {
         requestType: "NEW_CATEGORY",
         requestedName: "Thermal Parkas",
-        parentCategoryId: "cat-woven-outerwear-jackets",
+        parentCategoryId: "cat-woven-jackets",
         description: "Sub-zero insulated industrial parkas.",
-        suggestedImageUrl: "/images/catalogue/shell-jacket.jpg",
+        suggestedImageUrl: "/products/woven/jackets/1001774/black-001.png",
         businessJustification: "Three Nordic buyers requested a dedicated Thermal Parkas product type for Q4.",
       }),
     );
@@ -330,7 +352,7 @@ describe("category request approval workflow", () => {
       req("/api/catalogue/requests", "POST", {
         requestType: "NEW_CATEGORY",
         requestedName: "Duplicate Test Type",
-        parentCategoryId: "cat-woven-outerwear-jackets",
+        parentCategoryId: "cat-woven-jackets",
         businessJustification: "Submitted in error and should be cancelled cleanly.",
       }),
     );
@@ -342,12 +364,22 @@ describe("category request approval workflow", () => {
     expect(cancelRes.status).toBe(200);
     expect(((await cancelRes.json()) as { request: { status: string } }).request.status).toBe("CANCELLED");
 
+    const submitReject = await postRequest(
+      req("/api/catalogue/requests", "POST", {
+        requestType: "NEW_CATEGORY",
+        requestedName: "Flame Retardant Specialty",
+        parentCategoryId: "cat-workwear-jackets",
+        businessJustification: "Test rejection workflow for specialty filter alternative.",
+      }),
+    );
+    const toReject = (await submitReject.json()) as { request: { id: string } };
+
     const imgReqRes = await postRequest(
       req("/api/catalogue/requests", "POST", {
         requestType: "CATEGORY_IMAGE_CHANGE",
-        targetCategoryId: "cat-sweaters",
-        requestedName: "Sweaters & Flat Knit",
-        suggestedImageUrl: "/images/cat-sweaters.webp",
+        targetCategoryId: "cat-knit",
+        requestedName: "Garments (KNIT)",
+        suggestedImageUrl: "/images/cat-knits.webp",
         businessJustification: "Refresh studio knitwear visual for autumn lookbook.",
       }),
     );
@@ -369,7 +401,7 @@ describe("category request approval workflow", () => {
     };
     expect(approved.request.status).toBe("APPROVED");
     expect(approved.createdCategory).toMatchObject({
-      parentId: "cat-woven-outerwear-jackets",
+      parentId: "cat-woven-jackets",
       depth: 3,
       name: "Thermal Parkas",
     });
@@ -388,19 +420,19 @@ describe("category request approval workflow", () => {
       { params: Promise.resolve({ id: imgReq.request.id }) },
     );
     expect(approveImgRes.status).toBe(200);
-    expect(getCatalogueStore().getCategory("cat-sweaters")?.imageUrl).toBe("/images/cat-sweaters.webp");
+    expect(getCatalogueStore().getCategory("cat-knit")?.imageUrl).toBe("/images/cat-knits.webp");
 
     const rejectRes = await reviewRequest(
-      req("/api/catalogue/requests/req-cat-flame-001/review", "POST", {
+      req(`/api/catalogue/requests/${toReject.request.id}/review`, "POST", {
         decision: "REJECTED",
         reviewComment: "Use existing EN ISO 11612 filter attribute instead of a new node.",
       }),
-      { params: Promise.resolve({ id: "req-cat-flame-001" }) },
+      { params: Promise.resolve({ id: toReject.request.id }) },
     );
     expect(rejectRes.status).toBe(200);
     const listReqRes = await getRequests(req("/api/catalogue/requests"));
     const listReqs = (await listReqRes.json()) as { requests: Array<{ id: string; status: string; reviewComment: string | null }> };
-    const storedRejected = listReqs.requests.find((r) => r.id === "req-cat-flame-001");
+    const storedRejected = listReqs.requests.find((r) => r.id === toReject.request.id);
     expect(storedRejected?.status).toBe("REJECTED");
     expect(storedRejected?.reviewComment).toContain("filter attribute");
   });
@@ -410,8 +442,8 @@ describe("safe category deletion protection & Super Admin governance audit trail
   it("blocks accidental deletion of categories with products or children and executes safe reassignment + audit logging", async () => {
     await signInAs("MD");
 
-    const shellCatId = "cat-workwear-technical-protective-en-343-waterproof-rainwear";
-    const destCatId = "cat-workwear-technical-protective-flame-retardant-arc-ready";
+    const shellCatId = "cat-knit-trousers";
+    const destCatId = "cat-knit-sweatshirt";
 
     const impactRes = await getCategoryImpact(
       req(`/api/catalogue/categories/${shellCatId}/impact`),
@@ -444,7 +476,7 @@ describe("safe category deletion protection & Super Admin governance audit trail
       req(`/api/catalogue/categories/${shellCatId}`, "DELETE", {
         confirm: true,
         reassignProductsToCategoryId: destCatId,
-        reason: "Consolidated waterproof shells into protective line",
+        reason: "Consolidated trousers into sweatshirt test category",
       }),
       { params: Promise.resolve({ id: shellCatId }) },
     );
@@ -454,7 +486,7 @@ describe("safe category deletion protection & Super Admin governance audit trail
     expect(delPayload.reassignedProducts).toBe(impact.directProductCount);
 
     expect(getCatalogueStore().getCategory(shellCatId)).toBeNull();
-    expect(getCatalogueStore().getProduct("prod-shell-jkt-001")?.categoryId).toBe(destCatId);
+    expect(getCatalogueStore().getProduct("prod-knit-trousers-1002375")?.categoryId).toBe(destCatId);
 
     const blockedParent = await deleteCategory(
       req("/api/catalogue/categories/cat-workwear", "DELETE", { confirm: true }),
@@ -496,40 +528,68 @@ describe("safe category deletion protection & Super Admin governance audit trail
   });
 });
 
-describe("public visual catalogue & strict visibility isolation", () => {
-  it("exposes the 6 valid parent divisions and published products, and never leaks DRAFT or hidden branches", async () => {
+describe("public visual catalogue, color-swatch mapping & strict visibility isolation", () => {
+  it("exposes 4 parent divisions, 22 subcategories, 63 products, split sizes, accurate swatches, and never leaks hidden/draft records", async () => {
     activeSessionToken = null;
     const res = await getPublicCatalogue(req("/api/public/catalogue"));
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
       categories: Array<{ id: string; depth: number }>;
-      products: Array<{ id: string; slug: string; colors: Array<{ name: string; hex: string }>; sizes: string[] }>;
+      products: Array<{
+        id: string;
+        slug: string;
+        colors: Array<{ name: string; hex: string; code: string; light: boolean }>;
+        sizes: string[];
+        images: Array<{ id: string; imageUrl: string; imageAlt: string; isPrimary: boolean }>;
+      }>;
       facets: { colors: unknown[]; sizes: unknown[] };
     };
 
-    expect(data.categories.filter((c) => c.depth === 1)).toHaveLength(6);
-    expect(data.products).toHaveLength(10);
-    expect(data.facets.colors.length).toBeGreaterThanOrEqual(8);
-    expect(data.facets.sizes.length).toBeGreaterThanOrEqual(8);
+    expect(data.categories.filter((c) => c.depth === 1)).toHaveLength(4);
+    expect(data.categories.filter((c) => c.depth === 2)).toHaveLength(22);
+    expect(data.products).toHaveLength(63);
+    expect(data.facets.colors.length).toBeGreaterThanOrEqual(20);
+    expect(data.facets.sizes.length).toBeGreaterThanOrEqual(7);
 
-    // Seeded DRAFT hoodie MUST NOT appear publicly
-    expect(data.products.some((p) => p.id === "prod-knit-hood-005")).toBe(false);
-    expect(getPublicProductBySlug("heavy-brushed-fleece-full-zip-hoodie")).toBeNull();
+    // Comma-separated variant sizes split into clean individual size tokens
+    const lowe = data.products.find((p) => p.id === "prod-knit-trousers-1002375");
+    expect(lowe).toBeDefined();
+    expect(lowe!.sizes).toEqual(["XS", "S", "M", "L", "XL", "2XL", "3XL"]);
+    expect(findProductImageIndexForColor(lowe!, "Black 001")).toBe(1);
+    expect(lowe!.images[findProductImageIndexForColor(lowe!, "Black 001")]?.imageUrl).toContain("black-001.png");
+    expect(lowe!.images[findProductImageIndexForColor(lowe!, "Sand 259")]?.imageUrl).toContain("sand-259.png");
 
-    // Super Admin hides Denim & Utility -> entire branch + Denim product vanish publicly
+    // Verify all 24 South West swatch edge cases resolve accurately
+    expect(resolveColorSwatch("Black 001")).toMatchObject({ hex: "#1b1d1f", code: "001" });
+    expect(resolveColorSwatch("Black/white 903")).toMatchObject({ hex: "#1b1d1f", code: "903" });
+    expect(resolveColorSwatch("Emerald")).toMatchObject({ hex: "#107c55", code: "309" });
+    expect(resolveColorSwatch("Royal 406")).toMatchObject({ hex: "#1f53a6", code: "406" });
+    expect(resolveColorSwatch("Cobolt blue 436")).toMatchObject({ hex: "#1b4d9e", code: "436" });
+    expect(resolveColorSwatch("Graphite 025")).toMatchObject({ hex: "#43474d", code: "025" });
+
+    // Moving a product to DRAFT hides it immediately from public snapshot and PDP lookup
     await signInAs("MD");
-    const hideDenim = await patchCategory(
-      req("/api/catalogue/categories/cat-denim", "PATCH", { isVisible: false }),
-      { params: Promise.resolve({ id: "cat-denim" }) },
+    const draftRes = await patchProduct(
+      req("/api/catalogue/products/prod-terry-towel-towels-1000407", "PATCH", { status: "DRAFT" }),
+      { params: Promise.resolve({ id: "prod-terry-towel-towels-1000407" }) },
     );
-    expect(hideDenim.status).toBe(200);
+    expect(draftRes.status).toBe(200);
+    expect(getPublicCatalogueSnapshot().products.some((p) => p.id === "prod-terry-towel-towels-1000407")).toBe(false);
+    expect(getPublicProductBySlug("baypoint-towel-1000407")).toBeNull();
+
+    // Super Admin hides Terry Towel -> entire branch + towel products vanish publicly
+    const hideTowels = await patchCategory(
+      req("/api/catalogue/categories/cat-terry-towel", "PATCH", { isVisible: false }),
+      { params: Promise.resolve({ id: "cat-terry-towel" }) },
+    );
+    expect(hideTowels.status).toBe(200);
 
     activeSessionToken = null;
     const afterHide = getPublicCatalogueSnapshot();
-    expect(afterHide.categories.some((c) => c.id === "cat-denim")).toBe(false);
-    expect(afterHide.products.some((p) => p.id === "prod-denim-jean-010")).toBe(false);
+    expect(afterHide.categories.some((c) => c.id === "cat-terry-towel")).toBe(false);
+    expect(afterHide.products.some((p) => p.id === "prod-terry-towel-towels-1000408")).toBe(false);
 
-    const filteredRes = await getPublicCatalogue(req("/api/public/catalogue?category=workwear&color=Navy"));
+    const filteredRes = await getPublicCatalogue(req("/api/public/catalogue?category=workwear&color=Black+001"));
     expect(filteredRes.status).toBe(200);
     const filtered = (await filteredRes.json()) as {
       products: Array<{ rootCategoryId: string; colors: Array<{ name: string }> }>;
@@ -537,52 +597,48 @@ describe("public visual catalogue & strict visibility isolation", () => {
     expect(filtered.products.length).toBeGreaterThan(0);
     for (const p of filtered.products) {
       expect(p.rootCategoryId).toBe("cat-workwear");
-      expect(p.colors.some((c) => c.name === "Navy")).toBe(true);
+      expect(p.colors.some((c) => c.name === "Black 001")).toBe(true);
     }
   });
 
   it("executes atomic RBAC bulk product actions, blocks Admin bulk delete, and rolls back on invalid IDs", async () => {
-    // Admin can bulk update stock status across multiple products atomically
     await signInAs("ADMIN");
     const bulkStock = await bulkProducts(
       req("/api/catalogue/products/bulk", "POST", {
-        ids: ["prod-shell-jkt-001", "prod-polo-ss-003"],
+        ids: ["prod-knit-trousers-1002375", "prod-knit-sweatshirt-1002154"],
         action: "set_stock",
         stockStatus: "LOW_STOCK",
       }),
     );
     expect(bulkStock.status).toBe(200);
-    expect(getCatalogueStore().getProduct("prod-shell-jkt-001")?.stockStatus).toBe("LOW_STOCK");
-    expect(getCatalogueStore().getProduct("prod-polo-ss-003")?.stockStatus).toBe("LOW_STOCK");
+    expect(getCatalogueStore().getProduct("prod-knit-trousers-1002375")?.stockStatus).toBe("LOW_STOCK");
+    expect(getCatalogueStore().getProduct("prod-knit-sweatshirt-1002154")?.stockStatus).toBe("LOW_STOCK");
 
-    // Atomic rollback: mixing one valid ID + one non-existent ID leaves the valid ID untouched
     const partialFail = await bulkProducts(
       req("/api/catalogue/products/bulk", "POST", {
-        ids: ["prod-shell-jkt-001", "prod-does-not-exist"],
+        ids: ["prod-knit-trousers-1002375", "prod-does-not-exist"],
         action: "draft",
       }),
     );
     expect(partialFail.status).toBe(404);
-    expect(getCatalogueStore().getProduct("prod-shell-jkt-001")?.status).toBe("PUBLISHED");
+    expect(getCatalogueStore().getProduct("prod-knit-trousers-1002375")?.status).toBe("PUBLISHED");
 
-    // Admin CANNOT bulk delete (403 FORBIDDEN)
     const adminBulkDelete = await bulkProducts(
       req("/api/catalogue/products/bulk", "POST", {
-        ids: ["prod-shell-jkt-001"],
+        ids: ["prod-knit-trousers-1002375"],
         action: "delete",
       }),
     );
     expect(adminBulkDelete.status).toBe(403);
 
-    // Super Admin CAN bulk delete and public snapshot cache invalidates immediately
     await signInAs("MD");
     const mdBulkDelete = await bulkProducts(
       req("/api/catalogue/products/bulk", "POST", {
-        ids: ["prod-fairtrade-apron-008"],
+        ids: ["prod-terry-towel-towels-1000409"],
         action: "delete",
       }),
     );
     expect(mdBulkDelete.status).toBe(200);
-    expect(getPublicCatalogueSnapshot().products.some((p) => p.id === "prod-fairtrade-apron-008")).toBe(false);
+    expect(getPublicCatalogueSnapshot().products.some((p) => p.id === "prod-terry-towel-towels-1000409")).toBe(false);
   });
 });

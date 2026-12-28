@@ -14,6 +14,7 @@ import {
 
 export {
   COLOR_SWATCH_MAP,
+  findProductImageIndexForColor,
   resolveColorSwatch,
   STOCK_PUBLIC_META,
   type PublicCatalogueProduct,
@@ -27,16 +28,16 @@ export {
 export function briefCategoryForProduct(product: CatalogueProduct, categoriesById: Map<string, CatalogueCategory>): CategoryCode {
   const path = buildCategoryPath(product.categoryId, categoriesById);
   const rootId = path[0]?.id ?? "";
-  if (rootId === "cat-knits") return "KNITS";
-  if (rootId === "cat-woven") return "WOVEN";
+  if (rootId === "cat-knit" || rootId === "cat-knits") return "KNITS";
+  if (rootId === "cat-woven" || rootId === "cat-workwear") return "WOVEN";
   if (rootId === "cat-denim") return "DENIM";
   if (rootId === "cat-sweaters") return "SWEATERS";
   return "OTHER";
 }
 
 /**
- * Maps each Rexyl `/capabilities/[slug]` route directly to the aligned 6-parent
- * catalogue categories and certified product lines with zero ambiguity.
+ * Maps each Rexyl `/capabilities/[slug]` route directly to the aligned 4-parent
+ * South West catalogue divisions with zero ambiguity.
  */
 export function filterProductsForCapabilitySlug(
   slug: string,
@@ -54,7 +55,7 @@ export function filterProductsForCapabilitySlug(
 
     switch (normalized) {
       case "knits":
-        return rootId === "cat-knits";
+        return rootId === "cat-knit" || rootId === "cat-knits";
       case "woven":
         return rootId === "cat-woven";
       case "denim":
@@ -64,7 +65,7 @@ export function filterProductsForCapabilitySlug(
       case "workwear":
         return rootId === "cat-workwear";
       case "terry-towels":
-        return product.categoryId.startsWith("cat-home-accessories-terry");
+        return rootId === "cat-terry-towel" || product.categoryId.includes("towel");
       case "organic-cotton":
         return haystack.includes("organic") || certs.includes("gots");
       case "fair-trade":
@@ -180,8 +181,20 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
     const sizes = sortSizesCanonically(
       Array.from(
         new Set([
-          ...(product.attributes.size ?? []),
-          ...product.variants.map((v) => v.size).filter((v): v is string => Boolean(v)),
+          ...(product.attributes.size ?? []).flatMap((s) =>
+            s
+              .split(",")
+              .map((token) => token.trim())
+              .filter(Boolean),
+          ),
+          ...product.variants.flatMap((v) =>
+            v.size
+              ? v.size
+                  .split(",")
+                  .map((token) => token.trim())
+                  .filter(Boolean)
+              : [],
+          ),
         ]),
       ),
     );

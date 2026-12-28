@@ -32,7 +32,7 @@ function getHomeCategory(index: number) {
 }
 
 export function HeroGallery() {
-  const [galleryPosition, setGalleryPosition] = useState(heroCategoryCount);
+  const [galleryPosition, setGalleryPosition] = useState<number>(heroCategoryCount);
   const [gallerySnapping, setGallerySnapping] = useState(false);
   const [galleryHovered, setGalleryHovered] = useState(false);
   const [galleryFocused, setGalleryFocused] = useState(false);

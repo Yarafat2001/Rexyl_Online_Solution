@@ -20,52 +20,36 @@ type HeaderSearchItem = {
 
 const headerSearchItems: HeaderSearchItem[] = [
   {
-    id: "cat-knits",
-    name: "Knits & Jersey",
-    examples: "Polo shirts, heavy jersey tees, sweatshirts, hoodies, organic cotton knits",
-    image: "/images/cat-knits.webp",
-    href: "/catalogue?category=cat-knits",
-    haystack: "knits jersey polo shirts t-shirts sweatshirts hoodies fleece organic cotton piqué",
+    id: "cat-knit",
+    name: "Garments (KNIT)",
+    examples: "Trousers, sweatshirt, fleece / mid-layer, t-shirt, polo shirts, knits, base layers, headwear",
+    image: "/products/knit/polo-shirts/1000205/black-001.png",
+    href: "/catalogue?category=cat-knit",
+    haystack: "garments knit trousers sweatshirt fleece mid-layer t-shirt tshirt polo shirts knits underwear base layers headwear",
   },
   {
     id: "cat-woven",
-    name: "Woven Apparel",
-    examples: "Oxford dress shirts, poplin shirting, service chinos, technical outerwear",
-    image: "/images/cat-woven.webp",
+    name: "Garments (WOVEN)",
+    examples: "Jackets, shirts, blouses, vests, overalls, dress, apron, skirts",
+    image: "/products/woven/jackets/1001774/black-001.png",
     href: "/catalogue?category=cat-woven",
-    haystack: "woven apparel oxford shirts poplin chinos trousers jackets softshell parkas",
+    haystack: "garments woven jackets shirts blouses vests overalls dress apron skirts",
   },
   {
     id: "cat-workwear",
-    name: "Workwear & Hi-Vis",
-    examples: "Craftsmen trousers, EN ISO 20471 Hi-Vis vests, EN 343 waterproof shells",
-    image: "/images/cat-workwear.webp",
+    name: "Garments (WORKWEAR)",
+    examples: "Jackets, trousers, sweatshirt, fleece / mid-layer, t-shirt, polo shirts",
+    image: "/products/workwear/fleece-mid-layer/1002700/fluorescent-yellow-712.png",
     href: "/catalogue?category=cat-workwear",
-    haystack: "workwear hi-vis hivis craftsmen trousers overalls safety vest shell jacket en 343 en iso 20471",
+    haystack: "garments workwear hi-vis hivis jackets trousers sweatshirt fleece mid-layer t-shirt polo shirts",
   },
   {
-    id: "cat-denim",
-    name: "Denim & Utility",
-    examples: "13 oz stretch work jeans, carpenter denim, ozone & enzyme low-impact wash",
-    image: "/images/cat-denim.webp",
-    href: "/catalogue?category=cat-denim",
-    haystack: "denim utility jeans carpenter selvedge trucker jacket ozone wash indigo",
-  },
-  {
-    id: "cat-sweaters",
-    name: "Sweaters & Flat Knit",
-    examples: "12-gauge cotton-wool pullovers, cardigans, zip knits, uniform knitwear",
-    image: "/images/cat-sweaters.webp",
-    href: "/catalogue?category=cat-sweaters",
-    haystack: "sweaters flat knit pullover crewneck cardigan merino wool gauge uniform",
-  },
-  {
-    id: "cat-home-accessories",
-    name: "Home Textiles & Accessories",
-    examples: "550 GSM terry hospitality towels, Fair-Trade canvas aprons, organic basics",
-    image: "/images/cat-terry-towels.webp",
-    href: "/catalogue?category=cat-home-accessories",
-    haystack: "home textiles accessories terry towels bathrobes aprons organic fair trade gots socks caps",
+    id: "cat-terry-towel",
+    name: "Terry Towel",
+    examples: "Towels — hospitality, gym and promotional cotton terry towels",
+    image: "/products/terry-towel/towels/1000407/black-001.png",
+    href: "/catalogue?category=cat-terry-towel",
+    haystack: "terry towel towels hospitality gym cotton",
   },
 ];
 
@@ -158,7 +142,7 @@ function SearchSuggestions({
         <div className="header-search-empty">
           <strong>No matching categories</strong>
           <span>
-            Try “denim”, “polo” or “workwear”, or press Enter to search all products.
+            Try “trousers”, “polo” or “workwear”, or press Enter to search all products.
           </span>
         </div>
       )}
@@ -746,7 +730,7 @@ export function SiteFooter() {
               <RexylLogo variant="light" height={36} />
             </Link>
             <p className="footer-summary">
-              Apparel sourcing from Bangladesh for international buyers: Knits, Woven, Denim, Sweaters and imported raw materials.
+              Apparel sourcing from Bangladesh for international buyers: Garments (Knit, Woven, Workwear), Terry Towels and imported raw materials.
             </p>
             <p className="footer-meta">{site.address}</p>
             <p className="footer-meta">{site.hours}</p>
@@ -812,7 +796,7 @@ function ExperimentFooter() {
               <RexylLogo variant="light" height={36} />
             </Link>
             <p className="experiment-footer-description">
-              Apparel sourcing from Bangladesh for international buyers: Knits, Woven, Denim, Sweaters and imported raw materials.
+              Apparel sourcing from Bangladesh for international buyers: Garments (Knit, Woven, Workwear), Terry Towels and imported raw materials.
             </p>
             <div className="experiment-footer-social">
               <h2>Social</h2>

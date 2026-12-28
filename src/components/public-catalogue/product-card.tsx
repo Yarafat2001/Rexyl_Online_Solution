@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { PublicCatalogueProduct } from "@/lib/catalogue-public-types";
-import { STOCK_PUBLIC_META } from "@/lib/catalogue-public-types";
+import { findProductImageIndexForColor, STOCK_PUBLIC_META } from "@/lib/catalogue-public-types";
 
 export function PublicProductCard({
   product,
@@ -23,7 +23,11 @@ export function PublicProductCard({
     );
   }, [product.variants, selectedColor]);
 
-  const primaryImage = product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+  const primaryImage = useMemo(() => {
+    if (product.images.length === 0) return null;
+    const idx = findProductImageIndexForColor(product, selectedColor);
+    return product.images[idx] ?? product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+  }, [product, selectedColor]);
   const stockMeta = STOCK_PUBLIC_META[activeVariant?.stockStatus ?? product.stockStatus];
   const standard = product.attributes.classification?.[0] ?? null;
 

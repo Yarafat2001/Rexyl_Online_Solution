@@ -188,7 +188,7 @@ export default function HomePage() {
             <div className="home-section-heading">
               <div>
                 <p className="k">Product Catalogue</p>
-                <h2>Six core apparel &amp; textile divisions.</h2>
+                <h2>Four core apparel &amp; textile divisions.</h2>
                 <p>Explore active categories, color variations and size runs — or send any style straight into a written brief.</p>
               </div>
               <Link href="/catalogue" className="home-text-link">

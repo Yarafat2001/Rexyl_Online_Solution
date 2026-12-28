@@ -25,7 +25,7 @@ export const metadata: Metadata = buildPageMetadata({
   },
 });
 
-const quickSearches = ["Polo", "Shirts", "Denim", "Sweaters", "Workwear", "Towels"] as const;
+const quickSearches = ["Trousers", "Sweatshirt", "Polo", "Jackets", "Workwear", "Towels"] as const;
 
 function SearchIcon() {
   return (

@@ -54,7 +54,7 @@ export const site = {
       "No unverified claims online",
     ],
     stats: [
-      { value: "6", label: "Core product divisions" },
+      { value: "4", label: "Core product divisions" },
       { value: "6", label: "Documented brief stages" },
       { value: "1", label: "Named owner per requirement" },
     ],

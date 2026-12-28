@@ -36,7 +36,7 @@ export function CategoriesPanel({
   const [search, setSearch] = useState("");
   const [selectedRootId, setSelectedRootId] = useState<string>("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({
-    "cat-knits": true,
+    "cat-knit": true,
     "cat-workwear": true,
   });
   const [busy, setBusy] = useState(false);
@@ -383,11 +383,11 @@ export function CategoriesPanel({
       <div className="between" style={{ flexWrap: "wrap", gap: 10 }}>
         <div>
           <h2 style={{ fontSize: "1.12rem", marginBottom: 2 }}>
-            {capabilities.canManageCategories ? "6-Parent Category & Child Hierarchy" : "Active Catalogue Categories"}
+            {capabilities.canManageCategories ? "4-Parent Category & Child Hierarchy" : "Active Catalogue Categories"}
           </h2>
           <p className="small muted" style={{ margin: 0 }}>
             {capabilities.canManageCategories
-              ? "Six core apparel & textile parent divisions with nested subcategories and product types. Upload or link images and manage visibility cleanly."
+              ? "Four core South West apparel & textile parent divisions with nested subcategories. Upload or link images and manage visibility cleanly."
               : "Read-only taxonomy synced to the public catalogue. Submit a category or image change request to Super Admin (MD/CEO) for updates."}
           </p>
         </div>
@@ -408,7 +408,7 @@ export function CategoriesPanel({
         </div>
       </div>
 
-      {/* 6-Parent Visual Quick Selector */}
+      {/* 4-Parent Visual Quick Selector */}
       <div className="admin-root-grid" role="group" aria-label="Filter by parent division">
         <button
           type="button"

@@ -44,7 +44,7 @@ export function ProductBrowser({
       {/* Compact Instant Division Search */}
       <div className="home-product-search" role="search" aria-label="Search product divisions">
         <div className="home-product-search-field">
-          <label htmlFor="home-product-search">Filter 6 core divisions</label>
+          <label htmlFor="home-product-search">Filter 4 core divisions</label>
           <div className="home-product-search-control">
             <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none">
               <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.8" />
@@ -55,7 +55,7 @@ export function ProductBrowser({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search knits, workwear, hi-vis, denim, sweaters, organic or towels…"
+              placeholder="Search trousers, sweatshirt, fleece, polo, jackets, workwear or towels…"
               autoComplete="off"
               aria-controls="home-category-results"
             />

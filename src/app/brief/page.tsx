@@ -23,10 +23,8 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 function mapDivisionToBriefCode(rootId: string): "KNITS" | "WOVEN" | "DENIM" | "SWEATERS" | "OTHER" {
-  if (rootId === "cat-knits") return "KNITS";
+  if (rootId === "cat-knit") return "KNITS";
   if (rootId === "cat-woven" || rootId === "cat-workwear") return "WOVEN";
-  if (rootId === "cat-denim") return "DENIM";
-  if (rootId === "cat-sweaters") return "SWEATERS";
   return "OTHER";
 }
 

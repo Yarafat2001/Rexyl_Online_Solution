@@ -30,12 +30,10 @@ export type BriefCategoryGroup = {
 };
 
 const DEFAULT_DIVISIONS: BriefCategoryGroup[] = [
-  { id: "cat-knits", name: "Knits & Jersey", briefCode: "KNITS", subcategories: [{ id: "sub-polo", name: "Polo Shirts" }, { id: "sub-tee", name: "T-Shirts" }, { id: "sub-sweat", name: "Sweatshirts & Hoodies" }] },
-  { id: "cat-woven", name: "Woven Apparel", briefCode: "WOVEN", subcategories: [{ id: "sub-shirts", name: "Shirts & Blouses" }, { id: "sub-trousers", name: "Chinos & Trousers" }, { id: "sub-outerwear", name: "Jackets & Outerwear" }] },
-  { id: "cat-workwear", name: "Workwear & Hi-Vis", briefCode: "WOVEN", subcategories: [{ id: "sub-crafts", name: "Craftsmen & Utility" }, { id: "sub-hivis", name: "High-Visibility (EN ISO 20471)" }, { id: "sub-tech", name: "Technical & Protective" }] },
-  { id: "cat-denim", name: "Denim & Utility", briefCode: "DENIM", subcategories: [{ id: "sub-jeans", name: "Work & Stretch Jeans" }, { id: "sub-jackets", name: "Denim Jackets" }] },
-  { id: "cat-sweaters", name: "Sweaters & Flat Knit", briefCode: "SWEATERS", subcategories: [{ id: "sub-pullover", name: "Pullovers & Crewnecks" }, { id: "sub-cardigan", name: "Cardigans & Zip Knits" }] },
-  { id: "cat-home-accessories", name: "Home Textiles & Accessories", briefCode: "OTHER", subcategories: [{ id: "sub-terry", name: "Terry Towels & Bath" }, { id: "sub-aprons", name: "Aprons & Hospitality" }] },
+  { id: "cat-knit", name: "Garments (KNIT)", briefCode: "KNITS", subcategories: [{ id: "cat-knit-trousers", name: "Trousers" }, { id: "cat-knit-sweatshirt", name: "Sweatshirt" }, { id: "cat-knit-fleece-mid-layer", name: "Fleece / Mid-Layer" }, { id: "cat-knit-t-shirt", name: "T-shirt" }, { id: "cat-knit-polo-shirts", name: "Polo shirts" }, { id: "cat-knit-knits", name: "Knits" }, { id: "cat-knit-underwear-base-layers", name: "Underwear & Base Layers" }, { id: "cat-knit-headwear", name: "Headwear" }] },
+  { id: "cat-woven", name: "Garments (WOVEN)", briefCode: "WOVEN", subcategories: [{ id: "cat-woven-jackets", name: "Jackets" }, { id: "cat-woven-shirts-blouses", name: "Shirts, Blouses" }, { id: "cat-woven-vests", name: "Vests" }, { id: "cat-woven-overalls", name: "Overalls" }, { id: "cat-woven-dress", name: "Dress" }, { id: "cat-woven-apron", name: "Apron" }, { id: "cat-woven-skirts", name: "Skirts" }] },
+  { id: "cat-workwear", name: "Garments (WORKWEAR)", briefCode: "WOVEN", subcategories: [{ id: "cat-workwear-jackets", name: "Jackets" }, { id: "cat-workwear-trousers", name: "Trousers" }, { id: "cat-workwear-sweatshirt", name: "Sweatshirt" }, { id: "cat-workwear-fleece-mid-layer", name: "Fleece / Mid-Layer" }, { id: "cat-workwear-t-shirt", name: "T-shirt" }, { id: "cat-workwear-polo-shirts", name: "Polo shirts" }] },
+  { id: "cat-terry-towel", name: "Terry Towel", briefCode: "OTHER", subcategories: [{ id: "cat-terry-towel-towels", name: "Towels" }] },
 ];
 
 type FormState = {
@@ -931,7 +929,7 @@ export function BriefWizard({
                 id="category"
                 label="Product categories (select one or multiple)"
                 error={errors.category}
-                hint="Aligned with Rexyl's 6 live product divisions. Choose whole divisions or specific subcategories."
+                hint={`Aligned with Rexyl's ${divisions.length} live product divisions. Choose whole divisions or specific subcategories.`}
                 required
               >
                 <MultiCategoryDropdown

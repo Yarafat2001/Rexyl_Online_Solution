@@ -73,7 +73,7 @@ export function CatalogueBrowser({
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(resolvedInitialCat);
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = { "cat-knits": true, "cat-workwear": true };
+    const init: Record<string, boolean> = { "cat-knit": true, "cat-workwear": true };
     if (resolvedInitialCat) {
       let cur = catById.get(resolvedInitialCat);
       while (cur) {
@@ -511,8 +511,8 @@ export function CatalogueBrowser({
 
   return (
     <div className="pub-catalogue">
-      {/* 6-Parent Balanced Division Strip */}
-      <section className="pub-root-strip-wrap" aria-label="Six main product divisions">
+      {/* 4-Parent Balanced Division Strip */}
+      <section className="pub-root-strip-wrap" aria-label="Four main product divisions">
         <div className="container">
           <div className="pub-root-grid-6">
             {rootCategories.map((root) => {

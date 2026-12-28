@@ -35,20 +35,21 @@ const STOCK_TONE: Record<StockStatus, "ok" | "warn" | "danger" | "info"> = {
 };
 
 const QUICK_COLORS = [
-  "Black",
-  "Navy",
-  "Charcoal",
-  "White",
-  "Forest Green",
-  "Slate Grey",
-  "Sand",
-  "Indigo Denim",
-  "HiVis Yellow",
-  "HiVis Orange",
-  "Olive",
+  "Black 001",
+  "White 101",
+  "Dark navy 401",
+  "Navy 403",
+  "Cobolt blue 436",
+  "Royal 406",
+  "Red 607",
+  "Fluorescent yellow 712",
+  "Green 307",
+  "Olive 305",
+  "Graphite 025",
+  "Sand 259",
 ] as const;
 
-const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "30/32", "32/32", "34/32", "36/32", "50x100", "70x140", "One Size"] as const;
+const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "XXL", "One Size"] as const;
 
 function specsToText(specs: Record<string, string>): string {
   return Object.entries(specs)
@@ -240,7 +241,16 @@ export function ProductsPanel({
         }));
 
       const uniqueColors = Array.from(new Set(cleanVariants.map((v) => v.color).filter((v): v is string => Boolean(v))));
-      const uniqueSizes = Array.from(new Set(cleanVariants.map((v) => v.size).filter((v): v is string => Boolean(v))));
+      const uniqueSizes = Array.from(
+        new Set(
+          cleanVariants
+            .flatMap((v) => (v.size ? v.size.split(",").map((s) => s.trim()).filter(Boolean) : [])),
+        ),
+      );
+      const existingProduct = editingId && editingId !== "new" ? products.find((p) => p.id === editingId) : null;
+      const preservedAttributes = Object.fromEntries(
+        Object.entries(existingProduct?.attributes ?? {}).filter(([k]) => k !== "colors" && k !== "size"),
+      );
 
       const payload = {
         sku: sku.trim(),
@@ -250,6 +260,7 @@ export function ProductsPanel({
         description: description.trim(),
         technicalSpecs: parseSpecsText(specsText),
         attributes: {
+          ...preservedAttributes,
           ...(uniqueColors.length > 0 ? { colors: uniqueColors } : {}),
           ...(uniqueSizes.length > 0 ? { size: uniqueSizes } : {}),
         },
@@ -348,7 +359,7 @@ export function ProductsPanel({
         <div>
           <h2 style={{ fontSize: "1.12rem", marginBottom: 2 }}>Products, photography &amp; SKU variations</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Upload or link studio images, generate color × size SKU matrices, update stock and assign styles directly to the 6-parent taxonomy.
+            Upload or link studio images, generate color × size SKU matrices, update stock and assign styles directly to the 4-parent taxonomy.
           </p>
         </div>
         {capabilities.canManageProducts ? (
@@ -370,7 +381,7 @@ export function ProductsPanel({
             aria-label="Search products"
           />
           <select className="select" value={filterCategoryId} onChange={(e) => setFilterCategoryId(e.target.value)} aria-label="Filter by category">
-            <option value="">All 6 divisions</option>
+            <option value="">All divisions</option>
             {categories.filter((c) => c.depth <= 2).map((c) => (
               <option key={c.id} value={c.id}>{c.depth === 2 ? `↳ ${c.name}` : c.name}</option>
             ))}
