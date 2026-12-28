@@ -50,6 +50,61 @@ function isLoopbackHost(host: string): boolean {
   return /^(\[::1\]|localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(clean);
 }
 
+type HeaderReader = { get(name: string): string | null };
+
+function loopbackHostFromHeaders(hdrs: HeaderReader): string {
+  return (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
+}
+
+/**
+ * Local developer convenience: only when NO email provider is configured and
+ * the request arrives on a strict loopback host do we reveal a sign-in link in
+ * the browser instead of emailing it. Production (or any non-loopback host)
+ * never qualifies, so account existence and tokens are never exposed there.
+ */
+export function isLocalPreviewMode(hdrs: HeaderReader): boolean {
+  if (config.email.provider) return false;
+  return isLoopbackHost(loopbackHostFromHeaders(hdrs));
+}
+
+function isLoopbackUrlHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+}
+
+/**
+ * Validate a candidate local-preview URL before it is put on a page or in a
+ * redirect. Only a loopback `/customer/auth/verify?token=...` URL in local
+ * preview mode is accepted; arbitrary URLs (including external ones) are
+ * rejected. The token is still verified and consumed server-side on POST.
+ */
+export function validateLocalPreviewUrl(raw: string | null | undefined, hdrs: HeaderReader): string | null {
+  if (!raw || !isLocalPreviewMode(hdrs)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!isLoopbackUrlHostname(url.hostname)) return null;
+    if (url.username || url.password) return null;
+    if (url.pathname !== "/customer/auth/verify") return null;
+    const token = url.searchParams.get("token") ?? "";
+    if (!token || token.length > 512) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Validate a generated magic link against the current request headers. */
+export async function localPreviewUrlForCurrentRequest(raw: string | null | undefined): Promise<string | null> {
+  if (!raw) return null;
+  try {
+    const hdrs = await headers();
+    return validateLocalPreviewUrl(raw, hdrs);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * When APP_URL is not explicitly configured outside production, local testing
  * (for example a dev server on port 3100) needs links on the running loopback

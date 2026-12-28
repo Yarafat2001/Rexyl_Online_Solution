@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
 import { config } from "@/lib/config";
+import { localPreviewUrlForCurrentRequest } from "@/lib/customer-auth";
 import { getRepo } from "@/lib/repo-index";
 import { can, canAccessFinance, canApproveBuyerAccess, canMarkInvoicePaid } from "@/domain/permissions";
 import { nextStages, STAGE_LABELS } from "@/domain/stages";
@@ -78,6 +79,10 @@ export default async function BriefDetailPage({
   const { id } = await params;
   const query = await searchParams;
   const notice = noticeFrom(query);
+  const localPreviewUrl =
+    process.env.NEXT_PUBLIC_EXPERIMENT === "1" && typeof query.localPreview === "string"
+      ? await localPreviewUrlForCurrentRequest(query.localPreview)
+      : null;
   const repo = await getRepo();
   const financeActive = config.flags.finance;
   const isSuperAdmin = canAccessFinance(staff.role);
@@ -239,6 +244,22 @@ export default async function BriefDetailPage({
               </div>
             ) : null}
           </div>
+          {localPreviewUrl ? (
+            <div className="cp-local-preview" style={{ marginTop: 14 }}>
+              <span className="small" style={{ fontWeight: 600, color: "var(--ink)" }}>
+                Local test mode — no email provider configured
+              </span>
+              <p className="hint" style={{ margin: 0 }}>
+                The buyer sign-in link was generated on this machine. It is single-use and the buyer is asked to confirm
+                before the session starts. Open it in this browser to continue as {brief.contactEmail}.
+              </p>
+              <div>
+                <a href={localPreviewUrl} className="btn btn-primary btn-sm">
+                  Open buyer sign-in link →
+                </a>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

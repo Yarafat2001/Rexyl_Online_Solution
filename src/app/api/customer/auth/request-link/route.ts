@@ -30,34 +30,47 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const next = typeof body?.next === "string" ? body.next : undefined;
+  const isLocalNoEmail = !config.email.provider && isLoopbackRequest(request);
   try {
     const repo = await getRepo();
     if (process.env.NEXT_PUBLIC_EXPERIMENT === "1") {
       const customer = await repo.getCustomerByEmail(email);
       if (customer && customer.status === "PENDING_APPROVAL") {
         return ok(
-          { requested: false, message: "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved." },
+          {
+            requested: false,
+            ...(isLocalNoEmail ? { localMode: true } : {}),
+            message: isLocalNoEmail
+              ? "Your account is pending review. In local test mode, open Admin → Briefs → this buyer's brief and click Approve Buyer Access to generate a single-use sign-in link."
+              : "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.",
+          },
           { headers: rateLimitHeaders(emailLimit) },
         );
       }
       if (customer && customer.status === "REJECTED") {
         return ok(
-          { requested: false, message: "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance." },
+          {
+            requested: false,
+            ...(isLocalNoEmail ? { localMode: true } : {}),
+            message: isLocalNoEmail
+              ? "This buyer account is marked rejected in the local data. Review the brief in Admin → Briefs to approve a buyer for local testing."
+              : "Your buyer portal request is not currently active. Please contact sourcing@rexyl.net for assistance.",
+          },
           { headers: rateLimitHeaders(emailLimit) },
         );
       }
     }
     let localPreviewUrl: string | undefined;
-    const isLocalNoEmail = !config.email.provider && isLoopbackRequest(request);
+    let localMessage: string | undefined;
     if (isLocalNoEmail) {
       const customer = await repo.getCustomerByEmail(email);
       const memberships = customer ? await repo.listCustomerMemberships(customer.id) : [];
-      if (
+      const eligible =
         customer &&
         customer.isActive &&
         (process.env.NEXT_PUBLIC_EXPERIMENT !== "1" || customer.status === "APPROVED") &&
-        memberships.length > 0
-      ) {
+        memberships.length > 0;
+      if (eligible) {
         const isFirstVerification = !customer.emailVerifiedAt;
         const link = await customerMagicLinkFor(repo, customer, {
           purpose: isFirstVerification ? "VERIFY_EMAIL" : "LOGIN",
@@ -65,6 +78,14 @@ export async function POST(request: Request): Promise<Response> {
           nextPath: next ?? (isFirstVerification ? "/customer/profile?setup=1" : "/customer/dashboard"),
         });
         localPreviewUrl = link.url;
+        localMessage = "Sign-in link generated below (no email provider configured, so it is shown here instead of emailed).";
+      } else if (!customer) {
+        localMessage =
+          "No buyer account exists for that email yet. Submit a brief with this email or open Admin → Briefs, approve a buyer, then request the link again.";
+      } else if (!customer.isActive) {
+        localMessage = "That buyer account is inactive in the local data. Check the buyer record or approve the brief again.";
+      } else {
+        localMessage = "That buyer account has no active company membership yet. Approve buyer access from the brief in Admin → Briefs first.";
       }
     } else {
       await requestCustomerLoginLink({ email, ipHash: ip, nextPath: next });
@@ -85,11 +106,21 @@ export async function POST(request: Request): Promise<Response> {
         after(drain);
       }
     }
+    if (isLocalNoEmail) {
+      return ok(
+        {
+          requested: true,
+          localMode: true,
+          message: localMessage ?? "Local test mode.",
+          ...(localPreviewUrl ? { localPreviewUrl } : {}),
+        },
+        { headers: rateLimitHeaders(emailLimit) },
+      );
+    }
     return ok(
       {
         requested: true,
         message: "If a customer account exists for that email, a single-use sign-in link has been sent.",
-        ...(localPreviewUrl ? { localPreviewUrl } : {}),
       },
       { headers: rateLimitHeaders(emailLimit) },
     );

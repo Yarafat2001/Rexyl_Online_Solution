@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RexylLogo } from "@/components/brand-logo";
 import { CustomerLoginForm } from "@/components/customer-login-form";
-import { currentCustomer } from "@/lib/customer-auth";
+import { currentCustomer, isLocalPreviewMode } from "@/lib/customer-auth";
 import { noticeFrom } from "@/lib/notices";
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default async function CustomerLoginPage({
   const params = await searchParams;
   const notice = noticeFrom(params);
   const error = typeof params.error === "string" ? params.error : null;
+  const localMode = isLocalPreviewMode(await headers());
 
   return (
     <main className="login-page" id="main">
@@ -39,6 +41,17 @@ export default async function CustomerLoginPage({
           <p className="small muted" style={{ marginBottom: 18 }}>
             Enter the business email used on your approved sourcing brief. We will email you a secure, single-use link to open your workspace.
           </p>
+          {localMode ? (
+            <div className="callout" role="status" style={{ marginBottom: 14 }}>
+              <strong style={{ display: "block", marginBottom: 4 }}>Local test mode</strong>
+              <p className="small" style={{ margin: 0 }}>
+                No email provider is configured on this machine, so sign-in links appear right in the browser instead of
+                being emailed. Only buyers approved on a brief can sign in: open{" "}
+                <Link href="/admin/login">Admin</Link> → Briefs → choose the brief →{" "}
+                <strong>Approve Buyer Access</strong>. Or enter the approved buyer&apos;s email below to generate a link here.
+              </p>
+            </div>
+          ) : null}
           {notice ? (
             <div className={notice.tone === "error" ? "callout callout-danger" : "callout callout-ok"} role="status" style={{ marginBottom: 14 }}>
               {notice.message}

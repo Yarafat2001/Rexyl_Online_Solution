@@ -25,7 +25,7 @@ import { clearSessionCookie, invalidateStaffSessionCache, requireStaff } from "@
 import { invalidateOverdueCache } from "@/lib/admin-cache";
 import { config } from "@/lib/config";
 import { hashPassword, randomToken, sha256 } from "@/lib/crypto";
-import { customerMagicLinkFor, invalidateCustomerSessionCache } from "@/lib/customer-auth";
+import { customerMagicLinkFor, invalidateCustomerSessionCache, localPreviewUrlForCurrentRequest } from "@/lib/customer-auth";
 import { enrollCustomerForBrief } from "@/lib/customer-enrollment";
 import { processOutbox } from "@/lib/outbox";
 import { getRepo } from "@/lib/repo-index";
@@ -153,8 +153,13 @@ export async function approveBuyerAccessAction(form: FormData): Promise<void> {
       }),
     ]);
     await drainOutboxSafely(repo, `approve-buyer:${staff.id}`);
+    const localPreview = await localPreviewUrlForCurrentRequest(link.url);
     revalidatePath(back);
     revalidatePath("/admin/companies");
+    if (localPreview) {
+      const target = `${back}${back.includes("?") ? "&" : "?"}localPreview=${encodeURIComponent(localPreview)}`;
+      flash(target, `Buyer access approved for ${approved.email}. Local test mode: use the single-use sign-in link shown on this page.`);
+    }
     flash(back, `Buyer access approved. Profile setup & sign-in link sent to ${approved.email}.`);
   } catch (error) {
     unstable_rethrow(error);
@@ -212,7 +217,12 @@ export async function resendBuyerPortalLinkAction(form: FormData): Promise<void>
       }),
     ]);
     await drainOutboxSafely(repo, `resend-buyer:${staff.id}`);
+    const localPreview = await localPreviewUrlForCurrentRequest(link.url);
     revalidatePath(back);
+    if (localPreview) {
+      const target = `${back}${back.includes("?") ? "&" : "?"}localPreview=${encodeURIComponent(localPreview)}`;
+      flash(target, `Fresh portal link generated for ${customer.email}. Local test mode: use the single-use sign-in link shown on this page.`);
+    }
     flash(back, `Fresh portal link sent to ${customer.email}.`);
   } catch (error) {
     unstable_rethrow(error);

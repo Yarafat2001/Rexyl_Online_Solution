@@ -39,6 +39,27 @@ Useful pages:
 - `/admin` — dedicated admin console (redirects to `/admin/login` when signed out; legacy `/desk/*` and `/login` redirect here)
 - `/how-we-communicate`, `/capabilities`, `/materials`, `/about`, `/privacy`, `/terms`
 
+### Buyer portal locally (no email provider needed)
+
+Run the app with the buyer portal experiment enabled:
+
+```powershell
+$env:NEXT_PUBLIC_EXPERIMENT = "1"
+npm run dev
+```
+
+1. Sign in to <http://localhost:3000/admin/login> and open a brief (for example `RX-2026-001001`).
+2. Click **Approve Buyer Access**. The buyer is enrolled as pending, then approved, and a single-use
+   profile setup / sign-in link is generated.
+3. With `EMAIL_PROVIDER` empty and the request on `localhost`/`127.0.0.1`, the link is shown directly
+   on the brief page as **Open buyer sign-in link**. Open it, press **Continue to buyer portal** on the
+   confirmation page, complete the profile, and you are inside `/customer/dashboard`.
+4. Later, sign in at `/customer/login` with the approved business email (the browser shows a fresh
+   local sign-in link instead of emailing it) or with the personal password set on `/customer/profile`.
+5. Buyers never self-register: submitted briefs create a `PENDING_APPROVAL` account, and portal access
+   stays blocked until an MD or Admin approves it. The local preview and link generation require both
+   loopback and no configured email provider; production deployments always send links by email.
+
 ### Local durable store (`.rexyl-data/`)
 
 - `desk-state.json` holds staff, sessions, companies, contacts, briefs, buyers, approvals, messages,

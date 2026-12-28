@@ -15,12 +15,14 @@ export function CustomerLoginForm() {
   const [state, setState] = useState<"idle" | "loading" | "sent" | "pending" | "error">("idle");
   const [message, setMessage] = useState("");
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [localMode, setLocalMode] = useState(false);
 
   async function submitMagicLink(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setState("loading");
     setMessage("");
     setLocalPreviewUrl(null);
+    setLocalMode(false);
     try {
       const response = await fetch("/api/customer/auth/request-link", {
         method: "POST",
@@ -30,6 +32,7 @@ export function CustomerLoginForm() {
       const data = (await response.json().catch(() => null)) as {
         requested?: boolean;
         message?: string;
+        localMode?: boolean;
         localPreviewUrl?: string;
         error?: { message?: string };
       } | null;
@@ -38,6 +41,7 @@ export function CustomerLoginForm() {
         setMessage(data?.error?.message ?? "The sign-in link could not be requested. Please try again.");
         return;
       }
+      setLocalMode(Boolean(data?.localMode));
       if (data?.requested === false) {
         setState("pending");
         setMessage(data.message ?? "Your account is pending review by the Rexyl desk. Portal access will be emailed once approved.");
@@ -84,7 +88,7 @@ export function CustomerLoginForm() {
     return (
       <div className={state === "sent" ? "callout callout-ok" : "callout"} role="status">
         <strong style={{ display: "block", marginBottom: 4 }}>
-          {state === "sent" ? "Check your email" : "Pending desk review"}
+          {state === "sent" ? (localMode ? "Local test mode" : "Check your email") : "Pending desk review"}
         </strong>
         <p className="small" style={{ margin: 0 }}>{message}</p>
         {localPreviewUrl ? (
@@ -102,6 +106,13 @@ export function CustomerLoginForm() {
             </div>
           </div>
         ) : null}
+        {localMode && state === "sent" && !localPreviewUrl ? (
+          <p className="hint" style={{ margin: "8px 0 0" }}>
+            Local setup: sign in to <a href="/admin/login">Admin</a> → open the buyer&apos;s brief →{" "}
+            <strong>Approve Buyer Access</strong>. The generated single-use link appears on the brief page and can be
+            opened directly without email.
+          </p>
+        ) : null}
         <div className="row" style={{ marginTop: 10 }}>
           <button
             type="button"
@@ -109,6 +120,7 @@ export function CustomerLoginForm() {
             onClick={() => {
               setState("idle");
               setLocalPreviewUrl(null);
+              setLocalMode(false);
             }}
           >
             Use a different email
