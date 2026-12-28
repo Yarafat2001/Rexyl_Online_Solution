@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { AnalyticsPing } from "@/components/analytics-ping";
+import { JsonLd } from "@/components/json-ld";
 import { site } from "@/content/site";
 import { communicationSteps } from "@/content/communication-steps";
 import { digitalProductPassport } from "@/content/insights";
@@ -9,10 +11,26 @@ import { HeroGallery } from "@/components/home/hero-gallery";
 import { ProductBrowser, type HomeDivisionItem } from "@/components/home/product-browser";
 import { DemoVideo } from "@/components/home/demo-video";
 import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
+import { buildPageMetadata, webPageSchema } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 const experimentEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
+
+const homeTitle = "Rexyl Textile Limited — Apparel Sourcing & Desk";
+const homeDescription =
+  "Bangladesh-based apparel sourcing company coordinating knit, woven, denim and sweater programmes for international buyers with clear written communication.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: homeTitle,
+  description: homeDescription,
+  path: "/",
+  absoluteTitle: true,
+  image: {
+    url: "/images/cat-workwear.webp",
+    alt: "Workwear, hi-vis and corporate garments from the Rexyl product catalogue",
+  },
+});
 
 export default function HomePage() {
   const catalogueSnap = getPublicCatalogueSnapshot();
@@ -53,6 +71,14 @@ export default function HomePage() {
 
   return (
     <div className={`public-home${experimentEnabled ? " experiment-home" : ""}`}>
+      <JsonLd
+        data={webPageSchema({
+          type: "WebPage",
+          name: homeTitle,
+          description: homeDescription,
+          path: "/",
+        })}
+      />
       <SiteHeader />
       <main id="main">
         <section className="home-hero" id="home">
@@ -225,6 +251,9 @@ export default function HomePage() {
                   <p className="k">Insights</p>
                   <h2>Perspectives for apparel buyers.</h2>
                 </div>
+                <Link href="/insights" className="home-text-link">
+                  All insights <ArrowIcon />
+                </Link>
               </div>
               <Link
                 href="/insights/digital-product-passport"

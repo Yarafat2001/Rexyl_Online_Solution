@@ -1,20 +1,43 @@
 import type { Metadata } from "next";
 import { ContentPage } from "@/components/content-page";
+import { JsonLd } from "@/components/json-ld";
 import { site } from "@/content/site";
+import { breadcrumbSchema, buildPageMetadata, webPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Website terms",
-  description: "Terms for using the Rexyl Sourcing Desk website and submitting a sourcing brief.",
-};
+export const dynamic = "force-dynamic";
+
+const termsTitle = "Website terms";
+const termsDescription =
+  "Terms for using the Rexyl Sourcing Desk website and submitting a sourcing brief.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: termsTitle,
+  description: termsDescription,
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (
-    <ContentPage
-      eyebrow="Terms"
-      title="Website terms"
-      lede="These terms govern use of this website and the sourcing desk. They do not create a supply contract, and nothing on this site is a price, MOQ, lead-time or certification commitment."
-      cta={false}
-    >
+    <>
+      <JsonLd
+        data={[
+          webPageSchema({
+            name: termsTitle,
+            description: termsDescription,
+            path: "/terms",
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: termsTitle, path: "/terms" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        eyebrow="Terms"
+        title="Website terms"
+        lede="These terms govern use of this website and the sourcing desk. They do not create a supply contract, and nothing on this site is a price, MOQ, lead-time or certification commitment."
+        cta={false}
+      >
       <h2>1. Who we are</h2>
       <p>
         This website is operated by Rexyl Textile Limited, a sourcing company based in Bangladesh. Contact{" "}
@@ -80,7 +103,8 @@ export default function TermsPage() {
       <p className="small muted">
         We may update these terms; the version in force is the one published when you use the site. Material changes to
         brief handling will also be reflected in the privacy notice.
-      </p>
-    </ContentPage>
+        </p>
+      </ContentPage>
+    </>
   );
 }

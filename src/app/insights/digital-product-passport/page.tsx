@@ -2,14 +2,34 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { JsonLd } from "@/components/json-ld";
 import { DppHeroVideo } from "@/components/dpp-hero-video";
 import { digitalProductPassport } from "@/content/insights";
+import { articleSchema, breadcrumbSchema, buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const dynamic = "force-dynamic";
+
+const insightPath = "/insights/digital-product-passport";
+const insightOgImage = "/media/dpp-six-parts-poster.jpg";
+const insightOgImageAlt =
+  "Digital Product Passport six-area framework illustration from Rexyl Textile Limited";
+
+export const metadata: Metadata = buildPageMetadata({
   title: digitalProductPassport.title,
   description: digitalProductPassport.summary,
-  robots: { index: false, follow: true },
-};
+  path: insightPath,
+  image: { url: insightOgImage, alt: insightOgImageAlt },
+  type: "article",
+  publishedTime: digitalProductPassport.publishedAt,
+  modifiedTime: digitalProductPassport.updatedAt,
+  keywords: [
+    "Digital Product Passport",
+    "EU ESPR",
+    "Bangladesh apparel",
+    "RMG exports",
+    "product traceability",
+  ],
+});
 
 function AreaIcon({ index }: { index: number }) {
   return (
@@ -62,10 +82,35 @@ export default function DigitalProductPassportPage() {
 
   return (
     <div className="public-home experiment-article-page">
+      <JsonLd
+        data={[
+          articleSchema({
+            headline: digitalProductPassport.title,
+            description: digitalProductPassport.summary,
+            path: insightPath,
+            image: insightOgImage,
+            datePublished: digitalProductPassport.publishedAt,
+            dateModified: digitalProductPassport.updatedAt,
+            section: digitalProductPassport.category,
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: "Insights", path: "/insights" },
+            { name: "Digital Product Passport", path: insightPath },
+          ]),
+        ]}
+      />
       <SiteHeader />
       <main id="main">
         <header className="experiment-article-hero">
           <div className="container">
+            <nav className="category-breadcrumb" aria-label="Breadcrumb">
+              <Link href="/">Home</Link>
+              <span aria-hidden="true">/</span>
+              <Link href="/insights">Insights</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Digital Product Passport</span>
+            </nav>
             <div className="experiment-article-hero-grid">
               <div className="experiment-article-hero-copy">
                 <p className="k">{digitalProductPassport.eyebrow}</p>

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
 import { CategoryChat } from "@/components/category-chat";
 import { AnalyticsPing } from "@/components/analytics-ping";
+import { JsonLd } from "@/components/json-ld";
 import { PublicProductCard } from "@/components/public-catalogue/product-card";
 import {
   filterProductsForCapabilitySlug,
@@ -13,11 +14,11 @@ import {
 import { getCatalogueStore } from "@/lib/catalogue-store";
 import {
   categoryBriefHref,
-  categoryDetails,
   categoryHref,
   getCategoryDetail,
 } from "@/content/categories";
 import { site } from "@/content/site";
+import { breadcrumbSchema, buildPageMetadata, serviceSchema } from "@/lib/seo";
 
 function ArrowIcon() {
   return (
@@ -27,9 +28,7 @@ function ArrowIcon() {
   );
 }
 
-export function generateStaticParams() {
-  return categoryDetails.map((category) => ({ slug: category.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -38,11 +37,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const category = getCategoryDetail(slug);
-  if (!category) return { title: "Category not found" };
-  return {
+  if (!category) return { title: "Category not found", robots: { index: false, follow: false } };
+  return buildPageMetadata({
     title: `${category.name} sourcing`,
     description: `${category.summary} ${category.examples}. Explore the category details and ask the Rexyl desk a grounded question.`,
-  };
+    path: categoryHref(category),
+    image: { url: category.image, alt: category.imageAlt },
+  });
 }
 
 export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -68,6 +69,22 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="public-home category-page">
+      <JsonLd
+        data={[
+          serviceSchema({
+            name: `${category.name} apparel sourcing`,
+            serviceType: `${category.name} sourcing`,
+            description: `${category.summary} ${category.examples}.`,
+            path: categoryHref(category),
+            image: category.image,
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: "Products", path: "/capabilities" },
+            { name: category.name, path: categoryHref(category) },
+          ]),
+        ]}
+      />
       <SiteHeader />
       <main id="main">
         <section className="category-hero">

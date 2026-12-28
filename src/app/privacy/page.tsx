@@ -1,20 +1,43 @@
 import type { Metadata } from "next";
 import { ContentPage } from "@/components/content-page";
+import { JsonLd } from "@/components/json-ld";
 import { site } from "@/content/site";
+import { breadcrumbSchema, buildPageMetadata, webPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Privacy notice",
-  description: "How Rexyl Textile Limited collects, uses and retains sourcing-brief and website data.",
-};
+export const dynamic = "force-dynamic";
+
+const privacyTitle = "Privacy notice";
+const privacyDescription =
+  "How Rexyl Textile Limited collects, uses and retains sourcing-brief and website data.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: privacyTitle,
+  description: privacyDescription,
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
-    <ContentPage
-      eyebrow="Privacy"
-      title="Privacy notice"
-      lede="This notice explains what we collect when you use this website or submit a sourcing brief, why we hold it, how long we keep it, and how to exercise your rights. Version 2026-01."
-      cta={false}
-    >
+    <>
+      <JsonLd
+        data={[
+          webPageSchema({
+            name: privacyTitle,
+            description: privacyDescription,
+            path: "/privacy",
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: privacyTitle, path: "/privacy" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        eyebrow="Privacy"
+        title="Privacy notice"
+        lede="This notice explains what we collect when you use this website or submit a sourcing brief, why we hold it, how long we keep it, and how to exercise your rights. Version 2026-01."
+        cta={false}
+      >
       <h2>Who is responsible</h2>
       <p>
         Rexyl Textile Limited (“Rexyl”, “we”) is the controller of the personal data described here. Contact:{" "}
@@ -91,7 +114,8 @@ export default function PrivacyPage() {
       <p className="small muted">
         We will update this notice when our practice changes and record the version. This version is 2026-01 and applies to
         briefs submitted from 15 December 2026.
-      </p>
-    </ContentPage>
+        </p>
+      </ContentPage>
+    </>
   );
 }

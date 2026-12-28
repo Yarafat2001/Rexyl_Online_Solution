@@ -154,7 +154,7 @@ test("demo role quick-fill (memory) or staff credentials (Postgres) signs into t
 test("the homepage uses distinct public routes and provides an accessible Ask Rexyl chat", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/capabilities");
+  await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/catalogue");
   await expect(page.getByLabel("Describe a garment or sourcing programme")).toHaveCount(0);
 
   // About follows Insights in the primary navigation; staff login stays out of the header.

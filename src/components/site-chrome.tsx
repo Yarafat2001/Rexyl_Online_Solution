@@ -666,7 +666,7 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
     { label: "How We Work", href: "/how-we-communicate" },
     { label: "Materials", href: "/materials" },
     ...(experimentEnabled
-      ? [{ label: "Insights", href: "/insights/digital-product-passport" }]
+      ? [{ label: "Insights", href: "/insights" }]
       : []),
     { label: "About", href: "/about" },
   ];
@@ -794,8 +794,12 @@ export function SiteFooter() {
 
 function ExperimentFooter() {
   const links = [
-    ...site.footer.explore,
-    { label: "Insights", href: "/insights/digital-product-passport" },
+    { label: "Product catalogue", href: "/catalogue" },
+    { label: "How we communicate", href: "/how-we-communicate" },
+    { label: "Capabilities", href: "/capabilities" },
+    { label: "Materials", href: "/materials" },
+    { label: "Insights", href: "/insights" },
+    { label: "About", href: "/about" },
     { label: "Buyer sign in", href: "/customer/login" },
   ];
 

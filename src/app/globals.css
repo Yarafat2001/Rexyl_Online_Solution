@@ -3376,7 +3376,8 @@ dl dt, dl dd { min-width: 0; overflow-wrap: anywhere; }
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.experiment-story-copy h3 {
+.experiment-story-copy h3,
+.experiment-story-copy h2 {
   max-width: 25ch;
   margin-bottom: 12px;
   font-size: clamp(1.55rem, 2.5vw, 2.35rem);
@@ -3754,7 +3755,8 @@ dl dt, dl dd { min-width: 0; overflow-wrap: anywhere; }
   .experiment-article-image-badge span { font-size: 0.66rem; }
   .experiment-article-visual figcaption { max-width: 42ch; font-size: 0.72rem; }
   .experiment-story-card { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .experiment-story-copy h3 { max-width: 24ch; font-size: clamp(1.6rem, 8vw, 2.2rem); }
+  .experiment-story-copy h3,
+  .experiment-story-copy h2 { max-width: 24ch; font-size: clamp(1.6rem, 8vw, 2.2rem); }
   .experiment-footer-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .experiment-footer { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .experiment-footer-bottom {

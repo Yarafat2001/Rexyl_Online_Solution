@@ -7,6 +7,8 @@ export const digitalProductPassport = {
     "The EU is developing textile-specific Ecodesign rules under ESPR. Where a delegated act requires a Digital Product Passport, it sets the required data. See how Rexyl’s six-area framework maps batch-level information to what our module records.",
   image: "/images/cat-woven.webp",
   imageAlt: "Folded shirts and trousers in a sourcing studio",
+  publishedAt: "2026-12-20",
+  updatedAt: "2026-12-23",
   takeaways: [
     {
       title: "Why it matters",

@@ -1,13 +1,22 @@
 import type { Metadata } from "next";
 import { ContentPage } from "@/components/content-page";
+import { JsonLd } from "@/components/json-ld";
 import { WorkflowPreview } from "@/components/workflow-preview";
+import { communicationSteps } from "@/content/communication-steps";
 import { site } from "@/content/site";
+import { breadcrumbSchema, buildPageMetadata, howToSchema, webPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "How we communicate",
-  description:
-    "A clear six-step sourcing workflow: what you share, what Rexyl does, and what you receive in writing at every stage.",
-};
+export const dynamic = "force-dynamic";
+
+const communicationTitle = "How we communicate";
+const communicationDescription =
+  "A clear six-step sourcing workflow: what you share, what Rexyl does, and what you receive in writing at every stage.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: communicationTitle,
+  description: communicationDescription,
+  path: "/how-we-communicate",
+});
 
 function ShieldCheckIcon() {
   return (
@@ -91,14 +100,37 @@ const promises = [
 
 export default function HowWeCommunicatePage() {
   return (
-    <ContentPage
-      className="communication-page"
-      eyebrow="How we work"
-      title="Six clear steps. One named contact. No guesswork."
-      lede="See what you share, what we do, and what you get in writing."
-      headerVariant="glass"
-    >
-      <WorkflowPreview />
+    <>
+      <JsonLd
+        data={[
+          webPageSchema({
+            name: communicationTitle,
+            description: communicationDescription,
+            path: "/how-we-communicate",
+          }),
+          howToSchema({
+            name: "Rexyl sourcing communication workflow",
+            description: communicationDescription,
+            path: "/how-we-communicate",
+            steps: communicationSteps.map((step) => ({
+              name: step.title,
+              text: `${step.summary} ${step.whatYouGet}.`,
+            })),
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: communicationTitle, path: "/how-we-communicate" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        className="communication-page"
+        eyebrow="How we work"
+        title="Six clear steps. One named contact. No guesswork."
+        lede="See what you share, what we do, and what you get in writing."
+        headerVariant="glass"
+      >
+        <WorkflowPreview />
 
       <section className="comm-promises" aria-labelledby="comm-promises-title">
         <div className="comm-section-head">
@@ -132,7 +164,8 @@ export default function HowWeCommunicatePage() {
             with your coordinator.
           </p>
         </div>
-      </section>
-    </ContentPage>
+        </section>
+      </ContentPage>
+    </>
   );
 }

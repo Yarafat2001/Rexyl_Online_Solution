@@ -1,16 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
+import { JsonLd } from "@/components/json-ld";
 import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
 import { CatalogueBrowser } from "@/components/public-catalogue/catalogue-browser";
+import { breadcrumbSchema, buildPageMetadata, collectionPageSchema } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Product Catalogue — Rexyl Textile Ltd.",
-  description:
-    "Explore B2B workwear, corporate garments, safety footwear, PPE gloves, helmets, textiles and accessories by category, color variation, size, brand and EN certification.",
-};
+const catalogueTitle = "Product Catalogue";
+const catalogueDescription =
+  "Explore B2B workwear, corporate garments, safety footwear, PPE gloves, helmets, textiles and accessories by category, color variation, size, brand and EN certification.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: catalogueTitle,
+  description: catalogueDescription,
+  path: "/catalogue",
+  image: {
+    url: "/images/cat-workwear.webp",
+    alt: "Workwear and hi-vis collection arranged in the Rexyl catalogue",
+  },
+  keywords: ["apparel catalogue", "workwear", "corporate garments", "textile sourcing", "Bangladesh apparel"],
+});
 
 export default async function PublicCataloguePage({
   searchParams,
@@ -27,6 +38,24 @@ export default async function PublicCataloguePage({
 
   return (
     <div className="public-home pub-catalogue-shell">
+      <JsonLd
+        data={[
+          collectionPageSchema({
+            name: catalogueTitle,
+            description: catalogueDescription,
+            path: "/catalogue",
+            items: snapshot.products.map((product) => ({
+              name: product.name,
+              path: `/catalogue/${product.slug}`,
+              image: (product.images.find((img) => img.isPrimary) ?? product.images[0])?.imageUrl,
+            })),
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: catalogueTitle, path: "/catalogue" },
+          ]),
+        ]}
+      />
       <SiteHeader />
       <main id="main">
         <section className="pub-hero">

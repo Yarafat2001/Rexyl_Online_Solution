@@ -2,12 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { ContentPage } from "@/components/content-page";
+import { JsonLd } from "@/components/json-ld";
 import { site } from "@/content/site";
+import { breadcrumbSchema, buildPageMetadata, webPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const dynamic = "force-dynamic";
+
+const aboutDescription =
+  "Rexyl Textile Limited is a Bangladesh-based apparel sourcing company coordinating buyers and manufacturing partners.";
+
+export const metadata: Metadata = buildPageMetadata({
   title: "About Rexyl",
-  description: "Rexyl Textile Limited is a Bangladesh-based apparel sourcing company coordinating buyers and manufacturing partners.",
-};
+  description: aboutDescription,
+  path: "/about",
+});
 
 function CompassIcon() {
   return (
@@ -90,14 +98,29 @@ function ArrowRightIcon() {
 
 export default function AboutPage() {
   return (
-    <ContentPage
-      className="about-page"
-      eyebrow="About Rexyl"
-      title="A sourcing company, clear about its role."
-      lede="Rexyl Textile Limited coordinates apparel sourcing from Bangladesh for buyers in the USA, Nordic Europe and the Middle East. Partner factories manufacture the goods; we do not own them or share their names without authorisation."
-      maxContentWidth={1240}
-      cta={false}
-    >
+    <>
+      <JsonLd
+        data={[
+          webPageSchema({
+            type: "AboutPage",
+            name: "About Rexyl",
+            description: aboutDescription,
+            path: "/about",
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: "About Rexyl", path: "/about" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        className="about-page"
+        eyebrow="About Rexyl"
+        title="A sourcing company, clear about its role."
+        lede="Rexyl Textile Limited coordinates apparel sourcing from Bangladesh for buyers in the USA, Nordic Europe and the Middle East. Partner factories manufacture the goods; we do not own them or share their names without authorisation."
+        maxContentWidth={1240}
+        cta={false}
+      >
       <div className="about-profile">
         <figure className="about-portrait">
           <Image
@@ -241,7 +264,8 @@ export default function AboutPage() {
             </Link>
           </div>
         </div>
-      </section>
-    </ContentPage>
+        </section>
+      </ContentPage>
+    </>
   );
 }

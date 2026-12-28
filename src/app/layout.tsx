@@ -3,6 +3,16 @@ import { Barlow, Playfair_Display } from "next/font/google";
 import { site } from "@/content/site";
 import { BackToTop } from "@/components/site-chrome";
 import { GlobalAssistant } from "@/components/global-assistant";
+import { JsonLd } from "@/components/json-ld";
+import {
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  SITE_DESCRIPTION,
+  absoluteUrl,
+  getSiteUrl,
+  organizationSchema,
+  websiteSchema,
+} from "@/lib/seo";
 import "./globals.css";
 
 const sans = Barlow({
@@ -21,20 +31,36 @@ const serif = Playfair_Display({
   preload: false,
 });
 
+const defaultTitle = "Rexyl Textile Limited — Apparel Sourcing & Desk";
+const defaultOgTitle = "Rexyl Textile Limited — Apparel Sourcing from Bangladesh";
+const defaultOgDescription =
+  "Communication-first apparel sourcing across knits, woven, denim, sweaters and imported materials, coordinated from Dhaka.";
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(getSiteUrl()),
   title: {
-    default: "Rexyl Textile Limited — Apparel Sourcing & Desk",
+    default: defaultTitle,
     template: "%s · Rexyl Textile Limited",
   },
-  description:
-    "Bangladesh-based apparel sourcing company coordinating knit, woven, denim and sweater programmes for international buyers with clear written communication.",
-  applicationName: "Rexyl Textile Limited",
+  description: SITE_DESCRIPTION,
+  applicationName: site.name,
+  authors: [{ name: site.name, url: getSiteUrl() }],
+  creator: site.name,
+  publisher: site.name,
   openGraph: {
-    title: "Rexyl Textile Limited — Apparel Sourcing from Bangladesh",
-    description:
-      "Communication-first apparel sourcing across knits, woven, denim, sweaters and imported materials, coordinated from Dhaka.",
+    title: defaultOgTitle,
+    description: defaultOgDescription,
     type: "website",
+    locale: "en_US",
+    url: absoluteUrl("/"),
+    siteName: site.name,
+    images: [{ url: absoluteUrl(DEFAULT_OG_IMAGE), alt: DEFAULT_OG_IMAGE_ALT }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: defaultOgTitle,
+    description: defaultOgDescription,
+    images: [absoluteUrl(DEFAULT_OG_IMAGE)],
   },
   robots: { index: true, follow: true },
 };
@@ -43,21 +69,6 @@ export const viewport: Viewport = {
   themeColor: "#a43d35",
   width: "device-width",
   initialScale: 1,
-};
-
-const orgJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: site.name,
-  email: site.infoEmail,
-  telephone: site.phone,
-  address: {
-    "@type": "PostalAddress",
-    streetAddress: "Road-12, House-39, Floor-4th, Block-K, Baridhara, Gulshan",
-    addressLocality: "Dhaka",
-    postalCode: "1212",
-    addressCountry: "BD",
-  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -69,10 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <body>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
-        />
+        <JsonLd data={[organizationSchema(), websiteSchema()]} />
         {children}
         <BackToTop />
         <GlobalAssistant />

@@ -1,16 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
+import { JsonLd } from "@/components/json-ld";
 import { BriefWizard, type BriefCategoryGroup } from "@/components/brief-wizard";
 import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
+import { breadcrumbSchema, buildPageMetadata, webPageSchema } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Start a sourcing brief — Rexyl Textile Ltd.",
-  description:
-    "Tell Rexyl what you want to make. Select one or multiple product categories, share rough quantities and timelines, and receive a reference number immediately.",
-};
+const briefTitle = "Start a sourcing brief";
+const briefDescription =
+  "Tell Rexyl what you want to make. Select one or multiple product categories, share rough quantities and timelines, and receive a reference number immediately.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: briefTitle,
+  description: briefDescription,
+  path: "/brief",
+  image: {
+    url: "/images/cat-workwear.webp",
+    alt: "Workwear, hi-vis and corporate garments from the Rexyl product catalogue",
+  },
+});
 
 function mapDivisionToBriefCode(rootId: string): "KNITS" | "WOVEN" | "DENIM" | "SWEATERS" | "OTHER" {
   if (rootId === "cat-knits") return "KNITS";
@@ -49,6 +59,19 @@ export default async function BriefPage({
 
   return (
     <div className="public-home content-page-shell brief-page-shell">
+      <JsonLd
+        data={[
+          webPageSchema({
+            name: briefTitle,
+            description: briefDescription,
+            path: "/brief",
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: briefTitle, path: "/brief" },
+          ]),
+        ]}
+      />
       <SiteHeader />
       <main className="section brief-main" id="main">
         <div className="container">

@@ -2,19 +2,42 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { ContentPage } from "@/components/content-page";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbSchema, buildPageMetadata, webPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Materials",
-  description: "Imported fabrics and raw materials coordinated with apparel production in Bangladesh.",
-};
+export const dynamic = "force-dynamic";
+
+const materialsTitle = "Materials";
+const materialsDescription =
+  "Imported fabrics and raw materials coordinated with apparel production in Bangladesh.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: materialsTitle,
+  description: materialsDescription,
+  path: "/materials",
+});
 
 export default function MaterialsPage() {
   return (
-    <ContentPage
-      eyebrow="Materials"
-      title="Imported fabrics and raw materials, coordinated with your order."
-      lede="If your requirement depends on fabric or raw material sourced outside Bangladesh, we coordinate that alongside your manufacturing partner. Availability, options and cost depend on your specification and are confirmed after the brief is reviewed."
-    >
+    <>
+      <JsonLd
+        data={[
+          webPageSchema({
+            name: materialsTitle,
+            description: materialsDescription,
+            path: "/materials",
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: materialsTitle, path: "/materials" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        eyebrow="Materials"
+        title="Imported fabrics and raw materials, coordinated with your order."
+        lede="If your requirement depends on fabric or raw material sourced outside Bangladesh, we coordinate that alongside your manufacturing partner. Availability, options and cost depend on your specification and are confirmed after the brief is reviewed."
+      >
       <figure className="content-editorial-photo">
         <Image
           src="/images/hero-atelier.webp"
@@ -67,7 +90,8 @@ export default function MaterialsPage() {
 
       <p style={{ marginTop: 18 }}>
         <Link href="/brief" className="btn btn-primary btn-sm">Discuss materials in your brief</Link>
-      </p>
-    </ContentPage>
+        </p>
+      </ContentPage>
+    </>
   );
 }

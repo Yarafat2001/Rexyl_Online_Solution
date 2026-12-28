@@ -3,15 +3,27 @@ import Image from "next/image";
 import Link from "next/link";
 import { AnalyticsPing } from "@/components/analytics-ping";
 import { ContentPage } from "@/components/content-page";
-import { categoryHref, getCategoryDetail } from "@/content/categories";
+import { JsonLd } from "@/components/json-ld";
+import { categoryDetails, categoryHref, getCategoryDetail } from "@/content/categories";
 import { site } from "@/content/site";
 import { getPublicCatalogueSnapshot } from "@/lib/catalogue-public";
+import { breadcrumbSchema, buildPageMetadata, collectionPageSchema } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Products & capabilities",
-  description:
-    "Explore the apparel categories Rexyl sources from Bangladesh, search by product or fabric, and start a sourcing brief.",
-};
+export const dynamic = "force-dynamic";
+
+const capabilitiesTitle = "Products & capabilities";
+const capabilitiesDescription =
+  "Explore the apparel categories Rexyl sources from Bangladesh, search by product or fabric, and start a sourcing brief.";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: capabilitiesTitle,
+  description: capabilitiesDescription,
+  path: "/capabilities",
+  image: {
+    url: "/images/cat-workwear.webp",
+    alt: "Workwear, hi-vis and corporate garments from the Rexyl product catalogue",
+  },
+});
 
 const quickSearches = ["Polo", "Shirts", "Denim", "Sweaters", "Workwear", "Towels"] as const;
 
@@ -141,13 +153,32 @@ export default async function CapabilitiesPage({
   const catalogueSnap = getPublicCatalogueSnapshot();
 
   return (
-    <ContentPage
-      className="capabilities-page"
-      eyebrow="Products & capabilities"
-      title="What can we source for you?"
-      lede="Start with a product category below. Each one explains what we make, what we confirm before sampling, and how to send your brief."
-      cta={false}
-    >
+    <>
+      <JsonLd
+        data={[
+          collectionPageSchema({
+            name: capabilitiesTitle,
+            description: capabilitiesDescription,
+            path: "/capabilities",
+            items: categoryDetails.map((category) => ({
+              name: category.name,
+              path: categoryHref(category),
+              image: category.image,
+            })),
+          }),
+          breadcrumbSchema([
+            { name: "Home", path: "/" },
+            { name: capabilitiesTitle, path: "/capabilities" },
+          ]),
+        ]}
+      />
+      <ContentPage
+        className="capabilities-page"
+        eyebrow="Products & capabilities"
+        title="What can we source for you?"
+        lede="Start with a product category below. Each one explains what we make, what we confirm before sampling, and how to send your brief."
+        cta={false}
+      >
       <AnalyticsPing event="product_category_view" source="capabilities_page" />
 
       <section className="cap-search-panel" aria-labelledby="cap-search-title">
@@ -391,7 +422,8 @@ export default async function CapabilitiesPage({
             </Link>
           </div>
         </div>
-      </section>
-    </ContentPage>
+        </section>
+      </ContentPage>
+    </>
   );
 }
