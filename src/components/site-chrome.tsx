@@ -618,25 +618,22 @@ export function BackToTop() {
 
 function SocialLinks() {
   return (
-    <>
-      <ul className="footer-social-list" aria-label="Social media demo destinations">
-        {socialProfiles.map(({ label, href, icon }) => (
-          <li key={label}>
-            <a
-              className="footer-social-link"
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`${label} demo destination; official Rexyl profile link pending`}
-              title={`${label} (demo destination)`}
-            >
-              {icon}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <p className="footer-social-note">Demo destinations — replace with Rexyl’s official profile links before launch.</p>
-    </>
+    <ul className="footer-social-list" aria-label="Social media">
+      {socialProfiles.map(({ label, href, icon }) => (
+        <li key={label}>
+          <a
+            className="footer-social-link"
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={label}
+            title={label}
+          >
+            {icon}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
