@@ -452,6 +452,14 @@ try {
     `;
   }
   log(`${sources.length} approved knowledge sources`);
+
+  const { seedSouthWestCataloguePg } = await import("./seed-southwest-catalog");
+  const catSeed = await seedSouthWestCataloguePg(sql, { force: false });
+  log(
+    catSeed.skipped
+      ? `catalogue already on SouthWest (${catSeed.groups} groups, ${catSeed.products} products)`
+      : `catalogue seeded (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants)`,
+  );
 } finally {
   await sql.end({ timeout: 5 });
 }

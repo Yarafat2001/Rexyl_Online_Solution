@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadEnvFile } from "node:process";
+import { pathToFileURL } from "node:url";
 import type {
   CatalogueBrand,
   CatalogueCategory,
@@ -33,7 +34,9 @@ for (const file of [".env.local", ".env"]) {
   }
 }
 
-const DEFAULT_CSV = "C:/Users/yeasi/Downloads/Rexyl_SouthWest_Catalog/rexyl_south_west_catalog_fixed.csv";
+const REPO_CSV = path.resolve(process.cwd(), "db/seeds/rexyl_south_west_catalog_fixed.csv");
+const DOWNLOADS_CSV = "C:/Users/yeasi/Downloads/Rexyl_SouthWest_Catalog/rexyl_south_west_catalog_fixed.csv";
+const DEFAULT_CSV = fs.existsSync(REPO_CSV) ? REPO_CSV : DOWNLOADS_CSV;
 const STATE_FILE = path.resolve(process.cwd(), ".rexyl-data/catalogue-state.json");
 const BACKUP_DIR = path.resolve(process.cwd(), ".rexyl-data/backups");
 const PUBLIC_PRODUCTS_DIR = path.resolve(process.cwd(), "public/products");
@@ -614,7 +617,154 @@ async function main(): Promise<void> {
   console.log(`${newSummary.groups} | ${newSummary.subcategories} | ${newSummary.products} | ${newSummary.variants}`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+export async function seedSouthWestCataloguePg(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sql: any,
+  options: { force?: boolean; csvFile?: string } = {},
+): Promise<{ skipped: boolean; groups: number; categories: number; products: number; variants: number }> {
+  const targetCsv = options.csvFile ?? DEFAULT_CSV;
+  const csvRows = loadCsvRows(targetCsv);
+
+  if (!options.force) {
+    const existingRows = await sql`
+      select payload from catalogue_state_snapshots where id = 'singleton' limit 1
+    `;
+    const payload = existingRows[0]?.payload as Partial<CatalogueState> | undefined;
+    const hasSouthWest =
+      Array.isArray(payload?.categories) && payload.categories.some((c) => c.id === "cat-knit");
+    if (hasSouthWest) {
+      const s = summarizeState(payload as CatalogueState);
+      return {
+        skipped: true,
+        groups: s.groups,
+        categories: s.subcategories,
+        products: s.products,
+        variants: s.variants,
+      };
+    }
+  }
+
+  const brandRows = await sql`
+    select id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at
+    from catalogue_brands
+    where deleted_at is null
+  `;
+  const existingBrands: CatalogueBrand[] = brandRows.map((b: Record<string, unknown>) => ({
+    id: String(b.id),
+    name: String(b.name),
+    slug: String(b.slug),
+    logoUrl: b.logo_url ? String(b.logo_url) : null,
+    website: b.website ? String(b.website) : null,
+    description: b.description ? String(b.description) : null,
+    isActive: Boolean(b.is_active),
+    deletedAt: b.deleted_at ? String(b.deleted_at) : null,
+    createdAt: new Date(String(b.created_at)).toISOString(),
+    updatedAt: new Date(String(b.updated_at)).toISOString(),
+  }));
+
+  const newState = buildNewCatalogueState(csvRows, existingBrands);
+  const s = summarizeState(newState);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await sql.begin(async (tx: any) => {
+    await tx`delete from catalogue_product_variants`;
+    await tx`delete from catalogue_product_images`;
+    await tx`delete from catalogue_products`;
+    await tx`delete from catalogue_category_requests`;
+    await tx`delete from catalogue_filters`;
+    await tx`delete from catalogue_categories`;
+
+    for (const cat of newState.categories) {
+      await tx`
+        insert into catalogue_categories (
+          id, parent_id, name, source_label, slug, depth, node_type, description,
+          sort_order, is_visible, image_url, image_alt, banner_url, source_url,
+          image_search_query, deleted_at, created_at, updated_at
+        ) values (
+          ${cat.id}, ${cat.parentId}, ${cat.name}, ${cat.sourceLabel}, ${cat.slug},
+          ${cat.depth}, ${cat.nodeType}, ${cat.description}, ${cat.sortOrder},
+          ${cat.isVisible}, ${cat.imageUrl}, ${cat.imageAlt}, ${cat.bannerUrl},
+          ${cat.sourceUrl}, ${cat.imageSearchQuery}, ${cat.deletedAt},
+          ${cat.createdAt}, ${cat.updatedAt}
+        )
+      `;
+    }
+
+    for (const b of newState.brands) {
+      await tx`
+        insert into catalogue_brands (id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at)
+        values (${b.id}, ${b.name}, ${b.slug}, ${b.logoUrl}, ${b.website}, ${b.description}, ${b.isActive}, ${b.deletedAt}, ${b.createdAt}, ${b.updatedAt})
+        on conflict (id) do update set
+          name = excluded.name,
+          slug = excluded.slug,
+          description = excluded.description,
+          is_active = excluded.is_active,
+          updated_at = excluded.updated_at
+      `;
+    }
+
+    for (const f of newState.filters) {
+      await tx`
+        insert into catalogue_filters (id, code, label, category_id, input_type, options, sort_order, is_active, created_at, updated_at)
+        values (${f.id}, ${f.code}, ${f.label}, ${f.categoryId}, ${f.inputType}, ${tx.json(f.options as never)}, ${f.sortOrder}, ${f.isActive}, ${f.createdAt}, ${f.updatedAt})
+      `;
+    }
+
+    for (const p of newState.products) {
+      await tx`
+        insert into catalogue_products (
+          id, sku, name, slug, category_id, brand_id, description,
+          technical_specs, attributes, status, is_visible, stock_status,
+          stock_quantity, deleted_at, created_at, updated_at
+        ) values (
+          ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${p.brandId}, ${p.description},
+          ${tx.json(p.technicalSpecs as never)}, ${tx.json(p.attributes as never)},
+          ${p.status}, ${p.isVisible}, ${p.stockStatus}, ${p.stockQuantity},
+          ${p.deletedAt}, ${p.createdAt}, ${p.updatedAt}
+        )
+      `;
+
+      for (const img of p.images) {
+        await tx`
+          insert into catalogue_product_images (id, product_id, image_url, image_alt, image_source_url, sort_order, is_primary, updated_at)
+          values (${img.id}, ${p.id}, ${img.imageUrl}, ${img.imageAlt}, ${img.imageSourceUrl}, ${img.sortOrder}, ${img.isPrimary}, ${img.updatedAt})
+        `;
+      }
+
+      for (const v of p.variants) {
+        await tx`
+          insert into catalogue_product_variants (id, product_id, sku, color, size, stock_quantity, stock_status, attributes)
+          values (${v.id}, ${p.id}, ${v.sku}, ${v.color}, ${v.size}, ${v.stockQuantity}, ${v.stockStatus}, ${tx.json(v.attributes as never)})
+        `;
+      }
+    }
+
+    await tx`
+      insert into catalogue_state_snapshots (id, payload, version, updated_at)
+      values ('singleton', ${tx.json(newState as never)}, 1, now())
+      on conflict (id) do update set
+        payload = excluded.payload,
+        version = catalogue_state_snapshots.version + 1,
+        updated_at = now()
+    `;
+  });
+
+  return {
+    skipped: false,
+    groups: s.groups,
+    categories: s.subcategories,
+    products: s.products,
+    variants: s.variants,
+  };
+}
+
+const isEntryPoint =
+  import.meta.url === pathToFileURL(process.argv[1] ?? "").href ||
+  (process.argv[1] ?? "").endsWith("seed-southwest-catalog.ts");
+
+if (isEntryPoint) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
