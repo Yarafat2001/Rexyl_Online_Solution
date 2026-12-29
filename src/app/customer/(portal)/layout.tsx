@@ -39,12 +39,13 @@ export default async function CustomerPortalLayout({ children }: { children: Rea
           </Link>
           <CustomerNav items={items} />
           <div className="nav-cta cp-header-actions">
-            <span className="cp-user-meta">
-              {auth.customer.fullName}
-              <br />
-              <span>{company}</span>
-            </span>
-            <span className="cp-avatar" aria-hidden="true">{initials}</span>
+            <div className="cp-user">
+              <span className="cp-avatar" aria-hidden="true">{initials}</span>
+              <span className="cp-user-meta">
+                <strong>{auth.customer.fullName}</strong>
+                <span>{company}</span>
+              </span>
+            </div>
             <form action={customerSignOutAction} style={{ margin: 0 }}>
               <button type="submit" className="btn btn-primary btn-sm">Sign out</button>
             </form>
