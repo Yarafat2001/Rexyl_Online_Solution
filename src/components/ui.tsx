@@ -67,12 +67,23 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
   return <Badge tone={PRIORITY_TONE[priority]}>{priority.toLowerCase()}</Badge>;
 }
 
-export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  body,
+  action,
+  icon,
+}: {
+  title: string;
+  body?: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+}) {
   return (
     <div className="empty">
-      <p style={{ fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>{title}</p>
-      {body ? <p style={{ margin: 0 }}>{body}</p> : null}
-      {action ? <div style={{ marginTop: 12 }}>{action}</div> : null}
+      {icon ? <span className="empty-icon" aria-hidden="true">{icon}</span> : null}
+      <p className="empty-title">{title}</p>
+      {body ? <p className="empty-body">{body}</p> : null}
+      {action ? <div className="empty-action">{action}</div> : null}
     </div>
   );
 }

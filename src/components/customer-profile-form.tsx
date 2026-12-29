@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { PasswordInput } from "@/components/password-input";
 
 export function CustomerProfileForm({
   name,
@@ -40,36 +41,39 @@ export function CustomerProfileForm({
   }
 
   return (
-    <form onSubmit={submit} className="stack" style={{ gap: 12 }}>
-      <div className="field" style={{ marginBottom: 0 }}>
-        <label className="label" htmlFor="profile-name">Full name</label>
-        <input
-          id="profile-name"
-          className="input"
-          value={fullName}
-          onChange={(event) => {
-            setFullName(event.target.value);
-            setStatus("idle");
-          }}
-          minLength={2}
-          maxLength={200}
-          required
-        />
-      </div>
-      <div className="field" style={{ marginBottom: 0 }}>
-        <label className="label" htmlFor="profile-phone">Phone number</label>
-        <input
-          id="profile-phone"
-          className="input"
-          value={phoneValue}
-          onChange={(event) => {
-            setPhoneValue(event.target.value);
-            setStatus("idle");
-          }}
-          placeholder="+46 70 123 45 67"
-          maxLength={40}
-          autoComplete="tel"
-        />
+    <form onSubmit={submit} className="stack cp-profile-form" style={{ gap: 12 }}>
+      <div className="grid grid-2" style={{ gap: 12 }}>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="label" htmlFor="profile-name">Full name</label>
+          <input
+            id="profile-name"
+            className="input"
+            value={fullName}
+            onChange={(event) => {
+              setFullName(event.target.value);
+              setStatus("idle");
+            }}
+            minLength={2}
+            maxLength={200}
+            autoComplete="name"
+            required
+          />
+        </div>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="label" htmlFor="profile-phone">Phone number</label>
+          <input
+            id="profile-phone"
+            className="input"
+            value={phoneValue}
+            onChange={(event) => {
+              setPhoneValue(event.target.value);
+              setStatus("idle");
+            }}
+            placeholder="+46 70 123 45 67"
+            maxLength={40}
+            autoComplete="tel"
+          />
+        </div>
       </div>
       <div className="row" style={{ alignItems: "center" }}>
         <button type="submit" className="btn btn-primary btn-sm" disabled={status === "saving"} aria-busy={status === "saving"}>
@@ -77,12 +81,25 @@ export function CustomerProfileForm({
             ? "Saving…"
             : isSetup
               ? "Complete profile & open dashboard"
-              : "Save profile"}
+              : "Save changes"}
         </button>
-        {status === "saved" ? <p className="small" role="status" style={{ margin: 0, color: "var(--ok)", fontWeight: 600 }}>Profile saved.</p> : null}
-        {status === "error" ? <p className="small" role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>The profile could not be saved.</p> : null}
+        {status === "saved" ? <p className="small cp-form-success" role="status">Profile saved.</p> : null}
+        {status === "error" ? <p className="small cp-form-error" role="alert">The profile could not be saved. Please try again.</p> : null}
       </div>
     </form>
+  );
+}
+
+function RequirementRow({ label, met }: { label: string; met: boolean }) {
+  return (
+    <li className={met ? "cp-req is-met" : "cp-req"}>
+      <span className="cp-req-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 8.5 3 3 7-7" />
+        </svg>
+      </span>
+      <span>{label}</span>
+    </li>
   );
 }
 
@@ -94,9 +111,34 @@ export function CustomerPasswordForm({ hasPassword }: { hasPassword: boolean }) 
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [feedback, setFeedback] = useState("");
 
+  const requirements = [
+    { label: "At least 8 characters", met: newPassword.length >= 8 },
+    { label: "One letter", met: /[A-Za-z]/.test(newPassword) },
+    { label: "One number", met: /\d/.test(newPassword) },
+  ];
+  const allRequirementsMet = requirements.every((requirement) => requirement.met);
+  const confirmationMatches = confirmPassword.length > 0 && newPassword === confirmPassword;
+  const canSubmit =
+    allRequirementsMet &&
+    confirmationMatches &&
+    (!hasPassword || currentPassword.length > 0) &&
+    status !== "saving";
+
+  function clearFeedback() {
+    if (status !== "idle") {
+      setStatus("idle");
+      setFeedback("");
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFeedback("");
+    if (!allRequirementsMet) {
+      setStatus("error");
+      setFeedback("Use at least 8 characters with at least one letter and one number.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setStatus("error");
       setFeedback("New password and confirmation do not match.");
@@ -122,7 +164,7 @@ export function CustomerPasswordForm({ hasPassword }: { hasPassword: boolean }) 
         return;
       }
       setStatus("saved");
-      setFeedback(data?.message ?? "Password saved.");
+      setFeedback(data?.message ?? "Password saved. You can now sign in with your email and password.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -134,69 +176,97 @@ export function CustomerPasswordForm({ hasPassword }: { hasPassword: boolean }) 
   }
 
   return (
-    <form onSubmit={submit} className="stack" style={{ gap: 12 }}>
+    <form onSubmit={submit} className="stack cp-password-form" style={{ gap: 14 }} noValidate>
       {hasPassword ? (
         <div className="field" style={{ marginBottom: 0 }}>
           <label className="label" htmlFor="cp-current-pw">Current password</label>
-          <input
+          <PasswordInput
             id="cp-current-pw"
-            type="password"
-            className="input"
-            autoComplete="current-password"
             value={currentPassword}
-            onChange={(event) => {
-              setCurrentPassword(event.target.value);
-              setStatus("idle");
+            onChange={(value) => {
+              setCurrentPassword(value);
+              clearFeedback();
             }}
-            required
+            autoComplete="current-password"
+            placeholder="Enter your current password"
           />
         </div>
       ) : null}
-      <div className="grid grid-2" style={{ gap: 12 }}>
+
+      <div className="grid grid-2 cp-password-grid" style={{ gap: 12 }}>
         <div className="field" style={{ marginBottom: 0 }}>
           <label className="label" htmlFor="cp-new-pw">{hasPassword ? "New password" : "Create password"}</label>
-          <input
+          <PasswordInput
             id="cp-new-pw"
-            type="password"
-            className="input"
-            autoComplete="new-password"
-            placeholder="Min 8 chars (letter + number)"
             value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-              setStatus("idle");
+            onChange={(value) => {
+              setNewPassword(value);
+              clearFeedback();
             }}
+            autoComplete="new-password"
+            placeholder="At least 8 characters"
             minLength={8}
-            required
+            ariaDescribedBy="cp-password-requirements"
           />
         </div>
         <div className="field" style={{ marginBottom: 0 }}>
           <label className="label" htmlFor="cp-confirm-pw">Confirm password</label>
-          <input
+          <PasswordInput
             id="cp-confirm-pw"
-            type="password"
-            className="input"
-            autoComplete="new-password"
-            placeholder="Re-enter password"
             value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-              setStatus("idle");
+            onChange={(value) => {
+              setConfirmPassword(value);
+              clearFeedback();
             }}
+            autoComplete="new-password"
+            placeholder="Re-enter your password"
             minLength={8}
-            required
           />
         </div>
       </div>
-      <div className="row" style={{ alignItems: "center" }}>
-        <button type="submit" className="btn btn-primary btn-sm" disabled={status === "saving"} aria-busy={status === "saving"}>
-          {status === "saving" ? "Saving…" : hasPassword ? "Update password" : "Set portal password"}
-        </button>
-        {status === "saved" ? (
-          <p className="small" role="status" style={{ margin: 0, color: "var(--ok)", fontWeight: 600 }}>{feedback}</p>
+
+      <div className="cp-password-guide">
+        <ul id="cp-password-requirements" className="cp-req-list" aria-label="Password requirements">
+          {requirements.map((requirement) => (
+            <RequirementRow key={requirement.label} label={requirement.label} met={requirement.met} />
+          ))}
+        </ul>
+        {confirmPassword.length > 0 ? (
+          <span className={confirmationMatches ? "cp-match is-match" : "cp-match"} role="status">
+            {confirmationMatches ? "Passwords match" : "Passwords do not match yet"}
+          </span>
         ) : null}
-        {status === "error" ? (
-          <p className="small" role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{feedback}</p>
+      </div>
+
+      {status === "saved" ? (
+        <div className="callout callout-ok cp-password-feedback" role="status">
+          <strong style={{ display: "block", marginBottom: 2 }}>Password ready</strong>
+          <p className="small" style={{ margin: 0 }}>{feedback}</p>
+        </div>
+      ) : null}
+      {status === "error" ? (
+        <div className="callout callout-danger cp-password-feedback" role="alert">
+          <p className="small" style={{ margin: 0 }}>{feedback}</p>
+        </div>
+      ) : null}
+
+      <div className="row" style={{ alignItems: "center" }}>
+        <button
+          type="submit"
+          className="btn btn-primary btn-sm"
+          disabled={!canSubmit}
+          aria-busy={status === "saving"}
+        >
+          {status === "saving" ? "Saving…" : hasPassword ? "Update password" : "Create password"}
+        </button>
+        {!canSubmit && status !== "saving" ? (
+          <span className="hint">
+            {!allRequirementsMet || confirmPassword.length === 0
+              ? "Meet the password requirements to continue."
+              : !confirmationMatches
+                ? "Passwords must match."
+                : "Enter your current password to continue."}
+          </span>
         ) : null}
       </div>
     </form>

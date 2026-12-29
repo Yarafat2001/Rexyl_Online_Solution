@@ -31,6 +31,7 @@ export function PasswordInput({
   placeholder,
   minLength,
   required = true,
+  ariaDescribedBy,
 }: {
   id: string;
   name?: string;
@@ -40,6 +41,7 @@ export function PasswordInput({
   placeholder?: string;
   minLength?: number;
   required?: boolean;
+  ariaDescribedBy?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -55,6 +57,7 @@ export function PasswordInput({
         onChange={(event) => onChange(event.target.value)}
         minLength={minLength}
         required={required}
+        aria-describedby={ariaDescribedBy}
       />
       <button
         type="button"

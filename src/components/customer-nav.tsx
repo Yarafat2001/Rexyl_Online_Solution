@@ -2,11 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 
 export type CustomerNavItem = { href: string; label: string; exact?: boolean };
 
 export function CustomerNav({ items }: { items: CustomerNavItem[] }) {
   const pathname = usePathname();
+
+  useEffect(() => {
+    const active = document.querySelector<HTMLElement>(".customer-nav a[aria-current='page']");
+    if (active?.scrollIntoView) {
+      active.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+  }, [pathname]);
+
   return (
     <nav className="nav customer-nav" aria-label="Customer portal sections">
       {items.map((item) => {

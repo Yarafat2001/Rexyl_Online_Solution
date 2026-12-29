@@ -16,6 +16,33 @@ function formatMemberRole(role: string): string {
   return role;
 }
 
+function MailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="10" width="14" height="10" rx="2" />
+      <path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2" />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.5v.5" />
+    </svg>
+  );
+}
+
 export default async function CustomerProfilePage({
   searchParams,
 }: {
@@ -34,6 +61,8 @@ export default async function CustomerProfilePage({
   const profile = customerProfileView(auth.customer, auth.memberships);
   const hasPassword = Boolean(auth.customer.hasPassword);
   const primaryMembership = profile.memberships[0] ?? null;
+  const verified = Boolean(profile.user.emailVerifiedAt);
+  const editEnabled = process.env.NEXT_PUBLIC_EXPERIMENT === "1";
 
   return (
     <>
@@ -43,8 +72,8 @@ export default async function CustomerProfilePage({
           <h1 style={{ marginBottom: 4 }}>{isSetup ? "Complete your buyer profile" : "Profile & account access"}</h1>
           <p className="muted" style={{ margin: 0 }}>
             {isSetup
-              ? "Your email is verified and portal access is active. Confirm your details and optionally set a password for future sign-ins."
-              : "Manage your buyer identity, password for future sign-ins, and company access scope."}
+              ? "Your email is verified and portal access is active. Confirm your details and, if you like, create a password for faster sign-ins."
+              : "Manage your contact details, sign-in methods and company access."}
           </p>
         </div>
         <div className="row">
@@ -57,49 +86,32 @@ export default async function CustomerProfilePage({
 
       {isSetup ? (
         <div style={{ marginBottom: 18 }}>
-          <Callout tone="ok" title="Email verified — portal activated">
-            Your activation link is single-use. Confirm your contact details below and set a personal password so you can sign back in anytime at <code>/customer/login</code> after signing out.
+          <Callout tone="ok" title="Email verified — your workspace is ready">
+            Confirm your contact details below. You can also <a href="#password">create a password</a> for faster sign-ins, or keep using secure email links.
           </Callout>
         </div>
       ) : null}
 
-      {/* Account Overview KPI Strip */}
-      <div className="cp-kpi-grid" aria-label="Account summary">
-        <div className="cp-kpi-card">
-          <span className="cp-kpi-label">Verification</span>
-          <span className="cp-kpi-value">
-            {profile.user.emailVerifiedAt ? "Verified & Active" : "Pending verification"}
-          </span>
-          <span className="cp-kpi-sub">
-            {profile.user.emailVerifiedAt ? `Confirmed ${formatDate(profile.user.emailVerifiedAt)}` : "Click activation link"}
+      <div className="cp-account-strip" aria-label="Account summary">
+        <div className="cp-account-item">
+          <span className="cp-account-label">Verification</span>
+          <span className="cp-account-value">{verified ? "Verified & active" : "Pending verification"}</span>
+          <span className="cp-account-sub">
+            {verified ? `Confirmed ${formatDate(profile.user.emailVerifiedAt)}` : "Check your inbox for the verification link"}
           </span>
         </div>
-
-        <div className="cp-kpi-card">
-          <span className="cp-kpi-label">Future sign-in</span>
-          <span className="cp-kpi-value">
-            {hasPassword ? "Password + Email Link" : "Email Link Only"}
-          </span>
-          <span className="cp-kpi-sub">
-            {hasPassword ? "Direct sign-in ready after sign-out" : "Set a password below for 1-step login"}
+        <div className="cp-account-item">
+          <span className="cp-account-label">Sign-in methods</span>
+          <span className="cp-account-value">{hasPassword ? "Email link + password" : "Email link only"}</span>
+          <span className="cp-account-sub">
+            {hasPassword ? "Both sign-in methods are active" : "Password is optional — create one below"}
           </span>
         </div>
-
-        <div className="cp-kpi-card">
-          <span className="cp-kpi-label">Active company</span>
-          <span className="cp-kpi-value">{primaryMembership?.companyName ?? "Unassigned"}</span>
-          <span className="cp-kpi-sub">
+        <div className="cp-account-item">
+          <span className="cp-account-label">Company</span>
+          <span className="cp-account-value">{primaryMembership?.companyName ?? "Unassigned"}</span>
+          <span className="cp-account-sub">
             {primaryMembership ? formatMemberRole(primaryMembership.role) : "No company membership"}
-          </span>
-        </div>
-
-        <div className="cp-kpi-card">
-          <span className="cp-kpi-label">Sourcing activity</span>
-          <span className="cp-kpi-value num">
-            {briefs.length} {briefs.length === 1 ? "brief" : "briefs"} · {messages.length} {messages.length === 1 ? "message" : "messages"}
-          </span>
-          <span className="cp-kpi-sub">
-            <Link href="/customer/messages" prefetch={true}>Open correspondence →</Link>
           </span>
         </div>
       </div>
@@ -107,54 +119,89 @@ export default async function CustomerProfilePage({
       <div className="desk-grid">
         <div className="stack">
           <section className="card" aria-labelledby="profile-identity">
-            <div className="between" style={{ marginBottom: 14 }}>
+            <div className="between" style={{ marginBottom: 16 }}>
               <div>
                 <h2 id="profile-identity" style={{ fontSize: "1.1rem", marginBottom: 2 }}>Identity &amp; contact details</h2>
-                <p className="small muted" style={{ margin: 0 }}>Shared with your assigned Rexyl coordinator on active briefs.</p>
+                <p className="small muted" style={{ margin: 0 }}>Used by your Rexyl coordinator on active briefs and for sign-in emails.</p>
               </div>
-              {profile.user.emailVerifiedAt ? (
+              {verified ? (
                 <Badge tone="ok" dot>Verified</Badge>
               ) : (
                 <Badge tone="warn">Unverified</Badge>
               )}
             </div>
 
-            <dl className="small" style={{ display: "grid", gridTemplateColumns: "130px minmax(0, 1fr)", gap: "8px 12px", margin: "0 0 16px" }}>
-              <dt className="muted">Full name</dt><dd style={{ margin: 0, fontWeight: 600 }}>{profile.user.fullName}</dd>
-              <dt className="muted">Business email</dt><dd style={{ margin: 0 }}>{profile.user.email}</dd>
-              <dt className="muted">Phone</dt><dd style={{ margin: 0 }}>{profile.user.phone ?? "Not provided"}</dd>
-            </dl>
-
-            {process.env.NEXT_PUBLIC_EXPERIMENT === "1" ? (
-              <div style={{ paddingTop: 16, borderTop: "1px solid var(--line)" }}>
+            {editEnabled ? (
+              <>
+                <div className="cp-readonly-row">
+                  <div>
+                    <span className="label">Business email</span>
+                    <span className="cp-readonly-value">{profile.user.email}</span>
+                  </div>
+                  <span className="hint">Sign-in links and desk replies are sent here</span>
+                </div>
                 <CustomerProfileForm name={profile.user.fullName} phone={profile.user.phone} isSetup={isSetup} />
-              </div>
-            ) : null}
+              </>
+            ) : (
+              <dl className="small" style={{ display: "grid", gridTemplateColumns: "130px minmax(0, 1fr)", gap: "8px 12px", margin: 0 }}>
+                <dt className="muted">Full name</dt><dd style={{ margin: 0, fontWeight: 600 }}>{profile.user.fullName}</dd>
+                <dt className="muted">Business email</dt><dd style={{ margin: 0 }}>{profile.user.email}</dd>
+                <dt className="muted">Phone</dt><dd style={{ margin: 0 }}>{profile.user.phone ?? "Not provided"}</dd>
+              </dl>
+            )}
           </section>
 
-          <section className="card" aria-labelledby="profile-security">
-            <div className="between" style={{ marginBottom: 10 }}>
+          <section className="card" id="password" aria-labelledby="profile-security">
+            <div className="between" style={{ marginBottom: 14 }}>
               <div>
-                <h2 id="profile-security" style={{ fontSize: "1.1rem", marginBottom: 2 }}>Sign-in &amp; future portal access</h2>
+                <h2 id="profile-security" style={{ fontSize: "1.1rem", marginBottom: 2 }}>Sign-in &amp; security</h2>
                 <p className="small muted" style={{ margin: 0 }}>
-                  Choose how you sign back in after signing out or switching devices.
+                  Your email sign-in link always works. A password is optional and gives you a faster way back in.
                 </p>
               </div>
               <Badge tone={hasPassword ? "ok" : "info"}>
-                {hasPassword ? "Password enabled" : "Magic link active"}
+                {hasPassword ? "Password enabled" : "Email link only"}
               </Badge>
             </div>
 
-            <div className="callout" style={{ marginBottom: 16 }}>
-              <strong style={{ display: "block", marginBottom: 4 }}>How future sign-ins work</strong>
-              <p className="small" style={{ margin: 0 }}>
-                Your initial activation email link is single-use for security. After signing out, return to{" "}
-                <Link href="/customer/login"><code>/customer/login</code></Link> and either sign in directly with the password you set below,
-                or request a fresh one-time sign-in link to <strong>{profile.user.email}</strong>.
-              </p>
+            <div className="cp-method-grid">
+              <div className="cp-method is-active">
+                <span className="cp-method-icon"><MailIcon /></span>
+                <div>
+                  <strong>Email sign-in link</strong>
+                  <span>Always available. We send a short-lived, one-time link to {profile.user.email}.</span>
+                </div>
+              </div>
+              <div className={`cp-method${hasPassword ? " is-active" : ""}`}>
+                <span className="cp-method-icon"><LockIcon /></span>
+                <div>
+                  <strong>Portal password</strong>
+                  <span>
+                    {hasPassword
+                      ? "Active. Sign in directly with your email and password whenever you prefer."
+                      : "Not set yet. Optional — create one below for direct sign-in."}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <CustomerPasswordForm hasPassword={hasPassword} />
+            <div className="cp-password-panel">
+              <div className="cp-password-head">
+                <h3>{hasPassword ? "Change your password" : "Create a password"}</h3>
+                <p className="small muted" style={{ margin: 0 }}>
+                  {hasPassword
+                    ? "Enter your current password, then choose a new one."
+                    : "You signed in with a secure email link, so there is no current password to enter. Add a password for faster sign-ins next time."}
+                </p>
+              </div>
+              {!hasPassword ? (
+                <div className="cp-password-note">
+                  <InfoIcon />
+                  <span>This step is optional. You can keep signing in with email links without ever creating a password.</span>
+                </div>
+              ) : null}
+              <CustomerPasswordForm hasPassword={hasPassword} />
+            </div>
           </section>
         </div>
 
@@ -179,36 +226,25 @@ export default async function CustomerProfilePage({
             <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
               Access is isolated strictly to records belonging to your company. Internal desk notes, supplier margins and staff workload are never exposed here.
             </p>
+            <Link href="/customer/messages" prefetch={true} className="cp-inline-link">
+              Need a change? Message your coordinator →
+            </Link>
           </section>
 
           <section className="card card-flat" aria-labelledby="profile-shortcuts">
             <h2 id="profile-shortcuts" style={{ fontSize: "1.05rem", marginBottom: 10 }}>Workspace shortcuts</h2>
             <div className="stack" style={{ gap: 8 }}>
-              <Link
-                href="/customer/briefs"
-                prefetch={true}
-                className="btn btn-ghost btn-sm"
-                style={{ justifyContent: "space-between", background: "var(--surface)", borderColor: "var(--line-strong)" }}
-              >
+              <Link href="/customer/briefs" prefetch={true} className="cp-shortcut">
                 <span>Review my briefs</span>
-                <span className="num">{briefs.length} →</span>
+                <span className="cp-shortcut-meta">{briefs.length} →</span>
               </Link>
-              <Link
-                href="/customer/messages"
-                prefetch={true}
-                className="btn btn-ghost btn-sm"
-                style={{ justifyContent: "space-between", background: "var(--surface)", borderColor: "var(--line-strong)" }}
-              >
+              <Link href="/customer/messages" prefetch={true} className="cp-shortcut">
                 <span>Open desk messages</span>
-                <span className="num">{messages.length} →</span>
+                <span className="cp-shortcut-meta">{messages.length} →</span>
               </Link>
-              <Link
-                href="/brief"
-                className="btn btn-ghost btn-sm"
-                style={{ justifyContent: "space-between", background: "var(--surface)", borderColor: "var(--line-strong)" }}
-              >
-                <span>Submit another sourcing brief</span>
-                <span>→</span>
+              <Link href="/brief" className="cp-shortcut">
+                <span>Start a sourcing brief</span>
+                <span className="cp-shortcut-meta">→</span>
               </Link>
             </div>
           </section>

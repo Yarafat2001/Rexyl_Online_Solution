@@ -228,6 +228,120 @@ test("buyer sign-in is clean and the ABC test buyer can open the portal with a p
   await expect(page.locator(".desk-head")).toContainText("ABC Company");
 });
 
+test("buyer portal keeps navigation, hierarchy and empty states polished on desktop and mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/customer/login?mode=password");
+  await page.fill("#customer-email", "ngicain20@gmail.com");
+  await page.fill("#customer-password", "BuyerDemo!2026");
+  await page.getByRole("button", { name: "Sign in to portal" }).click();
+  await expect(page).toHaveURL(/\/customer\/dashboard$/);
+  await expect(page.getByRole("heading", { name: /Welcome, Alex/ })).toBeVisible();
+
+  // First-time buyer onboarding and actionable empty states.
+  await expect(page.getByRole("heading", { name: "Start your first sourcing brief" })).toBeVisible();
+
+  const pages = [
+    ["/customer/dashboard", /Welcome, Alex/],
+    ["/customer/briefs", /^My briefs$/],
+    ["/customer/messages", /^Messages$/],
+    ["/customer/orders", /^(Orders, invoices & documents|Shared documents)$/],
+    ["/customer/quotations", /^Quotations$/],
+    ["/customer/profile", /^Profile & account access$/],
+  ] as const;
+  for (const [path, heading] of pages) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    // Quotations only appears in the portal navigation when the finance module is active.
+    if ((await page.locator(`.customer-nav a[href='${path}']`).count()) > 0) {
+      await expect(page.locator(".customer-nav a[aria-current='page']")).toHaveCount(1);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `desktop horizontal overflow on ${path}`).toBe(0);
+  }
+
+  // Messages must guide a buyer without briefs instead of pointing at a missing form.
+  await page.goto("/customer/messages");
+  await expect(page.getByText("Messages start with a sourcing brief")).toBeVisible();
+  await expect(page.locator("#msg-body")).toHaveCount(0);
+
+  // Profile password UX: eye toggle, live requirements and confirm-match status.
+  await page.goto("/customer/profile");
+  await expect(page.locator("#cp-current-pw")).toBeVisible();
+  const newPassword = page.locator("#cp-new-pw");
+  const toggler = newPassword.locator("xpath=..").getByRole("button");
+  await expect(newPassword).toHaveAttribute("type", "password");
+  await toggler.click();
+  await expect(newPassword).toHaveAttribute("type", "text");
+  await toggler.click();
+  await expect(newPassword).toHaveAttribute("type", "password");
+
+  await expect(page.getByRole("button", { name: "Update password" })).toBeDisabled();
+  await newPassword.fill("Rexyl2026!");
+  await page.locator("#cp-confirm-pw").fill("Rexyl2026!");
+  await expect(page.locator(".cp-match.is-match")).toContainText("Passwords match");
+  await expect(page.locator(".cp-req.is-met")).toHaveCount(3);
+
+  // Mobile: portal nav stays visible and scrollable, no horizontal overflow.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/customer/dashboard", "/customer/messages", "/customer/profile"]) {
+    await page.goto(path);
+    const nav = page.locator(".customer-nav");
+    await expect(nav).toBeVisible();
+    await expect(page.locator(".cp-avatar")).toBeVisible();
+    for (const label of ["Dashboard", "My briefs", "Messages", "Profile"]) {
+      await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+    }
+    const metrics = await page.evaluate(() => {
+      const navEl = document.querySelector<HTMLElement>(".customer-nav");
+      return {
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        navScrollable: navEl ? navEl.scrollWidth >= navEl.clientWidth : false,
+        navDisplay: navEl ? getComputedStyle(navEl).display : "",
+      };
+    });
+    expect(metrics.navDisplay).toBe("flex");
+    expect(metrics.navScrollable).toBe(true);
+    expect(metrics.overflow, `mobile horizontal overflow on ${path}`).toBe(0);
+  }
+  await expect(page.locator(".cp-account-strip")).toContainText("ABC Company");
+});
+
+test("passwordless magic-link buyer sees optional password setup without a current-password field", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/customer/login");
+  await page.fill("#customer-email", "michael@hudson-co.example");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.getByRole("link", { name: /Continue to buyer portal/ }).click();
+  await page.getByRole("button", { name: /Continue to buyer portal/i }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: /Continue to buyer portal/i }).click();
+  await expect(page).toHaveURL(/\/customer\/dashboard$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /Welcome, Michael/ })).toBeVisible();
+
+  await page.goto("/customer/profile");
+  await expect(page.locator("#cp-current-pw")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Create a password" })).toBeVisible();
+  await expect(page.getByText(/This step is optional/)).toBeVisible();
+  await expect(page.getByText(/no current password to enter/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create password" })).toBeDisabled();
+
+  const newPassword = page.locator("#cp-new-pw");
+  await newPassword.fill("Rexyl2026!");
+  await page.locator("#cp-confirm-pw").fill("Rexyl2026!");
+  await expect(page.locator(".cp-req.is-met")).toHaveCount(3);
+  await expect(page.locator(".cp-match.is-match")).toContainText("Passwords match");
+  await expect(page.getByRole("button", { name: "Create password" })).toBeEnabled();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/customer/profile");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "mobile horizontal overflow on passwordless profile").toBe(0);
+  await expect(page.locator(".customer-nav")).toBeVisible();
+});
+
 test("the homepage uses distinct public routes and provides an accessible Ask Rexyl chat", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");

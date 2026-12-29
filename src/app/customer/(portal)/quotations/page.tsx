@@ -4,7 +4,7 @@ import { config } from "@/lib/config";
 import { requireCustomer } from "@/lib/customer-auth";
 import { getRepo } from "@/lib/repo-index";
 import { customerQuotationDtos } from "@/lib/customer-data";
-import { Badge, Callout } from "@/components/ui";
+import { Badge, Callout, EmptyState } from "@/components/ui";
 import { DismissibleNotice } from "@/components/dismissible-notice";
 import { PendingButton } from "@/components/pending-button";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
@@ -12,6 +12,15 @@ import { noticeFrom } from "@/lib/notices";
 import { approveQuotationAction, rejectQuotationAction } from "@/app/customer/actions";
 
 export const metadata: Metadata = { title: "Quotations — Rexyl Customer Portal", robots: { index: false } };
+
+function QuoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5h16v14H4z" />
+      <path d="M8 9h8M8 13h5M15 16h2" />
+    </svg>
+  );
+}
 
 export default async function CustomerQuotationsPage({
   searchParams,
@@ -23,15 +32,23 @@ export default async function CustomerQuotationsPage({
     return (
       <>
         <div className="desk-head">
-          <div>
+          <div style={{ minWidth: 0 }}>
+            <p className="eyebrow" style={{ marginBottom: 4 }}>Buyer workspace</p>
             <h1 style={{ marginBottom: 4 }}>Quotations</h1>
             <p className="muted" style={{ margin: 0 }}>Online commercial quotations are staged for a future release.</p>
           </div>
           <Badge tone="neutral">Inactive</Badge>
         </div>
-        <Callout tone="warn" title="Handled directly in writing">
-          Pricing, quotations and commercial billing are currently coordinated directly by your Rexyl sourcing coordinator via email and brief messages. Online quotation approval will activate in a future release.
-        </Callout>
+        <div className="card">
+          <Callout tone="warn" title="Handled directly in writing">
+            Pricing, quotations and commercial billing are currently coordinated directly by your Rexyl sourcing coordinator via email and brief messages.{" "}
+            <Link href="/customer/messages">Message the desk</Link> or <Link href="/customer/briefs">review your briefs</Link> for the latest status. Online quotation approval will activate in a future release.
+          </Callout>
+          <div className="row" style={{ marginTop: 14 }}>
+            <Link href="/customer/messages" className="btn btn-primary btn-sm">Message the desk</Link>
+            <Link href="/customer/briefs" className="btn btn-sm">View my briefs</Link>
+          </div>
+        </div>
       </>
     );
   }
@@ -42,18 +59,28 @@ export default async function CustomerQuotationsPage({
   return (
     <>
       <div className="desk-head">
-        <div>
-          <p className="eyebrow" style={{ marginBottom: 4 }}>Customer portal</p>
+        <div style={{ minWidth: 0 }}>
+          <p className="eyebrow" style={{ marginBottom: 4 }}>Buyer workspace</p>
           <h1 style={{ marginBottom: 4 }}>Quotations</h1>
-          <p className="muted" style={{ margin: 0 }}>Review, approve or reject the quotations the desk has issued.</p>
+          <p className="muted" style={{ margin: 0 }}>
+            Review, approve or reject the quotations the desk has issued.
+          </p>
         </div>
+        <Link href="/customer/briefs" className="btn btn-sm">View my briefs</Link>
       </div>
       {notice ? (
         <DismissibleNotice message={notice.message} tone={notice.tone === "error" ? "error" : "ok"} style={{ marginBottom: 18 }} />
       ) : null}
 
       {quotations.length === 0 ? (
-        <div className="card"><p className="small muted" style={{ margin: 0 }}>No quotations have been issued yet.</p></div>
+        <div className="card cp-empty-card">
+          <EmptyState
+            icon={<QuoteIcon />}
+            title="No quotations yet"
+            body="When your Rexyl coordinator issues a quotation for one of your briefs, it will appear here for you to review, approve or reject."
+            action={<Link href="/customer/briefs" className="btn btn-sm">View my briefs</Link>}
+          />
+        </div>
       ) : (
         <div className="stack">
           {quotations.map((quotation) => {
@@ -112,7 +139,7 @@ export default async function CustomerQuotationsPage({
                         <form action={approveQuotationAction} style={{ margin: 0 }}>
                           <input type="hidden" name="quotationId" value={quotation.id} />
                           <input type="hidden" name="revision" value={quotation.currentRevision} />
-                          <PendingButton pendingText="Approving…">Approve this quotation</PendingButton>
+                          <PendingButton className="btn btn-primary" pendingText="Approving…">Approve this quotation</PendingButton>
                         </form>
                         <form action={rejectQuotationAction} style={{ margin: 0 }}>
                           <input type="hidden" name="quotationId" value={quotation.id} />
