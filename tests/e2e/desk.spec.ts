@@ -283,6 +283,34 @@ test("buyer portal keeps navigation, hierarchy and empty states polished on desk
   await expect(page.locator(".cp-match.is-match")).toContainText("Passwords match");
   await expect(page.locator(".cp-req.is-met")).toHaveCount(3);
 
+  // Wider desktop: match the public site's wide container, footer and filled red Sign out.
+  await page.setViewportSize({ width: 1864, height: 1000 });
+  await page.goto("/customer/dashboard");
+  const wide = await page.evaluate(() => {
+    const container = document.querySelector<HTMLElement>(".cp-main .container");
+    const signOut = document.querySelector<HTMLElement>(".cp-header-actions button[type='submit']");
+    const signOutBg = signOut ? getComputedStyle(signOut).backgroundColor : "";
+    const rgb = signOutBg.match(/\d+/g)?.map(Number) ?? [];
+    return {
+      containerWidth: container ? container.getBoundingClientRect().width : 0,
+      expectedWidth: Math.min(1760, window.innerWidth * 0.96),
+      signOutClasses: signOut?.className ?? "",
+      signOutBg,
+      signOutIsRed: rgb.length >= 3 && rgb[0] > rgb[1] && rgb[0] > rgb[2],
+      headerHeight: document.querySelector<HTMLElement>(".cp-header")?.getBoundingClientRect().height ?? 0,
+    };
+  });
+  expect(wide.containerWidth).toBeGreaterThan(wide.expectedWidth - 4);
+  expect(wide.headerHeight).toBeGreaterThanOrEqual(80);
+  expect(wide.signOutClasses).toContain("btn-primary");
+  expect(wide.signOutIsRed, `Sign out background ${wide.signOutBg} should be red`).toBe(true);
+  const footer = page.locator("footer.footer");
+  await expect(footer).toBeVisible();
+  await expect(footer.getByRole("link", { name: /buyer dashboard/i })).toBeVisible();
+  await expect(footer.getByRole("link", { name: /my briefs/i })).toBeVisible();
+  await expect(footer.getByRole("link", { name: /^messages$/i })).toBeVisible();
+  await expect(footer.getByRole("link", { name: /profile (&|and) security/i })).toBeVisible();
+
   // Mobile: portal nav stays visible and scrollable, no horizontal overflow.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ["/customer/dashboard", "/customer/messages", "/customer/profile"]) {

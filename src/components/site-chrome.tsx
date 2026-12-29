@@ -713,9 +713,9 @@ export function SiteHeader({ variant = "default" }: { variant?: "default" | "gla
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ buyerPortal = false }: { buyerPortal?: boolean } = {}) {
   if (process.env.NEXT_PUBLIC_EXPERIMENT === "1") {
-    return <ExperimentFooter />;
+    return <ExperimentFooter buyerPortal={buyerPortal} />;
   }
 
   return (
@@ -734,6 +734,13 @@ export function SiteFooter() {
           </div>
           <nav className="footer-column footer-explore" aria-label="Footer explore">
             <h4>Explore</h4>
+            {buyerPortal ? (
+              <>
+                <Link href="/customer/dashboard">Buyer Dashboard</Link>
+                <Link href="/customer/briefs">My Briefs</Link>
+                <Link href="/customer/messages">Messages</Link>
+              </>
+            ) : null}
             <Link href="/catalogue">Product Catalogue</Link>
             <Link href="/capabilities">Sourcing Guide</Link>
             <Link href="/how-we-communicate">Communication Standard</Link>
@@ -756,7 +763,11 @@ export function SiteFooter() {
             <div className="footer-legal">
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms &amp; Disclaimers</Link>
-              <Link href="/customer/login">Buyer sign in</Link>
+              {buyerPortal ? (
+                <Link href="/customer/profile">Profile &amp; Security</Link>
+              ) : (
+                <Link href="/customer/login">Buyer sign in</Link>
+              )}
             </div>
           </div>
           <div className="footer-column">
@@ -773,16 +784,26 @@ export function SiteFooter() {
   );
 }
 
-function ExperimentFooter() {
-  const links = [
-    { label: "Product catalogue", href: "/catalogue" },
-    { label: "How we communicate", href: "/how-we-communicate" },
-    { label: "Capabilities", href: "/capabilities" },
-    { label: "Materials", href: "/materials" },
-    { label: "Insights", href: "/insights" },
-    { label: "About", href: "/about" },
-    { label: "Buyer sign in", href: "/customer/login" },
-  ];
+function ExperimentFooter({ buyerPortal = false }: { buyerPortal?: boolean }) {
+  const links = buyerPortal
+    ? [
+        { label: "Buyer dashboard", href: "/customer/dashboard" },
+        { label: "My briefs", href: "/customer/briefs" },
+        { label: "Messages", href: "/customer/messages" },
+        { label: "Profile & security", href: "/customer/profile" },
+        { label: "Product catalogue", href: "/catalogue" },
+        { label: "How we communicate", href: "/how-we-communicate" },
+        { label: "About", href: "/about" },
+      ]
+    : [
+        { label: "Product catalogue", href: "/catalogue" },
+        { label: "How we communicate", href: "/how-we-communicate" },
+        { label: "Capabilities", href: "/capabilities" },
+        { label: "Materials", href: "/materials" },
+        { label: "Insights", href: "/insights" },
+        { label: "About", href: "/about" },
+        { label: "Buyer sign in", href: "/customer/login" },
+      ];
 
   return (
     <footer className="footer experiment-footer">

@@ -13692,6 +13692,10 @@ aside .grid-4,
   background: var(--paper);
 }
 .cp-shell > .cp-main { flex: 1 0 auto; }
+.cp-shell .container {
+  max-width: min(1760px, 96vw);
+  padding-inline: clamp(16px, 2vw, 32px);
+}
 .cp-main .card .between > div { min-width: 0; flex: 1 1 220px; }
 .cp-main .card .between > .badge { flex: 0 0 auto; }
 .cp-header {
@@ -13706,7 +13710,7 @@ aside .grid-4,
   display: flex;
   align-items: center;
   gap: 20px;
-  min-height: 68px;
+  min-height: 82px;
 }
 .cp-header .brand { flex: 0 0 auto; }
 .cp-header .customer-nav {
@@ -13716,7 +13720,7 @@ aside .grid-4,
   align-items: center;
   justify-content: center;
   flex: 1 1 auto;
-  gap: 20px;
+  gap: clamp(18px, 1.65vw, 30px);
   margin: 0;
   padding: 0;
   border: 0;
@@ -13726,8 +13730,8 @@ aside .grid-4,
 }
 .cp-header .customer-nav a {
   padding: 6px 0;
-  font-size: 0.82rem;
-  letter-spacing: 0.045em;
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 .cp-header .customer-nav a[aria-current="page"] { color: var(--red); }
@@ -13767,6 +13771,11 @@ aside .grid-4,
   letter-spacing: 0.04em;
   flex: 0 0 auto;
 }
+.cp-header .btn {
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 12px;
+}
 .cp-header .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
   background: var(--surface);
   color: var(--ink);
@@ -13784,22 +13793,17 @@ aside .grid-4,
 
 .cp-main.section,
 .cp-main {
-  padding: clamp(24px, 3.2vw, 40px) 0 clamp(40px, 5vw, 64px);
+  padding: clamp(30px, 3.6vw, 52px) 0 clamp(48px, 5.5vw, 76px);
   background: var(--paper);
 }
 .cp-main h1 {
-  font-size: clamp(1.55rem, 2.5vw, 2rem);
-  line-height: 1.14;
-  letter-spacing: -0.015em;
+  font-size: clamp(1.9rem, 2.8vw, 2.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
 }
-.cp-main .desk-head { margin-bottom: 20px; align-items: flex-end; }
-.cp-main .card { padding: 22px; }
-.cp-main .desk-head .btn-sm { padding: 9px 15px; }
-.cp-footer {
-  padding: 22px 0;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
+.cp-main .desk-head { margin-bottom: 24px; align-items: flex-end; }
+.cp-main .card { padding: 26px; }
+.cp-main .desk-head .btn-sm { padding: 11px 18px; min-height: 42px; }
 
 /* quiet secondary buttons inside the buyer portal */
 .cp-main .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger):not(.cp-onboard-secondary) {
@@ -14285,8 +14289,10 @@ a.cp-list-title:hover { color: var(--red); }
   .cp-password-panel { padding: 14px; }
   .cp-header .brand svg { height: 28px; width: auto; }
   .cp-header .cp-avatar { width: 30px; height: 30px; font-size: 0.67rem; }
+  .cp-header .btn,
   .cp-header-actions .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
-    padding: 6px 10px;
+    min-height: 36px;
+    padding: 6px 12px;
     font-size: 10.5px;
   }
   .cp-main .desk-head { align-items: flex-start; }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RexylLogo } from "@/components/brand-logo";
+import { SiteFooter } from "@/components/site-chrome";
 import { CustomerNav, type CustomerNavItem } from "@/components/customer-nav";
 import { config } from "@/lib/config";
 import { requireCustomer } from "@/lib/customer-auth";
@@ -34,7 +35,7 @@ export default async function CustomerPortalLayout({ children }: { children: Rea
       <div className="site-header cp-header">
         <div className="container">
           <Link href="/customer/dashboard" className="brand" aria-label="Rexyl buyer portal dashboard">
-            <RexylLogo variant="dark" height={32} />
+            <RexylLogo variant="dark" height={36} />
           </Link>
           <CustomerNav items={items} />
           <div className="nav-cta cp-header-actions">
@@ -45,7 +46,7 @@ export default async function CustomerPortalLayout({ children }: { children: Rea
             </span>
             <span className="cp-avatar" aria-hidden="true">{initials}</span>
             <form action={customerSignOutAction} style={{ margin: 0 }}>
-              <button type="submit" className="btn btn-sm">Sign out</button>
+              <button type="submit" className="btn btn-primary btn-sm">Sign out</button>
             </form>
           </div>
         </div>
@@ -53,11 +54,7 @@ export default async function CustomerPortalLayout({ children }: { children: Rea
       <main className="section cp-main" id="main">
         <div className="container">{children}</div>
       </main>
-      <footer className="site-footer cp-footer">
-        <div className="container small muted">
-          Rexyl Sourcing Desk · Buyer portal · Your company records are isolated and access is audited.
-        </div>
-      </footer>
+      <SiteFooter buyerPortal />
     </div>
   );
 }
