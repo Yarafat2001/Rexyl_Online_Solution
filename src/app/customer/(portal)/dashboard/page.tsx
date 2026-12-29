@@ -83,7 +83,9 @@ export default async function CustomerDashboardPage({
         </div>
         <div className="row">
           <Link href="/customer/messages" className="btn btn-sm">Messages</Link>
-          <Link href="/brief" className="btn btn-primary btn-sm">Start a sourcing brief</Link>
+          {briefs.length > 0 ? (
+            <Link href="/brief" className="btn btn-primary btn-sm">Start a sourcing brief</Link>
+          ) : null}
         </div>
       </div>
 

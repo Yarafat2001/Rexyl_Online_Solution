@@ -239,6 +239,8 @@ test("buyer portal keeps navigation, hierarchy and empty states polished on desk
 
   // First-time buyer onboarding and actionable empty states.
   await expect(page.getByRole("heading", { name: "Start your first sourcing brief" })).toBeVisible();
+  // The onboarding panel owns the primary CTA; the page header does not repeat it.
+  await expect(page.getByRole("link", { name: "Start a sourcing brief" })).toHaveCount(1);
 
   const pages = [
     ["/customer/dashboard", /Welcome, Alex/],
@@ -261,10 +263,15 @@ test("buyer portal keeps navigation, hierarchy and empty states polished on desk
     expect(overflow, `desktop horizontal overflow on ${path}`).toBe(0);
   }
 
-  // Messages must guide a buyer without briefs instead of pointing at a missing form.
+  // Messages stay writable for a buyer without briefs: the composer creates a draft brief with the first message.
   await page.goto("/customer/messages");
-  await expect(page.getByText("Messages start with a sourcing brief")).toBeVisible();
-  await expect(page.locator("#msg-body")).toHaveCount(0);
+  await expect(page.getByText("No conversations yet")).toBeVisible();
+  await expect(page.getByText("New draft brief — created with this message")).toBeVisible();
+  await expect(page.locator("#msg-brief")).toHaveCount(0);
+  await expect(page.locator("#msg-subject")).toBeEnabled();
+  await expect(page.locator("#msg-body")).toBeVisible();
+  await expect(page.locator("#msg-body")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 
   // Profile password UX: eye toggle, live requirements and confirm-match status.
   await page.goto("/customer/profile");

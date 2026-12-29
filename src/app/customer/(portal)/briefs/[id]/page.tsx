@@ -16,6 +16,7 @@ import { PendingButton } from "@/components/pending-button";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { noticeFrom } from "@/lib/notices";
 import { approveQuotationAction, rejectQuotationAction, sendCustomerMessageAction } from "@/app/customer/actions";
+import { signBriefToken } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Brief — Rexyl Customer Portal", robots: { index: false } };
 
@@ -33,6 +34,7 @@ export default async function CustomerBriefPage({
   const brief = await getCustomerBrief(repo, auth, id);
   if (!brief) notFound();
 
+  const draftToken = brief.stage === "DRAFT" ? await signBriefToken(brief.id) : null;
   const view = customerBriefView(brief);
   const [allQuotations, orders, documents, messages] = await Promise.all([
     repo.listQuotations({ briefId: brief.id }),
@@ -70,6 +72,18 @@ export default async function CustomerBriefPage({
         <div style={{ marginBottom: 18 }}>
           <Callout tone="warn" title="The desk needs something from you">
             Send a message below with the missing information, quoting {view.reference}.
+          </Callout>
+        </div>
+      ) : null}
+      {brief.stage === "DRAFT" && draftToken ? (
+        <div style={{ marginBottom: 18 }}>
+          <Callout tone="info" title="This brief is still a draft">
+            <p style={{ margin: "0 0 12px" }}>
+              Created from your portal message. Complete the category, quantity, destination and timeline so Rexyl can review your requirement and reply in writing.
+            </p>
+            <Link href={`/brief?draft=${encodeURIComponent(draftToken)}`} className="btn btn-primary btn-sm">
+              Complete &amp; submit brief
+            </Link>
           </Callout>
         </div>
       ) : null}

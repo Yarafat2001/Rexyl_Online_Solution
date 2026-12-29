@@ -1252,7 +1252,15 @@ export class PostgresRepository implements Repository {
     return this.sql.begin(async (tx: Tx) => {
       const domain = domainOf(input.company.website);
       let company: Row | undefined;
-      if (domain) {
+      if (input.companyId) {
+        const attached = await tx`
+          select * from companies
+          where id = ${input.companyId} and deleted_at is null and merged_into_id is null
+          limit 1
+        `;
+        company = attached[0];
+      }
+      if (!company && domain) {
         const found = await tx`
           select * from companies
           where domain = ${domain} and deleted_at is null and merged_into_id is null

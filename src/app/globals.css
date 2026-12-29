@@ -14224,6 +14224,18 @@ a.cp-list-title:hover { color: var(--red); }
 
 .cp-filter-pills { align-items: center; gap: 8px; }
 .cp-filter-pills .btn { padding: 7px 12px; font-size: 11px; }
+.cp-compose-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.cp-compose-context .label { margin: 0; }
 
 /* --- portal mobile header & navigation --- */
 @media (max-width: 1080px) {

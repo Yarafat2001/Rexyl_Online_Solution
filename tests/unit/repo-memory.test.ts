@@ -402,6 +402,27 @@ describe("memory repository", () => {
     expect(retired?.status).toBe("RETIRED");
   });
 
+  it("attaches a buyer-message draft to the buyer's existing company without duplicating it", async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const companiesBefore = await repo.listCompanies();
+    const existing = companiesBefore[0];
+    if (!existing) throw new Error("Expected a seeded company.");
+
+    const draft = await repo.createDraft({
+      companyId: existing.id,
+      company: { name: "Name that must not replace the company", countryCode: existing.countryCode },
+      contact: { fullName: "Portal Buyer", email: "portal-buyer@example.com" },
+      requirements: { notes: "We need a first knit programme quote for the spring drop." },
+      source: "Buyer portal message",
+    });
+
+    expect(draft.companyId).toBe(existing.id);
+    expect(draft.companyName).toBe(existing.name);
+    expect(draft.stage).toBe("DRAFT");
+    expect((await repo.listCompanies()).length).toBe(companiesBefore.length);
+  });
+
   it("records and filters audit logs", async () => {
     const repo = new MemoryRepository();
     await repo.init();

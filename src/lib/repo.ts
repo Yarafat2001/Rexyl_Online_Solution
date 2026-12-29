@@ -59,6 +59,8 @@ import type { StaffRole } from "@/domain/permissions";
 export type NewBriefInput = {
   contact: { fullName: string; email: string; phone?: string; roleTitle?: string };
   company: { name: string; website?: string; countryCode?: string };
+  /** Attach the draft to an existing company record instead of matching or creating one. */
+  companyId?: string;
   requirements: Requirements;
   marketingConsent?: boolean;
   source?: string;

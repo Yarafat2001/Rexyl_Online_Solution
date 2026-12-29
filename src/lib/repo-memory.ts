@@ -973,7 +973,10 @@ export class MemoryRepository implements Repository {
   /* --------------------------------------------------------------- briefs */
 
   async createDraft(input: NewBriefInput): Promise<Brief> {
-    const company = this.upsertCompany(input.company, input.source);
+    const attachedCompany = input.companyId
+      ? this.state.companies.find((company) => company.id === input.companyId)
+      : undefined;
+    const company = attachedCompany ?? this.upsertCompany(input.company, input.source);
     const contact = this.upsertContact(company.id, input.contact, input.source);
     const score = completeness({ requirements: input.requirements, company, contact });
     const createdAt = now();
