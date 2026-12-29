@@ -13746,9 +13746,9 @@ aside .grid-4,
 .cp-user {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 16px 6px 6px;
+  padding: 5px 14px 5px 5px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
@@ -13761,17 +13761,17 @@ aside .grid-4,
   gap: 1px;
   min-width: 0;
   text-align: left;
-  line-height: 1.2;
+  line-height: 1.22;
   white-space: nowrap;
 }
 .cp-user-meta strong {
-  font-size: 1.02rem;
+  font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
   color: var(--ink);
 }
 .cp-user-meta > span {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--muted);
@@ -13780,21 +13780,21 @@ aside .grid-4,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: linear-gradient(145deg, #35494b, var(--ink));
   color: #ffffff;
-  font-size: 0.95rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   flex: 0 0 auto;
-  box-shadow: 0 0 0 3px var(--red-soft);
+  box-shadow: 0 0 0 2px var(--red-soft);
 }
 .cp-header .btn {
-  min-height: 46px;
-  padding: 11px 22px;
-  font-size: 13px;
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 12.5px;
 }
 .cp-header .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
   background: var(--surface);
@@ -14326,7 +14326,7 @@ a.cp-list-title:hover { color: var(--red); }
   .cp-main .card { padding: 18px; }
   .cp-password-panel { padding: 14px; }
   .cp-header .brand svg { height: 28px; width: auto; }
-  .cp-header .cp-avatar { width: 36px; height: 36px; font-size: 0.8rem; }
+  .cp-header .cp-avatar { width: 34px; height: 34px; font-size: 0.75rem; }
   .cp-header .btn,
   .cp-header-actions .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
     min-height: 36px;
