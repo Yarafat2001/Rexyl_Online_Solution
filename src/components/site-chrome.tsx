@@ -739,13 +739,17 @@ export function SiteFooter({ buyerPortal = false }: { buyerPortal?: boolean } = 
                 <Link href="/customer/dashboard">Buyer Dashboard</Link>
                 <Link href="/customer/briefs">My Briefs</Link>
                 <Link href="/customer/messages">Messages</Link>
+                <Link href="/customer/profile">Profile &amp; Security</Link>
               </>
-            ) : null}
-            <Link href="/catalogue">Product Catalogue</Link>
-            <Link href="/capabilities">Sourcing Guide</Link>
-            <Link href="/how-we-communicate">Communication Standard</Link>
-            <Link href="/materials">Imported Materials</Link>
-            <Link href="/about">About Rexyl &amp; MD</Link>
+            ) : (
+              <>
+                <Link href="/catalogue">Product Catalogue</Link>
+                <Link href="/capabilities">Sourcing Guide</Link>
+                <Link href="/how-we-communicate">Communication Standard</Link>
+                <Link href="/materials">Imported Materials</Link>
+                <Link href="/about">About Rexyl &amp; MD</Link>
+              </>
+            )}
           </nav>
           <div className="footer-column">
             <h4>Markets</h4>
@@ -763,9 +767,7 @@ export function SiteFooter({ buyerPortal = false }: { buyerPortal?: boolean } = 
             <div className="footer-legal">
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms &amp; Disclaimers</Link>
-              {buyerPortal ? (
-                <Link href="/customer/profile">Profile &amp; Security</Link>
-              ) : (
+              {buyerPortal ? null : (
                 <Link href="/customer/login">Buyer sign in</Link>
               )}
             </div>
@@ -791,9 +793,6 @@ function ExperimentFooter({ buyerPortal = false }: { buyerPortal?: boolean }) {
         { label: "My briefs", href: "/customer/briefs" },
         { label: "Messages", href: "/customer/messages" },
         { label: "Profile & security", href: "/customer/profile" },
-        { label: "Product catalogue", href: "/catalogue" },
-        { label: "How we communicate", href: "/how-we-communicate" },
-        { label: "About", href: "/about" },
       ]
     : [
         { label: "Product catalogue", href: "/catalogue" },
