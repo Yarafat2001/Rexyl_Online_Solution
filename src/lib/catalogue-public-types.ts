@@ -47,6 +47,8 @@ export type PublicCatalogueProduct = {
   name: string;
   slug: string;
   categoryId: string;
+  /** Every visible category the product belongs to (primary first). */
+  categoryIds: string[];
   categoryPath: Array<{ id: string; name: string; slug: string; depth: 1 | 2 | 3 }>;
   rootCategoryId: string;
   rootCategoryName: string;

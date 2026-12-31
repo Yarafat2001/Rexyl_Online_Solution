@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   buildCategoryPath,
   descendantIds,
+  productCategoryIds,
   type CatalogueCategory,
   type CatalogueCategoryImpact,
   type CatalogueProduct,
@@ -68,7 +69,9 @@ export function CategoriesPanel({
   const directProductsCount = useMemo(() => {
     const map = new Map<string, number>();
     for (const product of products) {
-      map.set(product.categoryId, (map.get(product.categoryId) ?? 0) + 1);
+      for (const categoryId of productCategoryIds(product)) {
+        map.set(categoryId, (map.get(categoryId) ?? 0) + 1);
+      }
     }
     return map;
   }, [products]);
@@ -79,7 +82,9 @@ export function CategoriesPanel({
       const desc = descendantIds(cat.id, categories);
       desc.add(cat.id);
       let count = 0;
-      for (const p of products) if (desc.has(p.categoryId)) count += 1;
+      for (const p of products) {
+        if (productCategoryIds(p).some((categoryId) => desc.has(categoryId))) count += 1;
+      }
       map.set(cat.id, count);
     }
     return map;

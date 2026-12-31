@@ -16,6 +16,8 @@ import {
   nodeTypeForDepth,
   normalizeBrandCopy,
   normalizeBrandDisplayName,
+  productCategoryIds,
+  productMatchesCategories,
   slugify,
   validateHierarchyMove,
   type CatalogueBrand,
@@ -369,7 +371,7 @@ export class CatalogueStore {
     return this.state.products
       .filter((p) => {
         if (p.deletedAt) return false;
-        if (allowedCategoryIds && !allowedCategoryIds.has(p.categoryId)) return false;
+        if (allowedCategoryIds && !productMatchesCategories(p, allowedCategoryIds)) return false;
         if (filter.brandId && p.brandId !== filter.brandId) return false;
         if (filter.status && p.status !== filter.status) return false;
         if (filter.stockStatus && p.stockStatus !== filter.stockStatus) return false;
@@ -646,8 +648,10 @@ export class CatalogueStore {
     const directChildren = activeCats.filter((c) => c.parentId === id);
     const descendants = descendantIds(id, activeCats);
     const activeProducts = this.state.products.filter((p) => !p.deletedAt);
-    const directProductCount = activeProducts.filter((p) => p.categoryId === id).length;
-    const descendantProductCount = activeProducts.filter((p) => descendants.has(p.categoryId)).length;
+    const directProductCount = activeProducts.filter((p) => productCategoryIds(p).includes(id)).length;
+    const descendantProductCount = activeProducts.filter((p) =>
+      productCategoryIds(p).some((categoryId) => descendants.has(categoryId)),
+    ).length;
     const attachedFilterCount = this.state.filters.filter((f) => f.categoryId === id).length;
     const historicalRequestCount = this.state.requests.filter(
       (r) => r.parentCategoryId === id || r.targetCategoryId === id || r.createdCategoryId === id,
@@ -732,10 +736,19 @@ export class CatalogueStore {
     let reassignedProducts = 0;
     if (impact.directProductCount > 0) {
       const target = activeCats.find((c) => c.id === options.reassignProductsToCategoryId)!;
-      const affected = this.state.products.filter((p) => !p.deletedAt && p.categoryId === id);
+      const affected = this.state.products.filter((p) => !p.deletedAt && productCategoryIds(p).includes(id));
       for (const product of affected) {
         const previousCategoryId = product.categoryId;
-        product.categoryId = target.id;
+        const previousCategoryIds = productCategoryIds(product);
+        if (product.categoryId === id) {
+          product.categoryId = target.id;
+        }
+        const nextAdditional = previousCategoryIds
+          .map((categoryId) => (categoryId === id ? target.id : categoryId))
+          .filter((categoryId) => categoryId !== product.categoryId);
+        const uniqueAdditional = Array.from(new Set(nextAdditional));
+        if (uniqueAdditional.length > 0) product.additionalCategoryIds = uniqueAdditional;
+        else delete product.additionalCategoryIds;
         product.updatedBy = actor.id;
         product.updatedAt = now();
         reassignedProducts += 1;
@@ -744,8 +757,12 @@ export class CatalogueStore {
           "catalogue.product.reassigned",
           "CATALOGUE_PRODUCT",
           product.id,
-          { categoryId: previousCategoryId },
-          { categoryId: target.id, reason: options.reason ?? `Reassigned before deleting ${category.name}` },
+          { categoryId: previousCategoryId, additionalCategoryIds: previousCategoryIds.slice(1) },
+          {
+            categoryId: product.categoryId,
+            additionalCategoryIds: uniqueAdditional,
+            reason: options.reason ?? `Reassigned before deleting ${category.name}`,
+          },
         );
       }
     }
@@ -994,6 +1011,27 @@ export class CatalogueStore {
 
   /* -------------------------------------------------------------- products */
 
+  private resolveAdditionalCategoryIds(
+    actor: StaffUser,
+    primaryCategoryId: string,
+    additionalCategoryIds: string[] | undefined,
+  ): string[] {
+    const normalized: string[] = [];
+    const seen = new Set<string>([primaryCategoryId]);
+    for (const rawId of additionalCategoryIds ?? []) {
+      const id = rawId.trim();
+      if (!id || seen.has(id)) continue;
+      const category = this.state.categories.find((c) => c.id === id && !c.deletedAt);
+      if (!category) throw new CatalogueError(404, "CATEGORY_NOT_FOUND", `Additional category "${id}" does not exist.`);
+      if (actor.role !== "MD" && !category.isVisible) {
+        throw new CatalogueError(403, "CATEGORY_INACTIVE", "Admin can only assign products to active, visible categories.");
+      }
+      seen.add(id);
+      normalized.push(id);
+    }
+    return normalized;
+  }
+
   async createProduct(
     actor: StaffUser,
     input: {
@@ -1001,6 +1039,7 @@ export class CatalogueStore {
       name: string;
       slug?: string;
       categoryId: string;
+      additionalCategoryIds?: string[];
       brandId?: string | null;
       description?: string;
       technicalSpecs?: Record<string, string>;
@@ -1026,6 +1065,11 @@ export class CatalogueStore {
     if (this.state.products.some((p) => !p.deletedAt && p.sku.toLowerCase() === input.sku.trim().toLowerCase())) {
       throw new CatalogueError(409, "DUPLICATE_SKU", `A product with SKU "${input.sku.trim()}" already exists.`);
     }
+    const additionalCategoryIds = this.resolveAdditionalCategoryIds(
+      actor,
+      category.id,
+      input.additionalCategoryIds,
+    );
 
     const ts = now();
     const images: CatalogueProductImage[] = (input.images ?? []).map((img, idx) => ({
@@ -1057,6 +1101,7 @@ export class CatalogueStore {
       name: input.name.trim(),
       slug: slugify(input.slug || input.name),
       categoryId: category.id,
+      ...(additionalCategoryIds.length > 0 ? { additionalCategoryIds } : {}),
       brandId,
       description: input.description?.trim() ?? "",
       technicalSpecs: input.technicalSpecs ?? {},
@@ -1079,6 +1124,7 @@ export class CatalogueStore {
       sku: product.sku,
       name: product.name,
       categoryId: product.categoryId,
+      additionalCategoryIds: product.additionalCategoryIds ?? [],
       brandId: product.brandId,
       status: product.status,
       variantCount: product.variants.length,
@@ -1095,6 +1141,7 @@ export class CatalogueStore {
       name?: string;
       slug?: string;
       categoryId?: string;
+      additionalCategoryIds?: string[];
       brandId?: string | null;
       description?: string;
       technicalSpecs?: Record<string, string>;
@@ -1115,6 +1162,7 @@ export class CatalogueStore {
       sku: product.sku,
       name: product.name,
       categoryId: product.categoryId,
+      additionalCategoryIds: productCategoryIds(product).slice(1),
       brandId: product.brandId,
       status: product.status,
       isVisible: product.isVisible,
@@ -1122,16 +1170,25 @@ export class CatalogueStore {
       stockQuantity: product.stockQuantity,
     };
 
-    let categoryReassigned = false;
+    const previousCategoryIds = productCategoryIds(product);
+    const nextPrimaryCategoryId = patch.categoryId ?? product.categoryId;
     if (patch.categoryId !== undefined && patch.categoryId !== product.categoryId) {
       const target = this.state.categories.find((c) => c.id === patch.categoryId && !c.deletedAt);
       if (!target) throw new CatalogueError(404, "CATEGORY_NOT_FOUND", "Assigned category does not exist.");
       if (actor.role !== "MD" && !target.isVisible) {
         throw new CatalogueError(403, "CATEGORY_INACTIVE", "Admin can only assign products to active, visible categories.");
       }
-      product.categoryId = target.id;
-      categoryReassigned = true;
     }
+    const nextAdditionalCategoryIds =
+      patch.additionalCategoryIds !== undefined
+        ? this.resolveAdditionalCategoryIds(actor, nextPrimaryCategoryId, patch.additionalCategoryIds)
+        : previousCategoryIds.slice(1).filter((categoryId) => categoryId !== nextPrimaryCategoryId);
+    const categoryReassigned =
+      nextPrimaryCategoryId !== product.categoryId ||
+      JSON.stringify(nextAdditionalCategoryIds) !== JSON.stringify(previousCategoryIds.slice(1));
+    product.categoryId = nextPrimaryCategoryId;
+    if (nextAdditionalCategoryIds.length > 0) product.additionalCategoryIds = nextAdditionalCategoryIds;
+    else delete product.additionalCategoryIds;
 
     if (patch.brandId !== undefined) {
       if (patch.brandId && !this.state.brands.some((b) => b.id === patch.brandId && !b.deletedAt)) {
@@ -1190,6 +1247,7 @@ export class CatalogueStore {
       sku: product.sku,
       name: product.name,
       categoryId: product.categoryId,
+      additionalCategoryIds: nextAdditionalCategoryIds,
       brandId: product.brandId,
       status: product.status,
       isVisible: product.isVisible,
@@ -1403,6 +1461,7 @@ export class CatalogueStore {
           isVisible: product.isVisible,
           stockStatus: product.stockStatus,
           categoryId: product.categoryId,
+          additionalCategoryIds: productCategoryIds(product).slice(1),
         };
 
         if (input.action === "publish") {
@@ -1416,7 +1475,12 @@ export class CatalogueStore {
           product.stockStatus = input.stockStatus;
           for (const v of product.variants) v.stockStatus = input.stockStatus;
         } else if (input.action === "reassign_category" && input.targetCategoryId) {
+          const remainingAdditional = productCategoryIds(product).filter(
+            (categoryId) => categoryId !== product.categoryId && categoryId !== input.targetCategoryId,
+          );
           product.categoryId = input.targetCategoryId;
+          if (remainingAdditional.length > 0) product.additionalCategoryIds = remainingAdditional;
+          else delete product.additionalCategoryIds;
         } else if (input.action === "delete") {
           product.deletedAt = ts;
           product.status = "ARCHIVED";
@@ -1442,6 +1506,7 @@ export class CatalogueStore {
             isVisible: product.isVisible,
             stockStatus: product.stockStatus,
             categoryId: product.categoryId,
+            additionalCategoryIds: productCategoryIds(product).slice(1),
           },
         );
       }

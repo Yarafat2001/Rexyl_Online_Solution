@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   buildCategoryPath,
   descendantIds,
+  productCategoryIds,
   PRODUCT_STATUSES,
   STOCK_STATUSES,
   type CatalogueBrand,
@@ -132,7 +133,7 @@ export function ProductsPanel({
       allowedCatIds.add(filterCategoryId);
     }
     return products.filter((p) => {
-      if (allowedCatIds && !allowedCatIds.has(p.categoryId)) return false;
+      if (allowedCatIds && !productCategoryIds(p).some((categoryId) => allowedCatIds.has(categoryId))) return false;
       if (filterBrandId && p.brandId !== filterBrandId) return false;
       if (filterStatus && p.status !== filterStatus) return false;
       if (filterStock && p.stockStatus !== filterStock) return false;
@@ -480,7 +481,10 @@ export function ProductsPanel({
             </thead>
             <tbody>
               {filteredProducts.map((product) => {
-                const pathLabel = buildCategoryPath(product.categoryId, categoryById).map((c) => c.name).join(" → ");
+                const categoryLabels = productCategoryIds(product).map((categoryId) =>
+                  buildCategoryPath(categoryId, categoryById).map((c) => c.name).join(" → "),
+                );
+                const pathLabel = categoryLabels.filter(Boolean).join(" • ");
                 const brand = product.brandId ? brandById.get(product.brandId) : null;
                 const primaryImg = product.images.find((i) => i.isPrimary) ?? product.images[0] ?? null;
                 const isChecked = selectedIds.includes(product.id);

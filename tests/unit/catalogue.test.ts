@@ -588,6 +588,124 @@ describe("public visual catalogue & strict visibility isolation", () => {
   });
 });
 
+describe("multi-category product memberships", () => {
+  it("publishes one card across every category, keeps counts unique, and preserves extras on category deletion", async () => {
+    await signInAs("MD");
+
+    const catRes = await postCategory(
+      req("/api/catalogue/categories", "POST", {
+        name: "Membership Test Layer",
+        parentId: "cat-knits",
+      }),
+    );
+    expect(catRes.status).toBe(201);
+    const createdCategory = (await catRes.json()) as { category: { id: string } };
+    const tempCategoryId = createdCategory.category.id;
+
+    const invalidRes = await postProduct(
+      req("/api/catalogue/products", "POST", {
+        sku: "RX-MULTI-BAD",
+        name: "Invalid Membership Tee",
+        categoryId: tempCategoryId,
+        additionalCategoryIds: ["cat-does-not-exist"],
+      }),
+    );
+    expect(invalidRes.status).toBe(404);
+
+    const createRes = await postProduct(
+      req("/api/catalogue/products", "POST", {
+        sku: "RX-MULTI-001",
+        name: "Multi Placement Tee",
+        categoryId: tempCategoryId,
+        additionalCategoryIds: [tempCategoryId, "cat-workwear"],
+        description: "One style listed in two divisions.",
+        status: "PUBLISHED",
+        isVisible: true,
+        attributes: { colors: ["Navy"], size: ["M"] },
+        images: [
+          {
+            imageUrl: "/products/knit/t-shirt/1000186/navy-403.png",
+            imageAlt: "Multi Placement Tee - Navy",
+            isPrimary: true,
+          },
+        ],
+        variants: [
+          {
+            sku: "RX-MULTI-001-NAVY-M",
+            color: "Navy",
+            size: "M",
+            stockQuantity: 50,
+            stockStatus: "IN_STOCK",
+          },
+        ],
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      product: { id: string; categoryId: string; additionalCategoryIds?: string[] };
+    };
+    const productId = created.product.id;
+    expect(created.product.categoryId).toBe(tempCategoryId);
+    expect(created.product.additionalCategoryIds).toEqual(["cat-workwear"]);
+
+    const store = getCatalogueStore();
+    expect(store.listProducts({ categoryId: "cat-workwear" }).some((p) => p.id === productId)).toBe(true);
+    expect(store.listProducts({ categoryId: tempCategoryId }).some((p) => p.id === productId)).toBe(true);
+
+    activeSessionToken = null;
+    const snapshot = getPublicCatalogueSnapshot();
+    expect(snapshot.products.filter((p) => p.id === productId)).toHaveLength(1);
+    const publicProduct = snapshot.products.find((p) => p.id === productId)!;
+    expect(publicProduct.categoryIds).toEqual([tempCategoryId, "cat-workwear"]);
+    const workwearNode = snapshot.categories.find((c) => c.id === "cat-workwear")!;
+    const expectedWorkwearCount = snapshot.products.filter((p) =>
+      p.categoryIds.some((categoryId) => categoryId === "cat-workwear" || categoryId.startsWith("cat-workwear-")),
+    ).length;
+    expect(workwearNode.productCount).toBe(expectedWorkwearCount);
+
+    const workwearRes = await getPublicCatalogue(
+      req("/api/public/catalogue?category=cat-workwear"),
+    );
+    const workwearPayload = (await workwearRes.json()) as { products: Array<{ id: string }> };
+    expect(workwearPayload.products.filter((p) => p.id === productId)).toHaveLength(1);
+
+    const knitsRes = await getPublicCatalogue(req("/api/public/catalogue?category=cat-knits"));
+    const knitsPayload = (await knitsRes.json()) as { products: Array<{ id: string }> };
+    expect(knitsPayload.products.filter((p) => p.id === productId)).toHaveLength(1);
+
+    await signInAs("MD");
+    const impactRes = await getCategoryImpact(
+      req(`/api/catalogue/categories/${tempCategoryId}/impact`),
+      { params: Promise.resolve({ id: tempCategoryId }) },
+    );
+    expect(impactRes.status).toBe(200);
+    const impact = (await impactRes.json()) as { impact: { directProductCount: number } };
+    expect(impact.impact.directProductCount).toBe(1);
+
+    const deleteRes = await deleteCategory(
+      req(`/api/catalogue/categories/${tempCategoryId}`, "DELETE", {
+        confirm: true,
+        reassignProductsToCategoryId: "cat-knits",
+        reason: "Consolidating membership test layer",
+      }),
+      { params: Promise.resolve({ id: tempCategoryId }) },
+    );
+    expect(deleteRes.status).toBe(200);
+
+    const reassigned = store.getProduct(productId)!;
+    expect(reassigned.categoryId).toBe("cat-knits");
+    expect(reassigned.additionalCategoryIds).toEqual(["cat-workwear"]);
+
+    activeSessionToken = null;
+    const afterDelete = getPublicCatalogueSnapshot();
+    expect(afterDelete.products.filter((p) => p.id === productId)).toHaveLength(1);
+    expect(afterDelete.products.find((p) => p.id === productId)?.categoryIds).toEqual([
+      "cat-knits",
+      "cat-workwear",
+    ]);
+  });
+});
+
 describe("brand display normalization", () => {
   it("removes legacy SouthWest wording so buyers only see Rexyl", () => {
     expect(normalizeBrandDisplayName("Rexyl SouthWest")).toBe("Rexyl");

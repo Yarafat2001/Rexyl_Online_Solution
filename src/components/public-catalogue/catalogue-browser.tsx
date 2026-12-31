@@ -187,7 +187,9 @@ export function CatalogueBrowser({
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = snapshot.products.filter((product) => {
-      if (allowedCategoryIds && !allowedCategoryIds.has(product.categoryId)) return false;
+      if (allowedCategoryIds && !(product.categoryIds ?? [product.categoryId]).some((categoryId) => allowedCategoryIds.has(categoryId))) {
+        return false;
+      }
       if (selectedBrands.length > 0 && (!product.brandId || !selectedBrands.includes(product.brandId))) return false;
       if (selectedColors.length > 0 && !product.colors.some((c) => selectedColors.includes(c.name))) return false;
       if (selectedSizes.length > 0 && !product.sizes.some((s) => selectedSizes.includes(s))) return false;

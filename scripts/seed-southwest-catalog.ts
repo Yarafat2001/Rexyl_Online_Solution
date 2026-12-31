@@ -24,7 +24,12 @@ import type {
   CatalogueProductImage,
   CatalogueProductVariant,
 } from "../src/domain/catalogue";
-import { normalizeBrandCopy, normalizeBrandDisplayName, slugify } from "../src/domain/catalogue";
+import {
+  normalizeBrandCopy,
+  normalizeBrandDisplayName,
+  productCategoryIds,
+  slugify,
+} from "../src/domain/catalogue";
 
 for (const file of [".env.local", ".env"]) {
   try {
@@ -208,10 +213,12 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
         ];
   const defaultBrandId = brands[0]?.id ?? null;
 
-  // 1. Collect groups and categories in CSV order
+  // 1. Collect groups/categories in CSV order and collapse rows into one style per
+  // base SKU + name. A style sold in multiple divisions keeps a single product
+  // record with extra category memberships instead of duplicate copies.
   const groupOrder: string[] = [];
   const categoriesByGroup = new Map<string, string[]>();
-  const productGroups = new Map<string, CsvRow[]>();
+  const styleRowsByKey = new Map<string, CsvRow[]>();
 
   for (const row of rows) {
     if (!groupOrder.includes(row.parentGroup)) {
@@ -222,11 +229,10 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
     if (!catList.includes(row.category)) {
       catList.push(row.category);
     }
-    const prodKey = `${row.parentGroup}::${row.category}::${row.sku}`;
-    if (!productGroups.has(prodKey)) {
-      productGroups.set(prodKey, []);
-    }
-    productGroups.get(prodKey)!.push(row);
+    const styleKey = `${row.sku.trim().toLowerCase()}::${row.productName.trim().toLowerCase().replace(/\s+/g, " ")}`;
+    const existingRows = styleRowsByKey.get(styleKey);
+    if (existingRows) existingRows.push(row);
+    else styleRowsByKey.set(styleKey, [row]);
   }
 
   // 2. Build Products first so we know primary images for categories & groups
@@ -236,44 +242,86 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
   const firstImageByCategoryId = new Map<string, string>();
   const firstImageByGroupId = new Map<string, string>();
 
-  for (const [, groupRows] of productGroups.entries()) {
-    const first = groupRows[0];
+  for (const styleRows of styleRowsByKey.values()) {
+    const first = styleRows[0];
     if (!first) continue;
-    const groupSlug = slugify(first.parentGroup);
-    const catSlug = slugify(first.category);
-    const groupId = `cat-${groupSlug}`;
-    const catId = `cat-${groupSlug}-${catSlug}`;
-    const prodId = `prod-${groupSlug}-${catSlug}-${slugify(first.sku)}`;
+
+    const membershipKeys = new Set<string>();
+    const memberships: Array<{
+      groupId: string;
+      catId: string;
+      groupSlug: string;
+      catSlug: string;
+      parentGroup: string;
+      category: string;
+    }> = [];
+    for (const row of styleRows) {
+      const membershipKey = `${row.parentGroup}::${row.category}`;
+      if (membershipKeys.has(membershipKey)) continue;
+      membershipKeys.add(membershipKey);
+      const groupSlug = slugify(row.parentGroup);
+      const catSlug = slugify(row.category);
+      memberships.push({
+        groupId: `cat-${groupSlug}`,
+        catId: `cat-${groupSlug}-${catSlug}`,
+        groupSlug,
+        catSlug,
+        parentGroup: row.parentGroup,
+        category: row.category,
+      });
+    }
+    const primaryMembership = memberships[0]!;
+    const additionalCategoryIds = memberships.slice(1).map((membership) => membership.catId);
+
+    const prodId = `prod-${primaryMembership.groupSlug}-${primaryMembership.catSlug}-${slugify(first.sku)}`;
 
     // Ensure unique SKU for CatalogueStore & idx_prod_sku_active
     let uniqueSku = first.sku;
     if (usedSkus.has(uniqueSku.toLowerCase())) {
-      uniqueSku = `${first.sku}-${groupSlug}-${catSlug}`;
+      uniqueSku = `${first.sku}-${primaryMembership.groupSlug}-${primaryMembership.catSlug}`;
     }
     usedSkus.add(uniqueSku.toLowerCase());
 
     // Ensure unique slug
     let uniqueSlug = slugify(`${first.productName}-${first.sku}`);
     if (usedSlugs.has(uniqueSlug)) {
-      uniqueSlug = slugify(`${first.productName}-${groupSlug}-${catSlug}-${first.sku}`);
+      uniqueSlug = slugify(
+        `${first.productName}-${primaryMembership.groupSlug}-${primaryMembership.catSlug}-${first.sku}`,
+      );
     }
     usedSlugs.add(uniqueSlug);
 
-    // Union of all sizes
+    // Union of all sizes across every division placement
     const sizeSet = new Set<string>();
-    for (const r of groupRows) {
+    for (const r of styleRows) {
       for (const s of r.sizes) sizeSet.add(s);
     }
     const allSizes = Array.from(sizeSet);
 
-    // Downloaded color rows -> images + variants
-    const downloadedRows = groupRows.filter((r) => r.downloaded);
+    // Downloaded color rows -> images + variants. When the same colorway appears
+    // in multiple divisions, prefer the primary division's asset.
+    const primaryMembershipKey = `${first.parentGroup}::${first.category}`;
+    const chosenRowsByColor = new Map<string, CsvRow>();
+    for (const row of styleRows.filter((r) => r.downloaded)) {
+      const rowColorLabel = row.color || `Color ${chosenRowsByColor.size + 1}`;
+      const colorKey = rowColorLabel.toLowerCase();
+      const existing = chosenRowsByColor.get(colorKey);
+      if (!existing) {
+        chosenRowsByColor.set(colorKey, row);
+        continue;
+      }
+      const existingIsPrimary = `${existing.parentGroup}::${existing.category}` === primaryMembershipKey;
+      const candidateIsPrimary = `${row.parentGroup}::${row.category}` === primaryMembershipKey;
+      if (candidateIsPrimary && !existingIsPrimary) chosenRowsByColor.set(colorKey, row);
+    }
+
     const seenColors = new Set<string>();
     const colorNames: string[] = [];
     const images: CatalogueProductImage[] = [];
     const variants: CatalogueProductVariant[] = [];
+    const usedVariantSkus = new Set<string>();
 
-    downloadedRows.forEach((r, idx) => {
+    Array.from(chosenRowsByColor.values()).forEach((r, idx) => {
       const colorLabel = r.color || `Color ${idx + 1}`;
       const colorSlug = slugify(colorLabel);
       if (!seenColors.has(colorLabel.toLowerCase())) {
@@ -291,9 +339,17 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
         updatedAt: nowIso,
       });
 
+      let variantSku = `${uniqueSku}-${colorSlug.toUpperCase()}`;
+      let skuSuffix = 2;
+      while (usedVariantSkus.has(variantSku.toLowerCase())) {
+        variantSku = `${uniqueSku}-${colorSlug.toUpperCase()}-${skuSuffix}`;
+        skuSuffix += 1;
+      }
+      usedVariantSkus.add(variantSku.toLowerCase());
+
       variants.push({
         id: `var-${prodId}-${colorSlug}-${idx + 1}`,
-        sku: `${uniqueSku}-${colorSlug.toUpperCase()}`,
+        sku: variantSku,
         color: colorLabel,
         size: allSizes[0] ?? null,
         stockQuantity: 100,
@@ -308,8 +364,10 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
 
     const primaryImageUrl = images[0]?.imageUrl;
     if (primaryImageUrl) {
-      if (!firstImageByCategoryId.has(catId)) firstImageByCategoryId.set(catId, primaryImageUrl);
-      if (!firstImageByGroupId.has(groupId)) firstImageByGroupId.set(groupId, primaryImageUrl);
+      for (const membership of memberships) {
+        if (!firstImageByCategoryId.has(membership.catId)) firstImageByCategoryId.set(membership.catId, primaryImageUrl);
+        if (!firstImageByGroupId.has(membership.groupId)) firstImageByGroupId.set(membership.groupId, primaryImageUrl);
+      }
     }
 
     products.push({
@@ -317,7 +375,8 @@ export function buildNewCatalogueState(rows: CsvRow[], existingBrands: Catalogue
       sku: uniqueSku,
       name: first.productName,
       slug: uniqueSlug,
-      categoryId: catId,
+      categoryId: primaryMembership.catId,
+      ...(additionalCategoryIds.length > 0 ? { additionalCategoryIds } : {}),
       brandId: defaultBrandId,
       description: `${first.productName} (${first.category}) — ${colorNames.length} colorway${colorNames.length === 1 ? "" : "s"} available.`,
       technicalSpecs: {
@@ -455,7 +514,366 @@ export type CatalogueSeedMergeResult = {
   updatedFilters: number;
   addedProducts: number;
   normalizedBrands: number;
+  removedDuplicates: number;
+  mergedCategoryMemberships: number;
 };
+
+function normalizeText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeKeyWords(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\.[a-z0-9]{1,6}$/i, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Style identity used to collapse duplicate copies of the same physical style:
+ * base SKU (from technical specs, or the legacy unsuffixed SKU) + product name.
+ */
+export function productStyleIdentity(product: CatalogueProduct): string {
+  const specs =
+    product.technicalSpecs && typeof product.technicalSpecs === "object"
+      ? (product.technicalSpecs as Record<string, unknown>)
+      : {};
+  const rawBase = specs["Base SKU"] ?? specs["Base sku"] ?? specs["baseSku"];
+  let baseSku = normalizeText(rawBase);
+  if (!baseSku) {
+    baseSku = normalizeText(product.sku);
+    const legacyMatch = baseSku.match(/^(.*?)-(?:knit|woven|workwear|terry-towel)-/i);
+    if (legacyMatch?.[1]) baseSku = legacyMatch[1];
+  }
+  const name = normalizeText(product.name).toLowerCase().replace(/\s+/g, " ");
+  return `${baseSku.toLowerCase()}::${name}`;
+}
+
+/** Stable key for deduping color imagery across legacy duplicate products. */
+export function productImageKey(image: Partial<CatalogueProductImage>): string {
+  const alt = normalizeText(image.imageAlt);
+  if (alt) {
+    const sep = alt.lastIndexOf(" - ");
+    const suffix = sep >= 0 ? alt.slice(sep + 3) : alt;
+    const key = normalizeKeyWords(suffix);
+    if (key) return key;
+  }
+  const url = normalizeText(image.imageUrl);
+  if (url) {
+    const withoutQuery = url.split(/[?#]/)[0] ?? "";
+    const file = withoutQuery.split("/").pop() ?? "";
+    const key = normalizeKeyWords(file);
+    if (key) return key;
+    return withoutQuery.toLowerCase();
+  }
+  return `id:${normalizeText(image.id)}`;
+}
+
+function productVariantKey(variant: Partial<CatalogueProductVariant>): string {
+  const color = normalizeKeyWords(normalizeText(variant.color));
+  const size = normalizeKeyWords(normalizeText(variant.size));
+  return `${color}::${size}`;
+}
+
+function uniqueIdForSet(base: string, used: Set<string>): string {
+  const fallback = base && base.length > 0 ? base : `id-${used.size + 1}`;
+  let candidate = fallback;
+  let suffix = 2;
+  while (used.has(candidate)) {
+    candidate = `${fallback}-${suffix}`;
+    suffix += 1;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function uniqueSkuForSet(base: string, usedLower: Set<string>): string {
+  let candidate = base;
+  let suffix = 2;
+  while (usedLower.has(candidate.toLowerCase())) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  usedLower.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function addCategoryMemberships(
+  product: CatalogueProduct,
+  categoryIds: readonly string[],
+  validCategoryIds: ReadonlySet<string>,
+): number {
+  const currentRaw = productCategoryIds(product);
+  const currentValid: string[] = [];
+  for (const id of currentRaw) {
+    if (validCategoryIds.has(id) && !currentValid.includes(id)) currentValid.push(id);
+  }
+  const incoming: string[] = [];
+  for (const id of categoryIds) {
+    if (validCategoryIds.has(id) && !currentValid.includes(id) && !incoming.includes(id)) incoming.push(id);
+  }
+  if (incoming.length === 0) return 0;
+
+  const beforeSet = new Set(
+    [product.categoryId, ...(Array.isArray(product.additionalCategoryIds) ? product.additionalCategoryIds : [])].filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    ),
+  );
+  const primary = currentValid[0] ?? incoming[0]!;
+  const existingExtras = currentValid.filter((id) => id !== primary);
+  const extras: string[] = [];
+  for (const id of [...existingExtras, ...incoming]) {
+    if (id === primary || extras.includes(id)) continue;
+    extras.push(id);
+  }
+  product.categoryId = primary;
+  if (extras.length > 0) product.additionalCategoryIds = extras;
+  else delete product.additionalCategoryIds;
+
+  let added = 0;
+  for (const id of [primary, ...extras]) {
+    if (!beforeSet.has(id)) added += 1;
+  }
+  return added;
+}
+
+function normalizeProductMemberships(
+  product: CatalogueProduct,
+  validCategoryIds: ReadonlySet<string>,
+): boolean {
+  const before = JSON.stringify({
+    primary: product.categoryId ?? null,
+    additional: Array.isArray(product.additionalCategoryIds) ? product.additionalCategoryIds : null,
+  });
+  const raw = productCategoryIds(product);
+  if (raw.length === 0) {
+    if (Array.isArray(product.additionalCategoryIds) && product.additionalCategoryIds.length === 0) {
+      delete product.additionalCategoryIds;
+      return true;
+    }
+    return false;
+  }
+  const valid: string[] = [];
+  for (const id of raw) {
+    if (validCategoryIds.has(id) && !valid.includes(id)) valid.push(id);
+  }
+  const previousPrimary = product.categoryId;
+  let nextPrimary: string | undefined = previousPrimary;
+  let nextExtras: string[] = [];
+  if (valid.length > 0) {
+    if (previousPrimary && valid.includes(previousPrimary)) {
+      nextPrimary = previousPrimary;
+      nextExtras = valid.filter((id) => id !== nextPrimary);
+    } else {
+      nextPrimary = valid[0]!;
+      nextExtras = valid.slice(1);
+    }
+  }
+  if (nextPrimary !== undefined) product.categoryId = nextPrimary;
+  if (nextExtras.length > 0) product.additionalCategoryIds = nextExtras;
+  else delete product.additionalCategoryIds;
+  const after = JSON.stringify({
+    primary: product.categoryId ?? null,
+    additional: Array.isArray(product.additionalCategoryIds) ? product.additionalCategoryIds : null,
+  });
+  return before !== after;
+}
+
+function mergeMediaInto(
+  target: CatalogueProduct,
+  source: CatalogueProduct,
+  nowIso: string,
+): { changed: boolean; imagesAdded: number; variantsAdded: number } {
+  const targetImages = Array.isArray(target.images) ? target.images : [];
+  const targetVariants = Array.isArray(target.variants) ? target.variants : [];
+  if (!Array.isArray(target.images)) target.images = targetImages;
+  if (!Array.isArray(target.variants)) target.variants = targetVariants;
+
+  let changed = false;
+  let imagesAdded = 0;
+  let variantsAdded = 0;
+
+  const imageKeys = new Set(targetImages.map((image) => productImageKey(image)));
+  const imageUrls = new Set(
+    targetImages.map((image) => normalizeText(image.imageUrl).toLowerCase()).filter(Boolean),
+  );
+  const imageIds = new Set(
+    targetImages.map((image) => image.id).filter((id): id is string => typeof id === "string" && id.length > 0),
+  );
+  for (const sourceImage of Array.isArray(source.images) ? source.images : []) {
+    const key = productImageKey(sourceImage);
+    const url = normalizeText(sourceImage.imageUrl).toLowerCase();
+    if (imageKeys.has(key) || (url && imageUrls.has(url))) continue;
+    const id = uniqueIdForSet(
+      normalizeText(sourceImage.id) || `img-${target.id}-${slugify(key)}`,
+      imageIds,
+    );
+    const hasPrimary = targetImages.some((image) => image.isPrimary);
+    const newImage: CatalogueProductImage = {
+      ...structuredClone(sourceImage),
+      id,
+      imageUrl: sourceImage.imageUrl ?? "",
+      imageAlt: sourceImage.imageAlt ?? "",
+      imageSourceUrl: sourceImage.imageSourceUrl ?? null,
+      sortOrder: targetImages.length,
+      isPrimary: !hasPrimary,
+      updatedAt: sourceImage.updatedAt ?? nowIso,
+    };
+    targetImages.push(newImage);
+    imageKeys.add(key);
+    if (url) imageUrls.add(url);
+    imagesAdded += 1;
+    changed = true;
+  }
+
+  const variantKeys = new Set(targetVariants.map((variant) => productVariantKey(variant)));
+  const variantIds = new Set(
+    targetVariants
+      .map((variant) => variant.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0),
+  );
+  const variantSkus = new Set(
+    targetVariants.map((variant) => normalizeText(variant.sku).toLowerCase()).filter(Boolean),
+  );
+  for (const sourceVariant of Array.isArray(source.variants) ? source.variants : []) {
+    const key = productVariantKey(sourceVariant);
+    if (variantKeys.has(key)) continue;
+    const id = uniqueIdForSet(
+      normalizeText(sourceVariant.id) || `var-${target.id}-${slugify(key)}`,
+      variantIds,
+    );
+    const colorPart =
+      slugify(normalizeText(sourceVariant.color) || normalizeText(sourceVariant.size) || "variant").toUpperCase() ||
+      "VARIANT";
+    const sku = uniqueSkuForSet(`${target.sku}-${colorPart}`, variantSkus);
+    const newVariant: CatalogueProductVariant = {
+      ...structuredClone(sourceVariant),
+      id,
+      sku,
+      color: sourceVariant.color ?? null,
+      size: sourceVariant.size ?? null,
+      stockQuantity: typeof sourceVariant.stockQuantity === "number" ? sourceVariant.stockQuantity : 0,
+      stockStatus: sourceVariant.stockStatus ?? "IN_STOCK",
+      attributes: sourceVariant.attributes ?? {},
+    };
+    targetVariants.push(newVariant);
+    variantKeys.add(key);
+    variantsAdded += 1;
+    changed = true;
+  }
+  if (variantsAdded > 0) {
+    target.stockQuantity = targetVariants.reduce(
+      (sum, variant) => sum + (Number(variant.stockQuantity) || 0),
+      0,
+    );
+  }
+
+  const sourceAttrs =
+    source.attributes && typeof source.attributes === "object"
+      ? (source.attributes as Record<string, unknown>)
+      : {};
+  const incomingAttrEntries: Array<[string, string[]]> = [];
+  for (const [key, value] of Object.entries(sourceAttrs)) {
+    if (!Array.isArray(value)) continue;
+    const list = value.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+    if (list.length > 0) incomingAttrEntries.push([key, list]);
+  }
+  if (incomingAttrEntries.length > 0) {
+    const targetAttrs =
+      target.attributes && typeof target.attributes === "object"
+        ? (target.attributes as Record<string, unknown>)
+        : ({} as Record<string, unknown>);
+    let attrsChanged = !target.attributes || typeof target.attributes !== "object";
+    let colorsChanged = false;
+    for (const [key, incoming] of incomingAttrEntries) {
+      const existingRaw = targetAttrs[key];
+      const existing = Array.isArray(existingRaw)
+        ? existingRaw.filter((entry): entry is string => typeof entry === "string")
+        : [];
+      const seen = new Set(existing.map((entry) => entry.toLowerCase()));
+      const merged = [...existing];
+      let listChanged = !Array.isArray(existingRaw);
+      for (const rawEntry of incoming) {
+        const entry = rawEntry.trim();
+        const entryKey = entry.toLowerCase();
+        if (!entry || seen.has(entryKey)) continue;
+        seen.add(entryKey);
+        merged.push(entry);
+        listChanged = true;
+      }
+      if (listChanged) {
+        targetAttrs[key] = merged;
+        attrsChanged = true;
+        if (key === "colors") colorsChanged = true;
+      }
+    }
+    if (attrsChanged) {
+      target.attributes = targetAttrs as CatalogueProduct["attributes"];
+      changed = true;
+    }
+    if (colorsChanged) {
+      const colorCount = Array.isArray(targetAttrs.colors) ? (targetAttrs.colors as string[]).length : 0;
+      const description = normalizeText(target.description);
+      const autoDescription = description.match(/^(.*) \(([^)]+)\) — \d+ colorway(?:s)? available\.$/);
+      if (autoDescription && colorCount > 0) {
+        const nextDescription = `${autoDescription[1]} (${autoDescription[2]}) — ${colorCount} colorway${colorCount === 1 ? "" : "s"} available.`;
+        if (nextDescription !== target.description) {
+          target.description = nextDescription;
+          changed = true;
+        }
+      }
+    }
+  }
+
+  const sourceSpecs =
+    source.technicalSpecs && typeof source.technicalSpecs === "object"
+      ? (source.technicalSpecs as Record<string, unknown>)
+      : {};
+  const targetSpecs =
+    target.technicalSpecs && typeof target.technicalSpecs === "object"
+      ? (target.technicalSpecs as Record<string, string>)
+      : null;
+  let missingSpecs: Record<string, string> | null = null;
+  for (const [key, value] of Object.entries(sourceSpecs)) {
+    if (typeof value !== "string" || value.trim().length === 0) continue;
+    const existingValue = targetSpecs ? targetSpecs[key] : undefined;
+    if (typeof existingValue === "string" && existingValue.trim().length > 0) continue;
+    if (!missingSpecs) missingSpecs = targetSpecs ? { ...targetSpecs } : {};
+    missingSpecs[key] = value;
+  }
+  if (missingSpecs) {
+    target.technicalSpecs = missingSpecs;
+    changed = true;
+  }
+
+  if (changed) target.updatedAt = nowIso;
+  return { changed, imagesAdded, variantsAdded };
+}
+
+function mergeProductInto(
+  canonical: CatalogueProduct,
+  duplicate: CatalogueProduct,
+  validCategoryIds: ReadonlySet<string>,
+  nowIso: string,
+): { changed: boolean; membershipsAdded: number; imagesAdded: number; variantsAdded: number } {
+  const before = JSON.stringify(canonical);
+  const membershipsAdded = addCategoryMemberships(
+    canonical,
+    productCategoryIds(duplicate),
+    validCategoryIds,
+  );
+  const media = mergeMediaInto(canonical, duplicate, nowIso);
+  const changed = JSON.stringify(canonical) !== before;
+  if (changed && media.changed === false) canonical.updatedAt = nowIso;
+  return {
+    changed,
+    membershipsAdded,
+    imagesAdded: media.imagesAdded,
+    variantsAdded: media.variantsAdded,
+  };
+}
 
 /**
  * Non-destructive reconciliation for existing deployments. Keeps live
@@ -472,12 +890,13 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
   if (!Array.isArray(next.products)) next.products = [];
   if (!Array.isArray(next.requests)) next.requests = [];
 
-  let changed = false;
   let addedCategories = 0;
   let addedFilters = 0;
   let updatedFilters = 0;
   let addedProducts = 0;
   let normalizedBrands = 0;
+  let removedDuplicates = 0;
+  let mergedCategoryMemberships = 0;
 
   // 1. Normalize legacy brand copy and add any brand missing from the snapshot.
   const brandIds = new Set<string>();
@@ -490,14 +909,12 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
       brand.description = nextDescription;
       brand.updatedAt = nowIso;
       normalizedBrands += 1;
-      changed = true;
     }
   }
   for (const seedBrand of seed.brands) {
     if (brandIds.has(seedBrand.id)) continue;
     next.brands.push(structuredClone(seedBrand));
     brandIds.add(seedBrand.id);
-    changed = true;
   }
 
   // 2. Add missing categories (groups must exist before their children).
@@ -507,7 +924,6 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
     next.categories.push(structuredClone(seedCategory));
     categoryIds.add(seedCategory.id);
     addedCategories += 1;
-    changed = true;
   }
 
   // 3. Merge filter options (new colors/sizes from the latest catalogue seed)
@@ -519,7 +935,6 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
       next.filters.push(structuredClone(seedFilter));
       filterById.set(seedFilter.id, seedFilter);
       addedFilters += 1;
-      changed = true;
       continue;
     }
     const originalOptions = Array.isArray(existingFilter.options) ? existingFilter.options : [];
@@ -539,24 +954,134 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
       existingFilter.options = mergedOptions;
       existingFilter.updatedAt = nowIso;
       updatedFilters += 1;
-      changed = true;
     }
   }
 
-  // 4. Add new seed products (and their images + variants), skipping anything
-  // already present by id or SKU so admin changes to existing products survive.
+  const validCategoryIds = new Set(
+    next.categories.filter((c) => !c.deletedAt).map((c) => c.id),
+  );
+
+  // 4. Collapse legacy duplicate product copies for the same style into one
+  // canonical record, unioning category memberships plus missing imagery,
+  // colorways and variants while preserving canonical/admin-edited fields.
+  const seedProductByStyle = new Map<string, CatalogueProduct>();
+  for (const seedProduct of seed.products) {
+    const identity = productStyleIdentity(seedProduct);
+    if (!seedProductByStyle.has(identity)) seedProductByStyle.set(identity, seedProduct);
+  }
+
+  const groupsByStyle = new Map<string, CatalogueProduct[]>();
+  for (const product of next.products) {
+    if (product.deletedAt) continue;
+    const identity = productStyleIdentity(product);
+    const group = groupsByStyle.get(identity);
+    if (group) group.push(product);
+    else groupsByStyle.set(identity, [product]);
+  }
+
+  const removedProductIds = new Set<string>();
+  for (const [identity, group] of groupsByStyle.entries()) {
+    if (group.length <= 1) continue;
+    const seedMatch = seedProductByStyle.get(identity);
+    const seedId = seedMatch?.id;
+    const seedSku = seedMatch?.sku?.trim().toLowerCase();
+    const ranked = group
+      .map((product, index) => {
+        const idRank = seedId && product.id === seedId ? 0 : 10;
+        const sku = product.sku?.trim().toLowerCase() ?? "";
+        const skuRank = seedSku && sku === seedSku ? 1 : 10;
+        const legacySuffixRank = /-(?:knit|woven|workwear|terry-towel)-/i.test(product.sku ?? "") ? 4 : 2;
+        return { product, index, rank: Math.min(idRank, skuRank, legacySuffixRank) };
+      })
+      .sort((a, b) => a.rank - b.rank || a.index - b.index);
+    const canonical = ranked[0]!.product;
+    for (const entry of ranked.slice(1)) {
+      const duplicate = entry.product;
+      if (!duplicate || duplicate.id === canonical.id) continue;
+      const merge = mergeProductInto(canonical, duplicate, validCategoryIds, nowIso);
+      mergedCategoryMemberships += merge.membershipsAdded;
+      removedProductIds.add(duplicate.id);
+      removedDuplicates += 1;
+    }
+  }
+  if (removedProductIds.size > 0) {
+    next.products = next.products.filter((product) => !removedProductIds.has(product.id));
+  }
+
+  // Normalize every remaining active product's memberships to valid, unique,
+  // non-deleted categories (primary + additional) and drop empty extras.
+  for (const product of next.products) {
+    if (product.deletedAt) continue;
+    if (normalizeProductMemberships(product, validCategoryIds)) {
+      product.updatedAt = nowIso;
+    }
+  }
+
+  // 5. Add missing seed products and reconcile memberships/media for existing
+  // styles without overwriting live admin edits on matched products.
   const finalBrandIds = new Set(next.brands.map((b) => b.id));
   const defaultBrandId = finalBrandIds.has("brand-rexyl-core")
     ? "brand-rexyl-core"
     : next.brands[0]?.id ?? null;
-  const productIds = new Set(next.products.map((p) => p.id));
-  const productSkus = new Set(next.products.map((p) => p.sku.toLowerCase()));
-  const productSlugs = new Set(next.products.map((p) => p.slug.toLowerCase()));
+  const allProductIds = new Set(next.products.map((product) => product.id));
+  const productSlugs = new Set(next.products.map((product) => product.slug.toLowerCase()));
+  const activeById = new Map<string, CatalogueProduct>();
+  const activeByStyle = new Map<string, CatalogueProduct>();
+  const activeBySku = new Map<string, CatalogueProduct>();
+  const activeSkusLower = new Set<string>();
+  for (const product of next.products) {
+    if (product.deletedAt) continue;
+    activeById.set(product.id, product);
+    const identity = productStyleIdentity(product);
+    if (!activeByStyle.has(identity)) activeByStyle.set(identity, product);
+    if (product.sku) {
+      activeBySku.set(product.sku.toLowerCase(), product);
+      activeSkusLower.add(product.sku.toLowerCase());
+    }
+  }
+  const claimedProductIds = new Set<string>();
   for (const seedProduct of seed.products) {
-    if (productIds.has(seedProduct.id) || productSkus.has(seedProduct.sku.toLowerCase())) continue;
+    const identity = productStyleIdentity(seedProduct);
+    let existingProduct: CatalogueProduct | undefined;
+    const idCandidate = activeById.get(seedProduct.id);
+    if (idCandidate && !claimedProductIds.has(idCandidate.id)) existingProduct = idCandidate;
+    if (!existingProduct) {
+      const styleCandidate = activeByStyle.get(identity);
+      if (styleCandidate && !claimedProductIds.has(styleCandidate.id)) existingProduct = styleCandidate;
+    }
+    if (!existingProduct) {
+      const skuCandidate = seedProduct.sku
+        ? activeBySku.get(seedProduct.sku.toLowerCase())
+        : undefined;
+      if (skuCandidate && !claimedProductIds.has(skuCandidate.id)) existingProduct = skuCandidate;
+    }
+
+    if (existingProduct) {
+      const before = JSON.stringify(existingProduct);
+      mergedCategoryMemberships += addCategoryMemberships(
+        existingProduct,
+        productCategoryIds(seedProduct),
+        validCategoryIds,
+      );
+      mergeMediaInto(existingProduct, seedProduct, nowIso);
+      if (JSON.stringify(existingProduct) !== before) existingProduct.updatedAt = nowIso;
+      claimedProductIds.add(existingProduct.id);
+      continue;
+    }
+
     const product = structuredClone(seedProduct);
     if (!product.brandId || !finalBrandIds.has(product.brandId)) {
       product.brandId = defaultBrandId;
+    }
+    if (allProductIds.has(product.id)) {
+      product.id = uniqueIdForSet(product.id, allProductIds);
+    } else {
+      allProductIds.add(product.id);
+    }
+    if (product.sku && activeSkusLower.has(product.sku.toLowerCase())) {
+      product.sku = uniqueSkuForSet(product.sku, activeSkusLower);
+    } else if (product.sku) {
+      activeSkusLower.add(product.sku.toLowerCase());
     }
     if (productSlugs.has(product.slug.toLowerCase())) {
       let suffix = 2;
@@ -567,13 +1092,17 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
       }
       product.slug = candidate;
     }
+    normalizeProductMemberships(product, validCategoryIds);
     next.products.push(product);
-    productIds.add(product.id);
-    productSkus.add(product.sku.toLowerCase());
+    activeById.set(product.id, product);
+    if (!activeByStyle.has(identity)) activeByStyle.set(identity, product);
+    if (product.sku) activeBySku.set(product.sku.toLowerCase(), product);
     productSlugs.add(product.slug.toLowerCase());
+    claimedProductIds.add(product.id);
     addedProducts += 1;
-    changed = true;
   }
+
+  const changed = JSON.stringify(next) !== JSON.stringify(existing);
 
   return {
     state: next,
@@ -583,6 +1112,8 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
     updatedFilters,
     addedProducts,
     normalizedBrands,
+    removedDuplicates,
+    mergedCategoryMemberships,
   };
 }
 
@@ -632,11 +1163,11 @@ async function replaceCatalogueTables(tx: any, state: CatalogueState): Promise<v
   for (const p of state.products) {
     await tx`
       insert into catalogue_products (
-        id, sku, name, slug, category_id, brand_id, description,
+        id, sku, name, slug, category_id, additional_category_ids, brand_id, description,
         technical_specs, attributes, status, is_visible, stock_status,
         stock_quantity, deleted_at, created_at, updated_at
       ) values (
-        ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${p.brandId}, ${p.description},
+        ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${tx.json((p.additionalCategoryIds ?? []) as never)}, ${p.brandId}, ${p.description},
         ${tx.json(p.technicalSpecs as never)}, ${tx.json(p.attributes as never)},
         ${p.status}, ${p.isVisible}, ${p.stockStatus}, ${p.stockQuantity},
         ${p.deletedAt}, ${p.createdAt}, ${p.updatedAt}
@@ -790,11 +1321,11 @@ async function main(): Promise<void> {
         for (const p of newState.products) {
           await tx`
             insert into catalogue_products (
-              id, sku, name, slug, category_id, brand_id, description,
+              id, sku, name, slug, category_id, additional_category_ids, brand_id, description,
               technical_specs, attributes, status, is_visible, stock_status,
               stock_quantity, deleted_at, created_at, updated_at
             ) values (
-              ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${p.brandId}, ${p.description},
+              ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${tx.json((p.additionalCategoryIds ?? []) as never)}, ${p.brandId}, ${p.description},
               ${tx.json(p.technicalSpecs as never)}, ${tx.json(p.attributes as never)},
               ${p.status}, ${p.isVisible}, ${p.stockStatus}, ${p.stockQuantity},
               ${p.deletedAt}, ${p.createdAt}, ${p.updatedAt}
@@ -847,6 +1378,8 @@ export type CatalogueSeedResult = {
   addedFilters?: number;
   updatedFilters?: number;
   normalizedBrands?: number;
+  removedDuplicates?: number;
+  mergedCategoryMemberships?: number;
 };
 
 export async function seedSouthWestCataloguePg(
@@ -903,6 +1436,8 @@ export async function seedSouthWestCataloguePg(
   let addedFilters = 0;
   let updatedFilters = 0;
   let normalizedBrands = 0;
+  let removedDuplicates = 0;
+  let mergedCategoryMemberships = 0;
 
   if (snapshot && !options.force) {
     const merged = mergeCatalogueSeed(snapshot, seedState);
@@ -912,6 +1447,8 @@ export async function seedSouthWestCataloguePg(
     addedFilters = merged.addedFilters;
     updatedFilters = merged.updatedFilters;
     normalizedBrands = merged.normalizedBrands;
+    removedDuplicates = merged.removedDuplicates;
+    mergedCategoryMemberships = merged.mergedCategoryMemberships;
     if (!merged.changed) skipped = true;
   } else {
     // No snapshot yet, or an explicit force reseed: write the clean seed.
@@ -931,6 +1468,8 @@ export async function seedSouthWestCataloguePg(
       addedFilters: 0,
       updatedFilters: 0,
       normalizedBrands: 0,
+      removedDuplicates: 0,
+      mergedCategoryMemberships: 0,
     };
   }
 
@@ -950,6 +1489,8 @@ export async function seedSouthWestCataloguePg(
     addedFilters,
     updatedFilters,
     normalizedBrands,
+    removedDuplicates,
+    mergedCategoryMemberships,
   };
 }
 

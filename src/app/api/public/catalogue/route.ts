@@ -33,7 +33,7 @@ export async function GET(request: Request) {
           }
         }
       }
-      products = products.filter((p) => allowed.has(p.categoryId));
+      products = products.filter((p) => (p.categoryIds ?? [p.categoryId]).some((categoryId) => allowed.has(categoryId)));
     } else {
       products = [];
     }

@@ -458,7 +458,7 @@ try {
   log(
     catSeed.skipped
       ? `catalogue up to date (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants)`
-      : `catalogue reconciled (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants; added ${catSeed.addedProducts ?? 0} products, ${catSeed.addedCategories ?? 0} categories, ${catSeed.updatedFilters ?? 0} filter updates)`,
+      : `catalogue reconciled (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants; added ${catSeed.addedProducts ?? 0} products, removed ${catSeed.removedDuplicates ?? 0} duplicate copies, merged ${catSeed.mergedCategoryMemberships ?? 0} category memberships, added ${catSeed.addedCategories ?? 0} categories, ${catSeed.updatedFilters ?? 0} filter updates)`,
   );
 } finally {
   await sql.end({ timeout: 5 });

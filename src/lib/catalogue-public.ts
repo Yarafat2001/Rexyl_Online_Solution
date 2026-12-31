@@ -1,7 +1,7 @@
 import {
   buildCategoryPath,
-  descendantIds,
   normalizeBrandDisplayName,
+  productCategoryIds,
   type CatalogueCategory,
   type CatalogueProduct,
 } from "@/domain/catalogue";
@@ -26,12 +26,14 @@ export {
  * code so "Start a sourcing brief" prefills `/brief` accurately.
  */
 export function briefCategoryForProduct(product: CatalogueProduct, categoriesById: Map<string, CatalogueCategory>): CategoryCode {
-  const path = buildCategoryPath(product.categoryId, categoriesById);
-  const rootId = path[0]?.id ?? "";
-  if (rootId === "cat-knits" || rootId === "cat-knit") return "KNITS";
-  if (rootId === "cat-woven") return "WOVEN";
-  if (rootId === "cat-denim") return "DENIM";
-  if (rootId === "cat-sweaters") return "SWEATERS";
+  for (const categoryId of productCategoryIds(product)) {
+    const path = buildCategoryPath(categoryId, categoriesById);
+    const rootId = path[0]?.id ?? "";
+    if (rootId === "cat-knits" || rootId === "cat-knit") return "KNITS";
+    if (rootId === "cat-woven") return "WOVEN";
+    if (rootId === "cat-denim") return "DENIM";
+    if (rootId === "cat-sweaters") return "SWEATERS";
+  }
   return "OTHER";
 }
 
@@ -48,24 +50,28 @@ export function filterProductsForCapabilitySlug(
   const normalized = slug.toLowerCase();
 
   return products.filter((product) => {
-    const path = buildCategoryPath(product.categoryId, byId);
-    const rootId = path[0]?.id ?? "";
+    const categoryIds = productCategoryIds(product);
+    const rootIds = new Set(
+      categoryIds
+        .map((categoryId) => buildCategoryPath(categoryId, byId)[0]?.id ?? "")
+        .filter(Boolean),
+    );
     const certs = (product.attributes.certified_materials ?? []).join(" ").toLowerCase();
     const haystack = `${product.name} ${product.description} ${certs}`.toLowerCase();
 
     switch (normalized) {
       case "knits":
-        return rootId === "cat-knits" || rootId === "cat-knit";
+        return rootIds.has("cat-knits") || rootIds.has("cat-knit");
       case "woven":
-        return rootId === "cat-woven";
+        return rootIds.has("cat-woven");
       case "denim":
-        return rootId === "cat-denim";
+        return rootIds.has("cat-denim");
       case "sweaters":
-        return rootId === "cat-sweaters";
+        return rootIds.has("cat-sweaters");
       case "workwear":
-        return rootId === "cat-workwear";
+        return rootIds.has("cat-workwear");
       case "terry-towels":
-        return rootId === "cat-terry-towel" || product.categoryId.startsWith("cat-home-accessories-terry");
+        return rootIds.has("cat-terry-towel") || categoryIds.some((id) => id.startsWith("cat-home-accessories-terry"));
       case "organic-cotton":
         return haystack.includes("organic") || certs.includes("gots");
       case "fair-trade":
@@ -151,17 +157,26 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
 
   const rawProducts = store
     .listProducts({ status: "PUBLISHED" })
-    .filter((p) => p.isVisible && !p.deletedAt && activeCatById.has(p.categoryId));
+    .filter((p) => p.isVisible && !p.deletedAt)
+    .map((product) => ({
+      product,
+      memberIds: productCategoryIds(product).filter((categoryId) => activeCatById.has(categoryId)),
+    }))
+    .filter((entry) => entry.memberIds.length > 0);
 
-  // Count products per category including descendants in O(P + C * depth)
+  // Count unique products per category branch (each style counted once per branch)
   const catProductCounts = new Map<string, number>();
-  for (const p of rawProducts) {
-    let cur: string | null = p.categoryId;
-    const seen = new Set<string>();
-    while (cur && !seen.has(cur)) {
-      seen.add(cur);
-      catProductCounts.set(cur, (catProductCounts.get(cur) ?? 0) + 1);
-      cur = activeCatById.get(cur)?.parentId ?? null;
+  for (const { memberIds } of rawProducts) {
+    const counted = new Set<string>();
+    for (const memberId of memberIds) {
+      let cur: string | null = memberId;
+      while (cur && !counted.has(cur)) {
+        counted.add(cur);
+        cur = activeCatById.get(cur)?.parentId ?? null;
+      }
+    }
+    for (const categoryId of counted) {
+      catProductCounts.set(categoryId, (catProductCounts.get(categoryId) ?? 0) + 1);
     }
   }
 
@@ -171,8 +186,10 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
   const classCounts = new Map<string, number>();
   const certCounts = new Map<string, number>();
 
-  const products: PublicCatalogueProduct[] = rawProducts.map((product) => {
-    const pathNodes = buildCategoryPath(product.categoryId, activeCatById);
+  const products: PublicCatalogueProduct[] = rawProducts.map(({ product, memberIds }) => {
+    const primaryCategoryId = activeCatById.has(product.categoryId) ? product.categoryId : memberIds[0]!;
+    const categoryIds = [primaryCategoryId, ...memberIds.filter((id) => id !== primaryCategoryId)];
+    const pathNodes = buildCategoryPath(primaryCategoryId, activeCatById);
     const rootNode = pathNodes[0];
 
     const colorNames = Array.from(
@@ -203,9 +220,10 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
       sku: product.sku,
       name: product.name,
       slug: product.slug,
-      categoryId: product.categoryId,
+      categoryId: primaryCategoryId,
+      categoryIds,
       categoryPath: pathNodes.map((n) => ({ id: n.id, name: n.name, slug: n.slug, depth: n.depth })),
-      rootCategoryId: rootNode?.id ?? product.categoryId,
+      rootCategoryId: rootNode?.id ?? primaryCategoryId,
       rootCategoryName: rootNode?.name ?? "Catalogue",
       brandId: brand?.id ?? null,
       brandName: brand ? normalizeBrandDisplayName(brand.name) : null,
@@ -299,8 +317,14 @@ export function getPublicProductBySlug(slug: string): {
   const product = snapshot.products.find((p) => p.slug === slug);
   if (!product) return null;
 
+  const productCategorySet = new Set(product.categoryIds ?? [product.categoryId]);
   const related = snapshot.products
-    .filter((p) => p.id !== product.id && (p.categoryId === product.categoryId || p.rootCategoryId === product.rootCategoryId))
+    .filter(
+      (p) =>
+        p.id !== product.id &&
+        ((p.categoryIds ?? [p.categoryId]).some((categoryId) => productCategorySet.has(categoryId)) ||
+          p.rootCategoryId === product.rootCategoryId),
+    )
     .slice(0, 4);
 
   return { product, related, snapshot };

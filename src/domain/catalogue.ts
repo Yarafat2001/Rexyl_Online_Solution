@@ -93,6 +93,8 @@ export type CatalogueProduct = {
   name: string;
   slug: string;
   categoryId: string;
+  /** Extra category placements for the same physical style (e.g. KNIT + WORKWEAR). */
+  additionalCategoryIds?: string[];
   brandId: string | null;
   description: string;
   technicalSpecs: Record<string, string>;
@@ -193,6 +195,31 @@ export function normalizeBrandDisplayName(name: string): string {
 
 export function normalizeBrandCopy(value: string): string {
   return value.replace(/\bRexyl\s+South\s*West\b/gi, "Rexyl").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Returns every category a product is placed in: its primary `categoryId`
+ * followed by any additional memberships, de-duplicated in order.
+ */
+export function productCategoryIds(
+  product: { categoryId?: string | null; additionalCategoryIds?: readonly string[] | null },
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [product.categoryId ?? "", ...(product.additionalCategoryIds ?? [])]) {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+
+export function productMatchesCategories(
+  product: { categoryId?: string | null; additionalCategoryIds?: readonly string[] | null },
+  allowedCategoryIds: ReadonlySet<string>,
+): boolean {
+  return productCategoryIds(product).some((id) => allowedCategoryIds.has(id));
 }
 
 export function nodeTypeForDepth(depth: number): CategoryNodeType {
@@ -317,10 +344,13 @@ export function computeCatalogueReport(input: {
     stockBreakdown[product.stockStatus] += 1;
     totalVariants += product.variants.length;
     if (product.images.length === 0) productsWithoutImages += 1;
-    const path = buildCategoryPath(product.categoryId, byId);
-    const root = path[0];
-    if (root) {
-      rootCounts.set(root.id, (rootCounts.get(root.id) ?? 0) + 1);
+    const rootIds = new Set<string>();
+    for (const categoryId of productCategoryIds(product)) {
+      const root = buildCategoryPath(categoryId, byId)[0];
+      if (root) rootIds.add(root.id);
+    }
+    for (const rootId of rootIds) {
+      rootCounts.set(rootId, (rootCounts.get(rootId) ?? 0) + 1);
     }
   }
 
@@ -451,6 +481,7 @@ export const productCreateSchema = z.object({
   name: z.string().trim().min(2, "Product name is required.").max(180),
   slug: z.string().trim().min(1).max(180).optional(),
   categoryId: z.string().trim().min(1, "Assign a category."),
+  additionalCategoryIds: z.array(z.string().trim().min(1)).max(50).optional(),
   brandId: z.string().trim().min(1).nullable().optional(),
   description: z.string().trim().max(6000).default(""),
   technicalSpecs: z.record(z.string(), z.string()).optional(),

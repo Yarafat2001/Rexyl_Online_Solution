@@ -36,6 +36,7 @@ const productFixture: PublicCatalogueProduct = {
   name: "Heavyweight Jersey Polo",
   slug: "heavyweight-jersey-polo",
   categoryId: "cat-knits",
+  categoryIds: ["cat-knits"],
   categoryPath: [{ id: "cat-knits", name: "Knits & Jersey", slug: "knits-jersey", depth: 1 }],
   rootCategoryId: "cat-knits",
   rootCategoryName: "Knits & Jersey",
