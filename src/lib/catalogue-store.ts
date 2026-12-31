@@ -14,6 +14,8 @@ import {
   computeCatalogueReport,
   descendantIds,
   nodeTypeForDepth,
+  normalizeBrandCopy,
+  normalizeBrandDisplayName,
   slugify,
   validateHierarchyMove,
   type CatalogueBrand,
@@ -86,6 +88,37 @@ function createSeedState(): CatalogueState {
   };
 }
 
+/** Renames legacy "Rexyl SouthWest" branding in hydrated snapshots to "Rexyl". */
+function normalizeLegacyCatalogueBranding(state: CatalogueState): boolean {
+  let changed = false;
+  const stamp = now();
+  for (const brand of state.brands) {
+    const nextName = normalizeBrandDisplayName(brand.name);
+    if (nextName !== brand.name) {
+      brand.name = nextName;
+      brand.updatedAt = stamp;
+      changed = true;
+    }
+    if (brand.description) {
+      const nextDescription = normalizeBrandCopy(brand.description);
+      if (nextDescription !== brand.description) {
+        brand.description = nextDescription;
+        brand.updatedAt = stamp;
+        changed = true;
+      }
+    }
+  }
+  for (const filter of state.filters) {
+    const nextOptions = filter.options.map((option) => normalizeBrandDisplayName(option));
+    if (nextOptions.some((option, index) => option !== filter.options[index])) {
+      filter.options = nextOptions;
+      filter.updatedAt = stamp;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export type CataloguePersistenceInfo = {
   mode: "postgres" | "local-disk" | "memory";
   lastError: string | null;
@@ -109,7 +142,8 @@ export class CatalogueStore {
       : null;
     const seeded = restored === null;
     this.state = restored ?? createSeedState();
-    this.readyPromise = this.hydrateDurableState(seeded);
+    const normalizedLegacyBrand = normalizeLegacyCatalogueBranding(this.state);
+    this.readyPromise = this.hydrateDurableState(seeded, normalizedLegacyBrand);
   }
 
   /**
@@ -118,9 +152,9 @@ export class CatalogueStore {
    * on first run the restored local file or seed becomes the first snapshot.
    * Without DATABASE_URL the atomic local JSON file is the durable store.
    */
-  private async hydrateDurableState(seeded: boolean): Promise<void> {
+  private async hydrateDurableState(seeded: boolean, normalizedLegacyBrand = false): Promise<void> {
     if (!isPostgresCatalogueSyncConfigured()) {
-      if (seeded && isLocalDiskStoreEnabled()) {
+      if ((seeded || normalizedLegacyBrand) && isLocalDiskStoreEnabled()) {
         try {
           writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
         } catch (error) {
@@ -137,7 +171,7 @@ export class CatalogueStore {
         // Development fallback: DATABASE_URL was set but unreachable, so the
         // repository is using the local store. Treat catalogue the same way.
         this.pgSyncDisabledForFallback = true;
-        if (seeded && isLocalDiskStoreEnabled()) {
+        if ((seeded || normalizedLegacyBrand) && isLocalDiskStoreEnabled()) {
           writeLocalJsonAtomic(CATALOGUE_STATE_FILE, this.state, isValidCatalogueState);
         }
         return;
@@ -147,8 +181,12 @@ export class CatalogueStore {
       if (snapshot && isValidCatalogueState(snapshot.payload)) {
         this.state = snapshot.payload;
         this.hydratedFromPostgres = true;
+        const normalizedSnapshot = normalizeLegacyCatalogueBranding(this.state);
         // Bump version so caches built before hydration are invalidated.
         this._version = Math.max(this._version + 1, snapshot.version + 1);
+        if (normalizedSnapshot) {
+          await saveCatalogueSnapshotToPg(this.state, this._version);
+        }
         this.cachedReport = null;
         this.refreshLocalCache();
         this.lastPersistError = null;

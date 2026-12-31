@@ -32,6 +32,7 @@ import { POST as uploadMedia } from "@/app/api/catalogue/upload/route";
 import { POST as bulkProducts } from "@/app/api/catalogue/products/bulk/route";
 import { GET as getPublicCatalogue } from "@/app/api/public/catalogue/route";
 import { getPublicCatalogueSnapshot, getPublicProductBySlug } from "@/lib/catalogue-public";
+import { normalizeBrandCopy, normalizeBrandDisplayName } from "@/domain/catalogue";
 
 function req(path: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Request {
   const headers = new Headers({
@@ -584,5 +585,16 @@ describe("public visual catalogue & strict visibility isolation", () => {
     );
     expect(mdBulkDelete.status).toBe(200);
     expect(getPublicCatalogueSnapshot().products.some((p) => p.id === "prod-fairtrade-apron-008")).toBe(false);
+  });
+});
+
+describe("brand display normalization", () => {
+  it("removes legacy SouthWest wording so buyers only see Rexyl", () => {
+    expect(normalizeBrandDisplayName("Rexyl SouthWest")).toBe("Rexyl");
+    expect(normalizeBrandDisplayName("Rexyl  South West")).toBe("Rexyl");
+    expect(normalizeBrandDisplayName("Rexyl Core")).toBe("Rexyl Core");
+    expect(normalizeBrandCopy("Rexyl SouthWest B2B apparel, workwear and terry towel catalogue.")).toBe(
+      "Rexyl B2B apparel, workwear and terry towel catalogue.",
+    );
   });
 });

@@ -179,6 +179,22 @@ export function slugify(input: string): string {
     .slice(0, 96) || "item";
 }
 
+/**
+ * Legacy catalogue imports used the working title "Rexyl SouthWest".
+ * Public and internal displays should show only "Rexyl".
+ */
+export function normalizeBrandDisplayName(name: string): string {
+  const normalized = name
+    .replace(/\bRexyl\s+South\s*West\b/gi, "Rexyl")
+    .replace(/\s+/g, " ")
+    .trim();
+  return normalized || "Rexyl";
+}
+
+export function normalizeBrandCopy(value: string): string {
+  return value.replace(/\bRexyl\s+South\s*West\b/gi, "Rexyl").replace(/\s+/g, " ").trim();
+}
+
 export function nodeTypeForDepth(depth: number): CategoryNodeType {
   if (depth <= 1) return "root";
   if (depth === 2) return "subcategory";

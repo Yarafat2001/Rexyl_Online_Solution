@@ -1,6 +1,7 @@
 import {
   buildCategoryPath,
   descendantIds,
+  normalizeBrandDisplayName,
   type CatalogueCategory,
   type CatalogueProduct,
 } from "@/domain/catalogue";
@@ -207,7 +208,7 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
       rootCategoryId: rootNode?.id ?? product.categoryId,
       rootCategoryName: rootNode?.name ?? "Catalogue",
       brandId: brand?.id ?? null,
-      brandName: brand?.name ?? null,
+      brandName: brand ? normalizeBrandDisplayName(brand.name) : null,
       description: product.description,
       technicalSpecs: product.technicalSpecs,
       attributes: product.attributes,
@@ -253,7 +254,7 @@ export function getPublicCatalogueSnapshot(): PublicCatalogueSnapshot {
     })),
     brands: brands.map((b) => ({
       id: b.id,
-      name: b.name,
+      name: normalizeBrandDisplayName(b.name),
       slug: b.slug,
       description: b.description,
       productCount: brandProductCounts.get(b.id) ?? 0,

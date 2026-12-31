@@ -24,7 +24,7 @@ import type {
   CatalogueProductImage,
   CatalogueProductVariant,
 } from "../src/domain/catalogue";
-import { slugify } from "../src/domain/catalogue";
+import { normalizeBrandCopy, normalizeBrandDisplayName, slugify } from "../src/domain/catalogue";
 
 for (const file of [".env.local", ".env"]) {
   try {
@@ -187,15 +187,19 @@ function buildNewCatalogueState(rows: CsvRow[], existingBrands: CatalogueBrand[]
   // Preserve default Rexyl brands or provide clean default brand
   const brands: CatalogueBrand[] =
     existingBrands.length > 0
-      ? existingBrands
+      ? existingBrands.map((brand) => ({
+          ...brand,
+          name: normalizeBrandDisplayName(brand.name),
+          description: brand.description ? normalizeBrandCopy(brand.description) : brand.description,
+        }))
       : [
           {
             id: "brand-rexyl-core",
-            name: "Rexyl SouthWest",
-            slug: "rexyl-southwest",
+            name: "Rexyl",
+            slug: "rexyl",
             logoUrl: null,
             website: null,
-            description: "Rexyl SouthWest B2B apparel, workwear and terry towel catalogue.",
+            description: "Rexyl B2B apparel, workwear and terry towel catalogue.",
             isActive: true,
             deletedAt: null,
             createdAt: nowIso,
