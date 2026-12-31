@@ -904,9 +904,14 @@ export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueStat
     brandIds.add(brand.id);
     const nextName = normalizeBrandDisplayName(brand.name);
     const nextDescription = brand.description ? normalizeBrandCopy(brand.description) : brand.description;
-    if (nextName !== brand.name || nextDescription !== brand.description) {
+    const nextSlug =
+      typeof brand.slug === "string" && /south[\s_-]*west/i.test(brand.slug)
+        ? slugify(nextName)
+        : brand.slug;
+    if (nextName !== brand.name || nextDescription !== brand.description || nextSlug !== brand.slug) {
       brand.name = nextName;
       brand.description = nextDescription;
+      brand.slug = nextSlug;
       brand.updatedAt = nowIso;
       normalizedBrands += 1;
     }

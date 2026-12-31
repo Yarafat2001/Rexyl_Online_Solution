@@ -27,7 +27,7 @@ describe("mergeCatalogueSeed", () => {
         {
           id: "brand-rexyl-core",
           name: "Rexyl SouthWest",
-          slug: "rexyl",
+          slug: "rexyl-southwest",
           logoUrl: null,
           website: null,
           description: "Rexyl SouthWest catalogue",
@@ -112,6 +112,7 @@ describe("mergeCatalogueSeed", () => {
     expect(first.updatedFilters).toBe(1);
     expect(first.normalizedBrands).toBe(1);
     expect(first.state.brands[0]?.name).toBe("Rexyl");
+    expect(first.state.brands[0]?.slug).toBe("rexyl");
     expect(first.state.brands[0]?.description).toBe("Rexyl catalogue");
     expect(first.state.categories.map((c) => c.id)).toContain("cat-knit-t-shirt");
     expect(first.state.filters[0]?.options).toEqual(["Black 001", "Rexyl", "White 101"]);
