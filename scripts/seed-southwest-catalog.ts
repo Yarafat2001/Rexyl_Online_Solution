@@ -146,7 +146,7 @@ function toRelativeImageUrl(localImageUrl: string): string {
   return stripped.startsWith("/") ? stripped : `/${stripped}`;
 }
 
-function loadCsvRows(filePath: string): CsvRow[] {
+export function loadCsvRows(filePath: string): CsvRow[] {
   const raw = fs.readFileSync(filePath, "utf8");
   const parsed = parseCSV(raw);
   const data = parsed.slice(1).filter((r) => r.length >= 10 && (r[0] ?? "").trim() !== "");
@@ -181,7 +181,7 @@ function loadCsvRows(filePath: string): CsvRow[] {
   });
 }
 
-function buildNewCatalogueState(rows: CsvRow[], existingBrands: CatalogueBrand[]): CatalogueState {
+export function buildNewCatalogueState(rows: CsvRow[], existingBrands: CatalogueBrand[]): CatalogueState {
   const nowIso = new Date().toISOString();
 
   // Preserve default Rexyl brands or provide clean default brand
@@ -447,6 +447,227 @@ function buildNewCatalogueState(rows: CsvRow[], existingBrands: CatalogueBrand[]
   };
 }
 
+export type CatalogueSeedMergeResult = {
+  state: CatalogueState;
+  changed: boolean;
+  addedCategories: number;
+  addedFilters: number;
+  updatedFilters: number;
+  addedProducts: number;
+  normalizedBrands: number;
+};
+
+/**
+ * Non-destructive reconciliation for existing deployments. Keeps live
+ * categories/products/brands/requests and admin edits, while adding any
+ * categories, filters, products, images and variants that are new in the
+ * checked-in CSV seed. Legacy brand names are normalized to Rexyl.
+ */
+export function mergeCatalogueSeed(existing: CatalogueState, seed: CatalogueState): CatalogueSeedMergeResult {
+  const nowIso = new Date().toISOString();
+  const next = structuredClone(existing) as CatalogueState;
+  if (!Array.isArray(next.categories)) next.categories = [];
+  if (!Array.isArray(next.brands)) next.brands = [];
+  if (!Array.isArray(next.filters)) next.filters = [];
+  if (!Array.isArray(next.products)) next.products = [];
+  if (!Array.isArray(next.requests)) next.requests = [];
+
+  let changed = false;
+  let addedCategories = 0;
+  let addedFilters = 0;
+  let updatedFilters = 0;
+  let addedProducts = 0;
+  let normalizedBrands = 0;
+
+  // 1. Normalize legacy brand copy and add any brand missing from the snapshot.
+  const brandIds = new Set<string>();
+  for (const brand of next.brands) {
+    brandIds.add(brand.id);
+    const nextName = normalizeBrandDisplayName(brand.name);
+    const nextDescription = brand.description ? normalizeBrandCopy(brand.description) : brand.description;
+    if (nextName !== brand.name || nextDescription !== brand.description) {
+      brand.name = nextName;
+      brand.description = nextDescription;
+      brand.updatedAt = nowIso;
+      normalizedBrands += 1;
+      changed = true;
+    }
+  }
+  for (const seedBrand of seed.brands) {
+    if (brandIds.has(seedBrand.id)) continue;
+    next.brands.push(structuredClone(seedBrand));
+    brandIds.add(seedBrand.id);
+    changed = true;
+  }
+
+  // 2. Add missing categories (groups must exist before their children).
+  const categoryIds = new Set(next.categories.map((c) => c.id));
+  for (const seedCategory of seed.categories) {
+    if (categoryIds.has(seedCategory.id)) continue;
+    next.categories.push(structuredClone(seedCategory));
+    categoryIds.add(seedCategory.id);
+    addedCategories += 1;
+    changed = true;
+  }
+
+  // 3. Merge filter options (new colors/sizes from the latest catalogue seed)
+  // while preserving any custom filters created in production.
+  const filterById = new Map(next.filters.map((f) => [f.id, f]));
+  for (const seedFilter of seed.filters) {
+    const existingFilter = filterById.get(seedFilter.id);
+    if (!existingFilter) {
+      next.filters.push(structuredClone(seedFilter));
+      filterById.set(seedFilter.id, seedFilter);
+      addedFilters += 1;
+      changed = true;
+      continue;
+    }
+    const originalOptions = Array.isArray(existingFilter.options) ? existingFilter.options : [];
+    const mergedOptions: string[] = [];
+    const seenOptions = new Set<string>();
+    for (const rawOption of [...originalOptions, ...(seedFilter.options ?? [])]) {
+      const option = normalizeBrandDisplayName(rawOption);
+      const key = option.toLowerCase();
+      if (seenOptions.has(key)) continue;
+      seenOptions.add(key);
+      mergedOptions.push(option);
+    }
+    const optionsChanged =
+      mergedOptions.length !== originalOptions.length ||
+      mergedOptions.some((option, index) => option !== originalOptions[index]);
+    if (optionsChanged) {
+      existingFilter.options = mergedOptions;
+      existingFilter.updatedAt = nowIso;
+      updatedFilters += 1;
+      changed = true;
+    }
+  }
+
+  // 4. Add new seed products (and their images + variants), skipping anything
+  // already present by id or SKU so admin changes to existing products survive.
+  const finalBrandIds = new Set(next.brands.map((b) => b.id));
+  const defaultBrandId = finalBrandIds.has("brand-rexyl-core")
+    ? "brand-rexyl-core"
+    : next.brands[0]?.id ?? null;
+  const productIds = new Set(next.products.map((p) => p.id));
+  const productSkus = new Set(next.products.map((p) => p.sku.toLowerCase()));
+  const productSlugs = new Set(next.products.map((p) => p.slug.toLowerCase()));
+  for (const seedProduct of seed.products) {
+    if (productIds.has(seedProduct.id) || productSkus.has(seedProduct.sku.toLowerCase())) continue;
+    const product = structuredClone(seedProduct);
+    if (!product.brandId || !finalBrandIds.has(product.brandId)) {
+      product.brandId = defaultBrandId;
+    }
+    if (productSlugs.has(product.slug.toLowerCase())) {
+      let suffix = 2;
+      let candidate = `${product.slug}-${suffix}`;
+      while (productSlugs.has(candidate.toLowerCase())) {
+        suffix += 1;
+        candidate = `${product.slug}-${suffix}`;
+      }
+      product.slug = candidate;
+    }
+    next.products.push(product);
+    productIds.add(product.id);
+    productSkus.add(product.sku.toLowerCase());
+    productSlugs.add(product.slug.toLowerCase());
+    addedProducts += 1;
+    changed = true;
+  }
+
+  return {
+    state: next,
+    changed,
+    addedCategories,
+    addedFilters,
+    updatedFilters,
+    addedProducts,
+    normalizedBrands,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function replaceCatalogueTables(tx: any, state: CatalogueState): Promise<void> {
+  // TRUNCATE all related tables in one statement so self-referencing category
+  // parent foreign keys and request references are handled atomically.
+  await tx`truncate table catalogue_product_variants, catalogue_product_images, catalogue_products, catalogue_category_requests, catalogue_filters, catalogue_categories`;
+
+  const orderedCategories = [...state.categories].sort((a, b) => a.depth - b.depth);
+  for (const cat of orderedCategories) {
+    await tx`
+      insert into catalogue_categories (
+        id, parent_id, name, source_label, slug, depth, node_type, description,
+        sort_order, is_visible, image_url, image_alt, banner_url, source_url,
+        image_search_query, deleted_at, created_at, updated_at
+      ) values (
+        ${cat.id}, ${cat.parentId}, ${cat.name}, ${cat.sourceLabel}, ${cat.slug},
+        ${cat.depth}, ${cat.nodeType}, ${cat.description}, ${cat.sortOrder},
+        ${cat.isVisible}, ${cat.imageUrl}, ${cat.imageAlt}, ${cat.bannerUrl},
+        ${cat.sourceUrl}, ${cat.imageSearchQuery}, ${cat.deletedAt},
+        ${cat.createdAt}, ${cat.updatedAt}
+      )
+    `;
+  }
+
+  for (const b of state.brands) {
+    await tx`
+      insert into catalogue_brands (id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at)
+      values (${b.id}, ${b.name}, ${b.slug}, ${b.logoUrl}, ${b.website}, ${b.description}, ${b.isActive}, ${b.deletedAt}, ${b.createdAt}, ${b.updatedAt})
+      on conflict (id) do update set
+        name = excluded.name,
+        slug = excluded.slug,
+        description = excluded.description,
+        is_active = excluded.is_active,
+        updated_at = excluded.updated_at
+    `;
+  }
+
+  for (const f of state.filters) {
+    await tx`
+      insert into catalogue_filters (id, code, label, category_id, input_type, options, sort_order, is_active, created_at, updated_at)
+      values (${f.id}, ${f.code}, ${f.label}, ${f.categoryId}, ${f.inputType}, ${tx.json(f.options as never)}, ${f.sortOrder}, ${f.isActive}, ${f.createdAt}, ${f.updatedAt})
+    `;
+  }
+
+  for (const p of state.products) {
+    await tx`
+      insert into catalogue_products (
+        id, sku, name, slug, category_id, brand_id, description,
+        technical_specs, attributes, status, is_visible, stock_status,
+        stock_quantity, deleted_at, created_at, updated_at
+      ) values (
+        ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${p.brandId}, ${p.description},
+        ${tx.json(p.technicalSpecs as never)}, ${tx.json(p.attributes as never)},
+        ${p.status}, ${p.isVisible}, ${p.stockStatus}, ${p.stockQuantity},
+        ${p.deletedAt}, ${p.createdAt}, ${p.updatedAt}
+      )
+    `;
+
+    for (const img of p.images) {
+      await tx`
+        insert into catalogue_product_images (id, product_id, image_url, image_alt, image_source_url, sort_order, is_primary, updated_at)
+        values (${img.id}, ${p.id}, ${img.imageUrl}, ${img.imageAlt}, ${img.imageSourceUrl}, ${img.sortOrder}, ${img.isPrimary}, ${img.updatedAt})
+      `;
+    }
+
+    for (const v of p.variants) {
+      await tx`
+        insert into catalogue_product_variants (id, product_id, sku, color, size, stock_quantity, stock_status, attributes)
+        values (${v.id}, ${p.id}, ${v.sku}, ${v.color}, ${v.size}, ${v.stockQuantity}, ${v.stockStatus}, ${tx.json(v.attributes as never)})
+      `;
+    }
+  }
+
+  await tx`
+    insert into catalogue_state_snapshots (id, payload, version, updated_at)
+    values ('singleton', ${tx.json(state as never)}, 1, now())
+    on conflict (id) do update set
+      payload = excluded.payload,
+      version = catalogue_state_snapshots.version + 1,
+      updated_at = now()
+  `;
+}
+
 function summarizeState(state: CatalogueState) {
   const groups = state.categories.filter((c) => c.depth === 1).length;
   const subcategories = state.categories.filter((c) => c.depth > 1).length;
@@ -528,13 +749,7 @@ async function main(): Promise<void> {
     const sql = postgres(dbUrl, { max: 2, onnotice: () => {} });
     try {
       await sql.begin(async (tx) => {
-        // Delete in proper FK order: variants -> images -> products -> requests/filters -> categories
-        await tx`delete from catalogue_product_variants`;
-        await tx`delete from catalogue_product_images`;
-        await tx`delete from catalogue_products`;
-        await tx`delete from catalogue_category_requests`;
-        await tx`delete from catalogue_filters`;
-        await tx`delete from catalogue_categories`;
+        await tx`truncate table catalogue_product_variants, catalogue_product_images, catalogue_products, catalogue_category_requests, catalogue_filters, catalogue_categories`;
 
         for (const cat of newState.categories) {
           await tx`
@@ -621,136 +836,107 @@ async function main(): Promise<void> {
   console.log(`${newSummary.groups} | ${newSummary.subcategories} | ${newSummary.products} | ${newSummary.variants}`);
 }
 
+export type CatalogueSeedResult = {
+  skipped: boolean;
+  groups: number;
+  categories: number;
+  products: number;
+  variants: number;
+  addedProducts?: number;
+  addedCategories?: number;
+  addedFilters?: number;
+  updatedFilters?: number;
+  normalizedBrands?: number;
+};
+
 export async function seedSouthWestCataloguePg(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sql: any,
   options: { force?: boolean; csvFile?: string } = {},
-): Promise<{ skipped: boolean; groups: number; categories: number; products: number; variants: number }> {
+): Promise<CatalogueSeedResult> {
   const targetCsv = options.csvFile ?? DEFAULT_CSV;
   const csvRows = loadCsvRows(targetCsv);
 
-  if (!options.force) {
-    const existingRows = await sql`
-      select payload from catalogue_state_snapshots where id = 'singleton' limit 1
+  const existingRows = await sql`
+    select payload, version from catalogue_state_snapshots where id = 'singleton' limit 1
+  `;
+  const existingPayload = existingRows[0]?.payload as Partial<CatalogueState> | undefined;
+  const hasExistingSnapshot =
+    Boolean(existingPayload) &&
+    Array.isArray(existingPayload?.categories) &&
+    Array.isArray(existingPayload?.products) &&
+    Array.isArray(existingPayload?.brands) &&
+    Array.isArray(existingPayload?.filters);
+  const snapshot = hasExistingSnapshot ? (existingPayload as CatalogueState) : null;
+
+  // Prefer the durable snapshot's brands when present so stale rows in the
+  // legacy catalogue_brands table cannot leak back into the seeded catalogue.
+  let existingBrands: CatalogueBrand[];
+  if (snapshot && snapshot.brands.length > 0) {
+    existingBrands = snapshot.brands;
+  } else {
+    const brandRows = await sql`
+      select id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at
+      from catalogue_brands
+      where deleted_at is null
     `;
-    const payload = existingRows[0]?.payload as Partial<CatalogueState> | undefined;
-    const hasSouthWest =
-      Array.isArray(payload?.categories) && payload.categories.some((c) => c.id === "cat-knit");
-    if (hasSouthWest) {
-      const s = summarizeState(payload as CatalogueState);
-      return {
-        skipped: true,
-        groups: s.groups,
-        categories: s.subcategories,
-        products: s.products,
-        variants: s.variants,
-      };
-    }
+    existingBrands = brandRows.map((b: Record<string, unknown>) => ({
+      id: String(b.id),
+      name: String(b.name),
+      slug: String(b.slug),
+      logoUrl: b.logo_url ? String(b.logo_url) : null,
+      website: b.website ? String(b.website) : null,
+      description: b.description ? String(b.description) : null,
+      isActive: Boolean(b.is_active),
+      deletedAt: b.deleted_at ? String(b.deleted_at) : null,
+      createdAt: new Date(String(b.created_at)).toISOString(),
+      updatedAt: new Date(String(b.updated_at)).toISOString(),
+    }));
   }
 
-  const brandRows = await sql`
-    select id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at
-    from catalogue_brands
-    where deleted_at is null
-  `;
-  const existingBrands: CatalogueBrand[] = brandRows.map((b: Record<string, unknown>) => ({
-    id: String(b.id),
-    name: String(b.name),
-    slug: String(b.slug),
-    logoUrl: b.logo_url ? String(b.logo_url) : null,
-    website: b.website ? String(b.website) : null,
-    description: b.description ? String(b.description) : null,
-    isActive: Boolean(b.is_active),
-    deletedAt: b.deleted_at ? String(b.deleted_at) : null,
-    createdAt: new Date(String(b.created_at)).toISOString(),
-    updatedAt: new Date(String(b.updated_at)).toISOString(),
-  }));
+  const seedState = buildNewCatalogueState(csvRows, existingBrands);
 
-  const newState = buildNewCatalogueState(csvRows, existingBrands);
-  const s = summarizeState(newState);
+  let nextState: CatalogueState;
+  let skipped = false;
+  let addedProducts = 0;
+  let addedCategories = 0;
+  let addedFilters = 0;
+  let updatedFilters = 0;
+  let normalizedBrands = 0;
+
+  if (snapshot && !options.force) {
+    const merged = mergeCatalogueSeed(snapshot, seedState);
+    nextState = merged.state;
+    addedProducts = merged.addedProducts;
+    addedCategories = merged.addedCategories;
+    addedFilters = merged.addedFilters;
+    updatedFilters = merged.updatedFilters;
+    normalizedBrands = merged.normalizedBrands;
+    if (!merged.changed) skipped = true;
+  } else {
+    // No snapshot yet, or an explicit force reseed: write the clean seed.
+    nextState = seedState;
+  }
+
+  const s = summarizeState(nextState);
+  if (skipped) {
+    return {
+      skipped: true,
+      groups: s.groups,
+      categories: s.subcategories,
+      products: s.products,
+      variants: s.variants,
+      addedProducts: 0,
+      addedCategories: 0,
+      addedFilters: 0,
+      updatedFilters: 0,
+      normalizedBrands: 0,
+    };
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await sql.begin(async (tx: any) => {
-    await tx`delete from catalogue_product_variants`;
-    await tx`delete from catalogue_product_images`;
-    await tx`delete from catalogue_products`;
-    await tx`delete from catalogue_category_requests`;
-    await tx`delete from catalogue_filters`;
-    await tx`delete from catalogue_categories`;
-
-    for (const cat of newState.categories) {
-      await tx`
-        insert into catalogue_categories (
-          id, parent_id, name, source_label, slug, depth, node_type, description,
-          sort_order, is_visible, image_url, image_alt, banner_url, source_url,
-          image_search_query, deleted_at, created_at, updated_at
-        ) values (
-          ${cat.id}, ${cat.parentId}, ${cat.name}, ${cat.sourceLabel}, ${cat.slug},
-          ${cat.depth}, ${cat.nodeType}, ${cat.description}, ${cat.sortOrder},
-          ${cat.isVisible}, ${cat.imageUrl}, ${cat.imageAlt}, ${cat.bannerUrl},
-          ${cat.sourceUrl}, ${cat.imageSearchQuery}, ${cat.deletedAt},
-          ${cat.createdAt}, ${cat.updatedAt}
-        )
-      `;
-    }
-
-    for (const b of newState.brands) {
-      await tx`
-        insert into catalogue_brands (id, name, slug, logo_url, website, description, is_active, deleted_at, created_at, updated_at)
-        values (${b.id}, ${b.name}, ${b.slug}, ${b.logoUrl}, ${b.website}, ${b.description}, ${b.isActive}, ${b.deletedAt}, ${b.createdAt}, ${b.updatedAt})
-        on conflict (id) do update set
-          name = excluded.name,
-          slug = excluded.slug,
-          description = excluded.description,
-          is_active = excluded.is_active,
-          updated_at = excluded.updated_at
-      `;
-    }
-
-    for (const f of newState.filters) {
-      await tx`
-        insert into catalogue_filters (id, code, label, category_id, input_type, options, sort_order, is_active, created_at, updated_at)
-        values (${f.id}, ${f.code}, ${f.label}, ${f.categoryId}, ${f.inputType}, ${tx.json(f.options as never)}, ${f.sortOrder}, ${f.isActive}, ${f.createdAt}, ${f.updatedAt})
-      `;
-    }
-
-    for (const p of newState.products) {
-      await tx`
-        insert into catalogue_products (
-          id, sku, name, slug, category_id, brand_id, description,
-          technical_specs, attributes, status, is_visible, stock_status,
-          stock_quantity, deleted_at, created_at, updated_at
-        ) values (
-          ${p.id}, ${p.sku}, ${p.name}, ${p.slug}, ${p.categoryId}, ${p.brandId}, ${p.description},
-          ${tx.json(p.technicalSpecs as never)}, ${tx.json(p.attributes as never)},
-          ${p.status}, ${p.isVisible}, ${p.stockStatus}, ${p.stockQuantity},
-          ${p.deletedAt}, ${p.createdAt}, ${p.updatedAt}
-        )
-      `;
-
-      for (const img of p.images) {
-        await tx`
-          insert into catalogue_product_images (id, product_id, image_url, image_alt, image_source_url, sort_order, is_primary, updated_at)
-          values (${img.id}, ${p.id}, ${img.imageUrl}, ${img.imageAlt}, ${img.imageSourceUrl}, ${img.sortOrder}, ${img.isPrimary}, ${img.updatedAt})
-        `;
-      }
-
-      for (const v of p.variants) {
-        await tx`
-          insert into catalogue_product_variants (id, product_id, sku, color, size, stock_quantity, stock_status, attributes)
-          values (${v.id}, ${p.id}, ${v.sku}, ${v.color}, ${v.size}, ${v.stockQuantity}, ${v.stockStatus}, ${tx.json(v.attributes as never)})
-        `;
-      }
-    }
-
-    await tx`
-      insert into catalogue_state_snapshots (id, payload, version, updated_at)
-      values ('singleton', ${tx.json(newState as never)}, 1, now())
-      on conflict (id) do update set
-        payload = excluded.payload,
-        version = catalogue_state_snapshots.version + 1,
-        updated_at = now()
-    `;
+    await replaceCatalogueTables(tx, nextState);
   });
 
   return {
@@ -759,6 +945,11 @@ export async function seedSouthWestCataloguePg(
     categories: s.subcategories,
     products: s.products,
     variants: s.variants,
+    addedProducts,
+    addedCategories,
+    addedFilters,
+    updatedFilters,
+    normalizedBrands,
   };
 }
 

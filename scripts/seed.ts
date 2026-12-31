@@ -457,8 +457,8 @@ try {
   const catSeed = await seedSouthWestCataloguePg(sql, { force: false });
   log(
     catSeed.skipped
-      ? `catalogue already on SouthWest (${catSeed.groups} groups, ${catSeed.products} products)`
-      : `catalogue seeded (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants)`,
+      ? `catalogue up to date (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants)`
+      : `catalogue reconciled (${catSeed.groups} groups, ${catSeed.categories} categories, ${catSeed.products} products, ${catSeed.variants} variants; added ${catSeed.addedProducts ?? 0} products, ${catSeed.addedCategories ?? 0} categories, ${catSeed.updatedFilters ?? 0} filter updates)`,
   );
 } finally {
   await sql.end({ timeout: 5 });
